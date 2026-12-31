@@ -1,68 +1,42 @@
-//! The quick settings panel: tiles, sound, light and a row of commands.
+//! The quick settings panel: what its controls do.
 
-use std::rc::Rc;
+use std::{mem, rc::Rc, time::Instant};
 
-use ledge_core::style::Style;
-use ledge_win::{
-    Result,
-    audio::Mute,
-    brightness::Brightness,
-    canvas::{Align, Rect},
+use ledge_core::spring::{Motion, Purpose, Spring};
+use ledge_win::{Result, brightness::Brightness, power::PowerChoice, radios::Wireless, wifi::Bond};
+
+use super::{
+    Command, Quick, Tile,
+    draw::{QuickUi, Shown},
+    pages::Page,
 };
-
-use super::{Command, Quick, QuickState, Tile};
 use crate::{
-    features::sound::Channel,
-    panel::{PanelSize, Response, View},
-    ui::{Gesture, Rows, Slot, TextRole, Ui, draw_icon},
+    features::{PanelKind, sound::Channel},
+    panel::{PanelSize, Response, View, to_single},
+    ui::{Gesture, Point, Scroll},
 };
 
-const WIDTH: f32 = 400.0;
-const PADDING: f32 = 16.0;
-const GAP: f32 = 8.0;
-const TILE_WIDTH: f32 = 180.0;
-const ROW: f32 = 56.0;
-const FOOT: f32 = 44.0;
-/// The right end of a tile, which opens its page.
-const PAGE_WIDTH: f32 = 40.0;
-const TEXT_LEFT: f32 = 52.0;
-const BADGE: f32 = 32.0;
-const BADGE_LEFT: f32 = 10.0;
-const LINE: f32 = 20.0;
-const CHEVRON: char = '\u{E76C}';
 const LIGHT_STEP: f32 = 0.05;
-/// As many as the buttons.
-const FOOT_WIDTHS: f32 = 6.0;
-const FOOT_BUTTONS: [(QuickAction, &str, char); 6] = [
-    (
-        QuickAction::Run(Command::Snip),
-        "Capture the screen",
-        '\u{E8C6}',
-    ),
-    (
-        QuickAction::Run(Command::ShowDesktop),
-        "Show the desktop",
-        '\u{E7F4}',
-    ),
-    (
-        QuickAction::Run(Command::SwitchTheme),
-        "Light or dark colours",
-        '\u{E793}',
-    ),
-    (QuickAction::Run(Command::Lock), "Lock", '\u{E72E}'),
-    (
-        QuickAction::Run(Command::Open("ms-settings:")),
-        "Windows settings",
-        '\u{E713}',
-    ),
-    (QuickAction::Power, "Power", '\u{E7E8}'),
-];
+/// The list of Windows, which asks for the password of a network.
+const NETWORK_LIST: &str = "ms-availablenetworks:";
+/// How far a page comes from, in device-independent pixels.
+const SLIDE: f64 = 56.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum QuickAction {
     Use(Tile),
+    /// The choices behind a tile, in the panel when it has them, else in Windows.
     OpenPage(Tile),
+    Show(Page),
+    /// The position of the device in the list of outputs.
+    UseOutput(usize),
+    /// The position of the network in its list.
+    UseNetwork(usize),
+    OpenMixer,
+    ChoosePower(PowerChoice),
+    PowerSettings,
     Volume,
+    Mute,
     Light,
     Run(Command),
     /// Opens the panel with the ways to leave the PC.
@@ -71,25 +45,58 @@ pub enum QuickAction {
 
 pub struct QuickView {
     quick: Rc<Quick>,
-    state: QuickState,
+    shown: Shown,
+    /// The keyboard starts again at the top of a page that opens.
+    is_new_page: bool,
+    /// How far the page still is from its place.
+    slide: Spring,
+    motion: Motion,
 }
 
 impl QuickView {
     pub fn new(quick: Rc<Quick>) -> Self {
-        quick.set_watched(true);
+        quick.watch(Some(Page::Home));
+        // The outputs are read only while somebody looks at them.
+        quick.sound.set_watched(true);
         Self {
-            state: quick.state(),
+            shown: Shown {
+                state: quick.state(),
+                sound: quick.sound.state(),
+                page: Page::Home,
+                scroll: Scroll::default(),
+            },
             quick,
+            is_new_page: false,
+            slide: Spring::new(0.0, Motion::Off, Instant::now()),
+            motion: Motion::Off,
         }
+    }
+
+    fn read_again(&mut self) {
+        self.shown.state = self.quick.state();
+        self.shown.sound = self.quick.sound.state();
+    }
+
+    /// Deeper pages come from the right, and the first one comes back from the left.
+    fn show(&mut self, page: Page) -> Response {
+        let side = if page == Page::Home { -SLIDE } else { SLIDE };
+        let now = Instant::now();
+        self.shown.page = page;
+        self.shown.scroll = Scroll::default();
+        self.quick.watch(Some(page));
+        self.is_new_page = true;
+        self.slide = Spring::new(side, self.motion, now);
+        self.slide.retarget_for(Purpose::Quick, 0.0, now);
+        Response::Redraw
     }
 
     fn use_tile(&mut self, tile: Tile) -> Response {
         if tile == Tile::DoNotDisturb {
             self.quick.toggle_quiet();
-            self.state = self.quick.state();
+            self.read_again();
             return Response::Redraw;
         }
-        match tile.command(&self.state) {
+        match tile.command(&self.shown.state) {
             Some(command) => {
                 self.quick.run(command);
                 Response::Redraw
@@ -98,14 +105,92 @@ impl QuickView {
         }
     }
 
+    fn open_page(&mut self, tile: Tile) -> Response {
+        match tile {
+            Tile::Radio(Wireless::WiFi) => self.show(Page::Wifi),
+            Tile::Radio(Wireless::Bluetooth) => self.show(Page::Bluetooth),
+            Tile::PowerMode if self.shown.state.power_choice.is_some() => self.show(Page::Power),
+            _ => self.open(tile.page()),
+        }
+    }
+
+    fn use_network(&self, index: usize) -> Response {
+        match self.shown.state.nearby.networks.found().get(index) {
+            Some(network) if network.bond == Bond::Secured => self.open(NETWORK_LIST),
+            Some(network) => {
+                self.quick.use_network(network.clone());
+                Response::Redraw
+            }
+            None => Response::Ignored,
+        }
+    }
+
     fn open(&self, page: &'static str) -> Response {
         self.quick.run(Command::Open(page));
         Response::Close
     }
 
-    fn set_light(&mut self, value: f32) -> Response {
+    fn open_panel(&self, panel: PanelKind) -> Response {
+        self.quick.open_panel(panel);
+        Response::Close
+    }
+
+    fn run(&self, command: Command) -> Response {
+        self.quick.run(command);
+        // The panel stays: the user sees the change, and may want to go back.
+        if command == Command::SwitchTheme {
+            Response::Redraw
+        } else {
+            Response::Close
+        }
+    }
+
+    fn click(&mut self, action: QuickAction) -> Response {
+        match action {
+            QuickAction::Use(tile) => self.use_tile(tile),
+            QuickAction::OpenPage(tile) => self.open_page(tile),
+            QuickAction::Show(page) => self.show(page),
+            QuickAction::UseOutput(index) => {
+                if let Some(device) = self.shown.sound.outputs.get(index) {
+                    self.quick.sound.use_device(&device.id);
+                }
+                Response::Redraw
+            }
+            QuickAction::UseNetwork(index) => self.use_network(index),
+            QuickAction::ChoosePower(choice) => {
+                self.quick.run(Command::ChoosePower(choice));
+                Response::Redraw
+            }
+            QuickAction::Mute => {
+                self.quick.sound.toggle_mute(Channel::Master);
+                Response::Redraw
+            }
+            QuickAction::PowerSettings => self.open(Tile::PowerMode.page()),
+            QuickAction::OpenMixer => self.open_panel(PanelKind::Sound),
+            QuickAction::Power => self.open_panel(PanelKind::Power),
+            QuickAction::Run(command) => self.run(command),
+            QuickAction::Volume | QuickAction::Light => Response::Ignored,
+        }
+    }
+
+    fn set_volume(&self, gesture: Gesture) -> Response {
+        match gesture {
+            Gesture::Slide(value) => self.quick.sound.set_volume(Channel::Master, value),
+            Gesture::Step(steps) => self.quick.sound.turn(Channel::Master, steps),
+            _ => return Response::Ignored,
+        }
+        Response::Redraw
+    }
+
+    fn set_light(&mut self, gesture: Gesture) -> Response {
+        let light = self.shown.state.brightness;
+        let value = match gesture {
+            Gesture::Slide(value) => value,
+            Gesture::Step(steps) => steps.mul_add(LIGHT_STEP, light.map_or(0.0, Brightness::value)),
+            _ => return Response::Ignored,
+        };
         self.quick.set_brightness(Brightness::new(value));
-        self.state = self.quick.state();
+        self.read_again();
         Response::Redraw
     }
 }
@@ -118,180 +203,60 @@ impl View for QuickView {
     }
 
     fn size(&self) -> PanelSize {
-        let tile_rows = Tile::ALL.chunks(2).map(|_| ROW + GAP);
-        // Kept free until Windows answers, so that the panel does not grow while it opens.
-        let has_light = self.state.brightness.is_some() || self.state.is_waiting;
-        let light = has_light.then_some(ROW + GAP);
-        PanelSize {
-            width: WIDTH,
-            height: 2.0 * PADDING + tile_rows.chain(light).sum::<f32>() + ROW + GAP + FOOT,
-        }
+        self.shown.size()
     }
 
-    fn draw(&mut self, ui: &mut Ui<'_, '_, QuickAction>) -> Result<()> {
-        let mut rows = Rows::new(self.size().area().inset(PADDING), GAP);
-        for pair in Tile::ALL.chunks(2) {
-            let row = rows.row(ROW);
-            let lefts = [row.x, row.right() - TILE_WIDTH];
-            for (&tile, left) in pair.iter().zip(lefts) {
-                let area = Rect::new(left, row.y, TILE_WIDTH, row.height);
-                draw_tile(ui, tile, area, &self.state)?;
-            }
+    fn draw(&mut self, ui: &mut QuickUi<'_, '_>) -> Result<()> {
+        let away = to_single(self.slide.sample(Instant::now()).position);
+        if mem::take(&mut self.is_new_page) {
+            ui.focus_next();
         }
-        self.draw_volume(ui, rows.row(ROW))?;
-        if let Some(light) = self.state.brightness {
-            let slot = Slot {
-                area: rows.row(ROW),
-                name: "Brightness",
-                action: QuickAction::Light,
-            };
-            ui.slider(slot, light.value(), &format!("{}%", light.percent()))?;
-        }
-        draw_foot(ui, rows.row(FOOT), &self.state)
+        let canvas = ui.canvas;
+        let shown = &mut self.shown;
+        canvas.clipped(shown.size().area(), |canvas| {
+            canvas.shifted(away, 0.0, |_| shown.draw(ui))
+        })
     }
 
     fn act(&mut self, action: QuickAction, gesture: Gesture) -> Response {
-        let sound = &self.quick.sound;
         match (action, gesture) {
-            (QuickAction::Use(tile), Gesture::Click) => self.use_tile(tile),
-            (QuickAction::OpenPage(tile), Gesture::Click)
-            | (QuickAction::Use(tile), Gesture::RightClick) => self.open(tile.page()),
-            (QuickAction::Volume, Gesture::Slide(value)) => {
-                sound.set_volume(Channel::Master, value);
-                Response::Redraw
+            // The sign of the volume is on its slider: the wheel and a drag still change the volume there.
+            (QuickAction::Volume, _) | (QuickAction::Mute, Gesture::Step(_)) => {
+                self.set_volume(gesture)
             }
-            (QuickAction::Volume, Gesture::Step(steps)) => {
-                sound.turn(Channel::Master, steps);
-                Response::Redraw
-            }
-            (QuickAction::Light, Gesture::Slide(value)) => self.set_light(value),
-            (QuickAction::Light, Gesture::Step(steps)) => {
-                let light = self.state.brightness.map_or(0.0, Brightness::value);
-                self.set_light(light + steps * LIGHT_STEP)
-            }
-            // The panel stays: the user sees the change, and may want to go back.
-            (QuickAction::Run(Command::SwitchTheme), Gesture::Click) => {
-                self.quick.run(Command::SwitchTheme);
-                Response::Redraw
-            }
-            (QuickAction::Run(command), Gesture::Click) => {
-                self.quick.run(command);
-                Response::Close
-            }
-            (QuickAction::Power, Gesture::Click) => {
-                self.quick.open_power();
-                Response::Close
-            }
+            (QuickAction::Light, _) => self.set_light(gesture),
+            (QuickAction::Use(tile), Gesture::RightClick) => self.open_page(tile),
+            (_, Gesture::Click) => self.click(action),
             _ => Response::Ignored,
         }
     }
 
+    fn scroll(&mut self, _point: Point, steps: f32) -> Response {
+        if self.shown.scroll.turn(steps) {
+            Response::Redraw
+        } else {
+            Response::Ignored
+        }
+    }
+
+    fn set_motion(&mut self, motion: Motion) {
+        self.motion = motion;
+    }
+
+    fn is_moving(&self) -> bool {
+        !self.slide.is_settled(Instant::now())
+    }
+
     /// The volume can change too, and drawing again costs little.
     fn refresh(&mut self) -> bool {
-        self.state = self.quick.state();
+        self.read_again();
         true
-    }
-}
-
-impl QuickView {
-    fn draw_volume(&self, ui: &mut Ui<'_, '_, QuickAction>, area: Rect) -> Result<()> {
-        let Some(level) = self.quick.sound.state().master else {
-            return ui.note("Connect a sound device", area, Align::Left);
-        };
-        let shown = match level.mute {
-            Mute::Audible => format!("{:.0}%", level.volume.value() * 100.0),
-            Mute::Muted => "Muted".to_owned(),
-        };
-        let slot = Slot {
-            area,
-            name: "Volume",
-            action: QuickAction::Volume,
-        };
-        ui.slider(slot, level.volume.value(), &shown)
     }
 }
 
 impl Drop for QuickView {
     fn drop(&mut self) {
-        self.quick.set_watched(false);
+        self.quick.watch(None);
+        self.quick.sound.set_watched(false);
     }
-}
-
-fn draw_tile(
-    ui: &mut Ui<'_, '_, QuickAction>,
-    tile: Tile,
-    area: Rect,
-    state: &QuickState,
-) -> Result<()> {
-    let words = tile.state(state);
-    let is_on = tile.is_on(state);
-    let name = format!("{}: {words}", tile.name());
-    let slot = Slot {
-        area,
-        name: &name,
-        action: QuickAction::Use(tile),
-    };
-    if ui.theme.style == Style::Glass {
-        ui.canvas
-            .fill(area, ui.theme.control_radius, ui.theme.raised);
-        ui.record_choice(slot, is_on);
-        draw_badge(ui, tile, area, is_on)?;
-    } else {
-        ui.choice(slot, is_on);
-        ui.icon(
-            tile.icon(),
-            Rect::new(area.x, area.y, TEXT_LEFT, area.height),
-        )?;
-    }
-    let top = area.y + (area.height - 2.0 * LINE) / 2.0;
-    let width = area.width - TEXT_LEFT - PAGE_WIDTH;
-    let line = Rect::new(area.x + TEXT_LEFT, top, width, LINE);
-    ui.text(tile.name(), line, TextRole::Strong)?;
-    ui.note(
-        words,
-        Rect::new(line.x, line.bottom(), width, LINE),
-        Align::Left,
-    )?;
-    // After the tile: where two controls overlap, the last one gets the click.
-    let page = Slot {
-        area: Rect::new(area.right() - PAGE_WIDTH, area.y, PAGE_WIDTH, area.height),
-        name: &format!("{} settings", tile.name()),
-        action: QuickAction::OpenPage(tile),
-    };
-    ui.icon_button(page, CHEVRON)
-}
-
-/// The sign of a tile in a circle, which the accent fills when the tile is on.
-fn draw_badge(ui: &Ui<'_, '_, QuickAction>, tile: Tile, area: Rect, is_on: bool) -> Result<()> {
-    let top = area.y + (area.height - BADGE) / 2.0;
-    let circle = Rect::new(area.x + BADGE_LEFT, top, BADGE, BADGE);
-    let (fill, ink) = if is_on {
-        (ui.theme.accent, ui.theme.on_accent)
-    } else {
-        (ui.theme.track, ui.theme.text)
-    };
-    ui.canvas.fill(circle, BADGE / 2.0, fill);
-    draw_icon(ui.canvas, tile.icon(), circle, ink)
-}
-
-fn draw_foot(ui: &mut Ui<'_, '_, QuickAction>, area: Rect, state: &QuickState) -> Result<()> {
-    ui.note(&state.battery_text(), area, Align::Left)?;
-    // Without a battery there is nothing to say: the buttons have the whole line.
-    let step = if state.battery.is_some() {
-        FOOT
-    } else {
-        area.width / FOOT_WIDTHS
-    };
-    let lefts = std::iter::successors(Some(area.right() - step), |left| Some(left - step));
-    // From left to right, so that Tab follows the eye.
-    let places: Vec<f32> = lefts.take(FOOT_BUTTONS.len()).collect();
-    for ((action, name, icon), &left) in FOOT_BUTTONS.into_iter().zip(places.iter().rev()) {
-        let slot = Slot {
-            area: Rect::new(left, area.y, step, area.height),
-            name,
-            action,
-        };
-        ui.icon_button(slot, icon)?;
-    }
-    Ok(())
 }

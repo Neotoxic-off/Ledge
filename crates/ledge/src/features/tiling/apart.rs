@@ -15,10 +15,10 @@ impl Tiling {
     pub fn let_float(&self, window: WindowId) -> bool {
         let is_new = self.order.borrow_mut().let_float(window);
         let mut boards = self.boards.borrow_mut();
-        if let Some((index, place)) = board::find(&boards, window) {
-            boards[index].remove(place);
+        if let Some((index, _)) = board::find(&boards, window) {
+            boards[index].take_out(window);
             self.arrange(&boards[index]);
-            boards.retain(|board| !board.tiles.is_empty());
+            boards.retain(|board| !board.places.is_empty());
         }
         is_new
     }

@@ -92,6 +92,32 @@ choices! {
         MoveRight => "Move the window to the right",
         MoveUp => "Move the window up",
         MoveDown => "Move the window down",
+        FocusNext => "Focus the next window",
+        FocusPrevious => "Focus the previous window",
+        FocusLast => "Focus the last active window",
+        ResizeLeft => "Move the border to the left",
+        ResizeRight => "Move the border to the right",
+        ResizeUp => "Move the border up",
+        ResizeDown => "Move the border down",
+        TurnSplit => "Turn the split",
+        SwapSplit => "Swap the sides of the split",
+        OpenLeft => "Open the next window on the left",
+        OpenRight => "Open the next window on the right",
+        OpenUp => "Open the next window above",
+        OpenDown => "Open the next window below",
+        GroupLeft => "Group with the window on the left",
+        GroupRight => "Group with the window on the right",
+        GroupUp => "Group with the window above",
+        GroupDown => "Group with the window below",
+        NextTab => "Next window of the group",
+        PreviousTab => "Previous window of the group",
+        LeaveGroup => "Take the window out of its group",
+        Dissolve => "Dissolve the group",
+        Promote => "Swap with the main window",
+        MoreMain => "One more window in the main area",
+        FewerMain => "One window less in the main area",
+        OwnSize => "Let the window keep its own size",
+        NextScreen => "Move the window to the next screen",
     }
 }
 
@@ -105,7 +131,7 @@ const WIN_CTRL: Modifiers = Modifiers::WIN.with(Modifiers::CTRL);
 const WIN_SHIFT: Modifiers = Modifiers::WIN.with(Modifiers::SHIFT);
 const WIN_CTRL_SHIFT: Modifiers = WIN_CTRL.with(Modifiers::SHIFT);
 
-const DEFAULTS: [(Action, Modifiers, Key); 78] = [
+const DEFAULTS: [(Action, Modifiers, Key); 104] = [
     (Action::Start, WIN_ALT, Key::ascii(b'S')),
     (Action::QuickSettings, WIN_ALT, Key::ascii(b'A')),
     (Action::Sound, WIN_ALT, Key::ascii(b'V')),
@@ -176,7 +202,7 @@ const DEFAULTS: [(Action, Modifiers, Key); 78] = [
     (Action::LastDesktop, WIN_CTRL, Key::ascii(b'0')),
     (Action::Scratchpad, CTRL_ALT, Key::ascii(b'S')),
     (Action::ToScratchpad, CTRL_ALT_SHIFT, Key::ascii(b'S')),
-    (Action::Pin, CTRL_ALT, Key::ascii(b'T')),
+    (Action::Pin, CTRL_ALT, Key::ascii(b'P')),
     (Action::FillScreen, CTRL_ALT, Key::ENTER),
     (Action::FillArea, CTRL_ALT_SHIFT, Key::ENTER),
     (Action::Centre, CTRL_ALT, Key::ascii(b'C')),
@@ -184,6 +210,32 @@ const DEFAULTS: [(Action, Modifiers, Key); 78] = [
     (Action::MoveRight, WIN_CTRL_SHIFT, Key::RIGHT),
     (Action::MoveUp, WIN_CTRL_SHIFT, Key::UP),
     (Action::MoveDown, WIN_CTRL_SHIFT, Key::DOWN),
+    (Action::FocusNext, CTRL_ALT, Key::ascii(b'N')),
+    (Action::FocusPrevious, CTRL_ALT_SHIFT, Key::ascii(b'N')),
+    (Action::FocusLast, CTRL_ALT, Key::ascii(b'B')),
+    (Action::ResizeLeft, CTRL_ALT_SHIFT, Key::ascii(b'H')),
+    (Action::ResizeRight, CTRL_ALT_SHIFT, Key::ascii(b'L')),
+    (Action::ResizeUp, CTRL_ALT_SHIFT, Key::ascii(b'K')),
+    (Action::ResizeDown, CTRL_ALT_SHIFT, Key::ascii(b'J')),
+    (Action::TurnSplit, CTRL_ALT, Key::ascii(b'J')),
+    (Action::SwapSplit, CTRL_ALT, Key::ascii(b'X')),
+    (Action::OpenLeft, CTRL_ALT, Key::HOME),
+    (Action::OpenRight, CTRL_ALT, Key::END),
+    (Action::OpenUp, CTRL_ALT, Key::PAGE_UP),
+    (Action::OpenDown, CTRL_ALT, Key::PAGE_DOWN),
+    (Action::GroupLeft, CTRL_ALT_SHIFT, Key::HOME),
+    (Action::GroupRight, CTRL_ALT_SHIFT, Key::END),
+    (Action::GroupUp, CTRL_ALT_SHIFT, Key::PAGE_UP),
+    (Action::GroupDown, CTRL_ALT_SHIFT, Key::PAGE_DOWN),
+    (Action::NextTab, CTRL_ALT, Key::ascii(b'T')),
+    (Action::PreviousTab, CTRL_ALT_SHIFT, Key::ascii(b'T')),
+    (Action::LeaveGroup, CTRL_ALT, Key::ascii(b'O')),
+    (Action::Dissolve, CTRL_ALT_SHIFT, Key::ascii(b'O')),
+    (Action::Promote, CTRL_ALT, Key::ascii(b'M')),
+    (Action::MoreMain, CTRL_ALT, Key::ascii(b'I')),
+    (Action::FewerMain, CTRL_ALT_SHIFT, Key::ascii(b'I')),
+    (Action::OwnSize, CTRL_ALT, Key::ascii(b'K')),
+    (Action::NextScreen, CTRL_ALT, Key::ascii(b'W')),
 ];
 
 /// What a key does with the desktop of its number.
@@ -260,6 +312,7 @@ impl Action {
         };
         SpaceNumber::try_from(number).ok()
     }
+
     /// The desktop of the actions that have one.
     #[must_use]
     pub fn desktop(self) -> Option<(DesktopNumber, DesktopUse)> {

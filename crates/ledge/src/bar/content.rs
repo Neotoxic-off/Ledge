@@ -12,7 +12,7 @@ use super::{
     desktops::{DesktopAction, DesktopsPill},
     layout::{BAR_HEIGHT, SLOT_INSET},
     live::LivePill,
-    meter::{self, Meter},
+    meter::Meter,
     status::{Status, StatusAction},
     tools::ToolsPill,
     tray::TrayPill,
@@ -82,7 +82,7 @@ impl Content {
             Self::Desktops(desktops) => Ok(desktops.width()),
             Self::Status(status) => status.width(surface),
             Self::Live(live) | Self::Code(live) => Ok(live.width),
-            Self::Meter(_) => Ok(meter::WIDTH),
+            Self::Meter(meter) => Ok(meter.width()),
             Self::Clock { time, date } => {
                 let measure = |text: &str, role: TextRole| {
                     surface.measure(text, &role.style(Color::WHITE, Align::Left), f32::MAX)
@@ -102,7 +102,7 @@ impl Content {
     ) -> Result<()> {
         match self {
             Self::Apps(apps) => apps.draw(ui, moment),
-            Self::Tools(tools) => tools.draw(ui, moment),
+            Self::Tools(tools) => tools.draw(ui),
             Self::Tray(tray) => tray.draw(ui),
             Self::Desktops(desktops) => desktops.draw(ui, moment),
             Self::Status(status) => status.draw(ui, width),

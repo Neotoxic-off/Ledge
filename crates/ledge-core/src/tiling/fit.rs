@@ -1,6 +1,7 @@
 //! Shares that leave each window the least size its program accepts.
 
 use super::{
+    Layout,
     plan::Room,
     segment::Segment,
     splits::{Line, Splits},
@@ -11,8 +12,11 @@ impl Room {
     /// do not all fit stays as it is.
     #[must_use]
     pub fn fit(&self, splits: &Splits, least: &[(i32, i32)]) -> Splits {
-        if self.is_spiral() {
-            return self.fit_spiral(splits, least);
+        match self.layout {
+            Layout::Monocle => return splits.clone(),
+            Layout::Scroller => return self.fit_strip(splits, least),
+            _ if self.is_spiral() => return self.fit_spiral(splits, least),
+            _ => {}
         }
         let plan = self.plan();
         let mut fitted = splits.clone();
@@ -66,7 +70,7 @@ mod tests {
     use super::*;
     use crate::{
         geometry::Rect,
-        tiling::{Gap, Layout},
+        tiling::{Gap, Gaps},
     };
 
     const fn part(start: i32, length: i32) -> Segment {
@@ -89,9 +93,14 @@ mod tests {
             let room = Room {
                 layout: *layout,
                 count: least.len(),
+                mains: 1,
                 area: Rect::new(0, 0, 1920, 1080),
-                gap: Gap(8),
+                gaps: Gaps::even(Gap(8)),
             };
+            if *layout == Layout::Scroller {
+                // A column wider than its neighbours waits behind them until it has the focus.
+                continue;
+            }
             let windows = room.windows(&room.fit(&Splits::default(), &least));
             for (window, (width, height)) in windows.iter().zip(least) {
                 assert!(window.width >= width, "{layout:?} {window:?}");

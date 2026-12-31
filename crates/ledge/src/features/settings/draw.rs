@@ -13,7 +13,7 @@ use super::{
     startup::StartupEntry,
     view::{SettingsAction, ShortcutEditor},
 };
-use crate::ui::{Slot, TextRole, Ui, draw_tile};
+use crate::ui::{Slot, TextRole, Ui, sign_of};
 
 const ROW: f32 = 56.0;
 /// The name of a group, above its card.
@@ -29,7 +29,7 @@ const BUTTON: f32 = 32.0;
 const VALUE: f32 = 112.0;
 const SHORTCUT: f32 = 184.0;
 const MARGIN: f32 = 12.0;
-const TILE: f32 = 32.0;
+const TILE: f32 = 20.0;
 const TILE_GAP: f32 = 12.0;
 const PREVIOUS_ICON: char = '\u{E76B}';
 const NEXT_ICON: char = '\u{E76C}';
@@ -215,8 +215,8 @@ fn draw_part(ui: &mut SettingsUi<'_, '_>, area: Rect, row: Row, settings: &Setti
     let is_on = row.is_on(settings);
     let mut line = area;
     if let Row::Tool(panel) = row {
-        let top = area.y + (area.height - TILE) / 2.0;
-        draw_tile(ui.canvas, panel, Rect::new(area.x + INSET, top, TILE, TILE))?;
+        let place = Rect::new(area.x + INSET, area.y, TILE, area.height);
+        ui.icon(sign_of(panel), place)?;
         line.x += TILE + TILE_GAP;
         line.width -= TILE + TILE_GAP;
     }

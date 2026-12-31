@@ -8,10 +8,10 @@ use windows::Win32::{
     UI::{
         Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput},
         WindowsAndMessaging::{
-            GetForegroundWindow, GetWindowRect, IsHungAppWindow, PostMessageW, SHOW_WINDOW_CMD,
-            SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS,
-            SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow,
-            SetWindowPos, ShowWindow, ShowWindowAsync, WM_CLOSE,
+            GetForegroundWindow, GetWindowRect, HWND_BOTTOM, IsHungAppWindow, PostMessageW,
+            SHOW_WINDOW_CMD, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNOACTIVATE,
+            SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
+            SWP_NOZORDER, SetForegroundWindow, SetWindowPos, ShowWindow, ShowWindowAsync, WM_CLOSE,
         },
     },
 };
@@ -116,6 +116,26 @@ pub fn move_to(window: WindowId, target: Bounds) -> Result<()> {
         }
         place(handle, with_borders(target, visible, outer_edges(handle)?))?;
     }
+    Ok(())
+}
+
+/// Puts a window behind all the others, without waiting for its program.
+///
+/// # Errors
+/// Fails when the window is gone or elevated.
+pub fn send_to_back(window: WindowId) -> Result<()> {
+    // SAFETY: a stale or protected window makes the call fail.
+    unsafe {
+        SetWindowPos(
+            window.handle(),
+            Some(HWND_BOTTOM),
+            0,
+            0,
+            0,
+            0,
+            SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOOWNERZORDER | SWP_NOSIZE,
+        )
+    }?;
     Ok(())
 }
 

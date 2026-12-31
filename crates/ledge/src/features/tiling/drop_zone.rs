@@ -1,4 +1,4 @@
-//! Shows where a dragged window would go.
+//! Shows where a dragged window would go, or where the next one opens.
 
 use ledge_win::{
     Result,
@@ -15,7 +15,7 @@ use crate::{
 const OUTLINE: f32 = 2.0;
 const FILL_ALPHA: f32 = 0.12;
 
-/// The marked place, while the user drags a window over it.
+/// The marked place, which lets the clicks through.
 #[derive(Default)]
 pub struct DropZone {
     shown: Option<Surface>,
@@ -27,7 +27,7 @@ impl DropZone {
         self.shown = None;
     }
 
-    /// Marks `zone`. The window that marks it exists only during a drag.
+    /// Marks `zone`. The window that marks it exists only while there is one.
     pub fn follow(&mut self, compositor: &Compositor, zone: Zone, theme: Theme) -> Result<()> {
         let bounds = to_bounds(zone.area);
         match &mut self.shown {
@@ -37,7 +37,7 @@ impl DropZone {
                 draw(surface, theme)
             }
             None => {
-                let mut surface = compositor.surface("", bounds, zone.scale)?;
+                let mut surface = compositor.untouchable_surface(bounds, zone.scale)?;
                 draw(&mut surface, theme)?;
                 surface.set_visible(true);
                 self.shown = Some(surface);

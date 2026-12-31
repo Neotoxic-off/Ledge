@@ -25,7 +25,7 @@ pub enum PowerChoice {
 }
 
 impl PowerChoice {
-    const ALL: [Self; 3] = [Self::BestEfficiency, Self::Balanced, Self::BestPerformance];
+    pub const ALL: [Self; 3] = [Self::BestEfficiency, Self::Balanced, Self::BestPerformance];
 
     /// The next one, in a circle.
     #[must_use]

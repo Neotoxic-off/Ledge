@@ -29,7 +29,7 @@ use crate::{
     },
     panel::{KeyHint, PanelSize, Response, View},
     preferences::Preferences,
-    ui::{Gesture, Point, Rows, Scroll, Slot, TextField, TextRole, TileSign, Ui, draw_sign_tile},
+    ui::{Gesture, Point, Rows, Scroll, Slot, TextField, TextRole, Ui},
 };
 
 const SIZE: PanelSize = PanelSize {
@@ -278,7 +278,7 @@ impl SettingsView {
         ui.quiet_choice(slot, section == self.section && !self.is_filtered());
         let margin = (area.height - TILE) / 2.0;
         let tile = Rect::new(area.x + margin, area.y + margin, TILE, TILE);
-        draw_sign_tile(ui.canvas, sign_of(section), tile)?;
+        ui.icon(sign_of(section), tile)?;
         let left = tile.right() + margin;
         let label = Rect::new(left, area.y, area.right() - left, area.height);
         ui.text(section.label(), label, TextRole::Body)
@@ -430,13 +430,13 @@ impl SettingsView {
     }
 }
 
-const fn sign_of(section: Section) -> TileSign {
+const fn sign_of(section: Section) -> char {
     match section {
-        Section::General => TileSign::General,
-        Section::Bar => TileSign::Bar,
-        Section::Tools => TileSign::Tools,
-        Section::Windows => TileSign::Windows,
-        Section::Features => TileSign::Features,
-        Section::Shortcuts => TileSign::Shortcuts,
+        Section::General => '\u{E713}',
+        Section::Bar => '\u{E90E}',
+        Section::Tools => '\u{E8F1}',
+        Section::Windows => '\u{E737}',
+        Section::Features => '\u{E734}',
+        Section::Shortcuts => '\u{E765}',
     }
 }

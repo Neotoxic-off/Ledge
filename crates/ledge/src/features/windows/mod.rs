@@ -19,8 +19,8 @@ use ledge_core::{
     geometry::Rect,
     settings::{Feature, Settings},
     switch::Switch,
-    tiling::Direction,
-    window_rules::{DesktopNumber, Dimming, Step, WindowOpacity, centred, stepped},
+    tiling::{Direction, centred},
+    window_rules::{DesktopNumber, Dimming, Step, WindowOpacity, stepped},
 };
 use ledge_win::{
     shell::Waker,
@@ -74,7 +74,7 @@ pub enum ActiveCommand {
 pub struct Windows {
     waker: Waker,
     preferences: Rc<Preferences>,
-    tiling: Rc<Tiling>,
+    pub tiling: Rc<Tiling>,
     put_away: RefCell<Loans>,
     pinned: RefCell<Loans>,
     /// The pinned windows that shared the screen before.
@@ -107,12 +107,11 @@ impl Windows {
         folder: &Path,
         waker: Waker,
         preferences: &Rc<Preferences>,
-        tiling: &Rc<Tiling>,
-    ) -> Self {
-        Self {
+    ) -> ledge_win::Result<Self> {
+        Ok(Self {
             waker,
             preferences: Rc::clone(preferences),
-            tiling: Rc::clone(tiling),
+            tiling: Rc::new(Tiling::start(waker, Rc::clone(preferences))?),
             put_away: RefCell::new(Loans::open(folder, LoanKind::Hidden)),
             pinned: RefCell::new(Loans::open(folder, LoanKind::Front)),
             left_tiles: RefCell::default(),
@@ -126,7 +125,7 @@ impl Windows {
             watcher: RefCell::default(),
             changes: Rc::default(),
             followed: RefCell::default(),
-        }
+        })
     }
 
     /// Applies the settings.
@@ -256,7 +255,7 @@ impl Windows {
             ActiveCommand::Pin => self.toggle_pin(window.id),
             ActiveCommand::Fill(filling) => self.fill(window, filling),
             ActiveCommand::Centre => self.float_to(window, |place, display| {
-                centred(place, display.screen.work_area)
+                centred(display.screen.work_area, (place.width, place.height))
             }),
             ActiveCommand::Move(direction) => self.float_to(window, |place, display| {
                 let length = pixels(STEP, display.scale);

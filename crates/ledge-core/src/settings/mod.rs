@@ -23,7 +23,7 @@ use crate::identity::{AppId, MonitorId};
 use crate::shortcuts::{Action, Shortcut, Shortcuts};
 use crate::store::{StoreError, back_up, read_text, save_json};
 use crate::switch::Switch;
-use crate::tiling::{Gap, Layout};
+use crate::tiling::{Gap, Gaps, Layout};
 use crate::window_rules::{Dimming, Effects, Sharing, WindowOpacity, WindowRule};
 use reader::Reader;
 
@@ -52,8 +52,8 @@ pub struct Settings {
     /// The panels that the bar offers in its tools, from left to right.
     pub tools: Vec<Panel>,
     pub session_restore: SessionRestore,
-    /// Between the windows that share a screen.
-    pub tiling_gap: Gap,
+    /// Between the windows that share a screen, and around them.
+    pub tiling_gaps: Gaps,
     /// The layout that the user chose for a screen.
     pub layouts: BTreeMap<MonitorId, Layout>,
     /// The screens whose windows the user put back: they are arranged only on request.
@@ -86,7 +86,7 @@ impl Default for Settings {
             pinned_apps: Vec::new(),
             tools: START_TOOLS.to_vec(),
             session_restore: SessionRestore::default(),
-            tiling_gap: Gap::default(),
+            tiling_gaps: Gaps::default(),
             layouts: BTreeMap::new(),
             manual_screens: Vec::new(),
             never_tiled: Vec::new(),
@@ -206,7 +206,7 @@ impl Settings {
         reader.list("pinned_apps", &mut settings.pinned_apps);
         reader.list("tools", &mut settings.tools);
         reader.value("session_restore", &mut settings.session_restore);
-        reader.value("tiling_gap", &mut settings.tiling_gap);
+        read_gaps(&mut reader, &mut settings.tiling_gaps);
         reader.map("layouts", &mut settings.layouts);
         reader.list("manual_screens", &mut settings.manual_screens);
         reader.list("never_tiled", &mut settings.never_tiled);
@@ -227,4 +227,17 @@ impl Settings {
 /// True for the rule of an app that does not look at the title.
 fn is_whole(rule: &WindowRule, app: &AppId) -> bool {
     rule.title.is_empty() && rule.app.is_same_app(app)
+}
+
+/// Older files have one gap for both.
+fn read_gaps(reader: &mut Reader, gaps: &mut Gaps) {
+    let mut former: Option<Gap> = None;
+    reader.value("tiling_gap", &mut former);
+    if let Some(gap) = former {
+        *gaps = Gaps::even(gap);
+    }
+    reader.section("tiling_gaps", |section| {
+        section.value("inner", &mut gaps.inner);
+        section.value("outer", &mut gaps.outer);
+    });
 }

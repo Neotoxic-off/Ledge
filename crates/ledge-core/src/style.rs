@@ -84,15 +84,15 @@ const LIGHT_STATES: StateColors = StateColors {
 
 const GLASS: StyleSpec = StyleSpec {
     scheme: Scheme::Dark,
-    body: Rgba::hex(0x17_19_1F),
+    body: Rgba::hex(0x0E_0F_14),
     row: Some(Rgba::WHITE.with_alpha(0x14)),
     text: Rgba::hex(0xF7_F8_FA),
-    text_secondary: Rgba::hex(0xC4_C8_D0),
+    text_secondary: Rgba::hex(0xDA_DD_E3),
     states: DARK_STATES,
     body_radius: Dip(24.0),
     control_radius: Dip(14.0),
     row_spacing: RowSpacing::Gap(Dip(6.0)),
-    clearest: Opacity::VEILED,
+    clearest: Opacity::CLEAR,
 };
 
 const STRATA: StyleSpec = StyleSpec {
@@ -244,7 +244,7 @@ mod tests {
 
     /// Contrast of the text on a row, as measured in the design.
     const ON_ROW: [(Style, f64); 8] = [
-        (Style::Glass, 13.3),
+        (Style::Glass, 15.0),
         (Style::Strata, 15.3),
         (Style::Vernier, 17.1),
         (Style::Ledger, 17.6),

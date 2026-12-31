@@ -11,9 +11,10 @@ use ledge_win::{
     desktop, night_light,
     power::{self, PowerChoice},
     radios::{self, Wireless},
+    wifi::{self, Bond, Network},
 };
 
-use super::{QuickState, Tile, airplane::Airplane};
+use super::{QuickState, Tile, airplane::Airplane, nearby::Nearby, pages::Page, scout::Scout};
 use crate::worker::{Reporter, Wake, wait};
 
 const PERIOD: Duration = Duration::from_secs(1);
@@ -21,7 +22,9 @@ const PERIOD: Duration = Duration::from_secs(1);
 const PANEL_EXIT: Duration = Duration::from_millis(350);
 
 pub enum Request {
-    Watch(bool),
+    /// The page on the screen, `None` when the panel closes.
+    Watch(Option<Page>),
+    UseNetwork(Network),
     Run(Command),
 }
 
@@ -43,35 +46,90 @@ pub enum Command {
 }
 
 pub fn run(requests: &Receiver<Request>, reporter: &Reporter<QuickState>, airplane: &Airplane) {
-    let mut is_watched = false;
-    let mut brightness = None;
+    let mut desk = Desk {
+        airplane,
+        page: None,
+        brightness: None,
+        scout: Scout::default(),
+    };
     loop {
-        let first = match wait(requests, is_watched.then_some(PERIOD)) {
-            Wake::Request(request) => Some(request),
-            Wake::Timeout => None,
+        // Only a quiet moment is long enough for the lists: a drag must not wait for them.
+        let (first, mut reads_lists) = match wait(requests, desk.page.map(|_| PERIOD)) {
+            Wake::Request(request) => (Some(request), false),
+            Wake::Timeout => (None, true),
             Wake::Closed => return,
         };
         // A drag sends many values, and the screen is slow: only the last one is applied.
         let mut wanted = None;
         for request in first.into_iter().chain(requests.try_iter()) {
             match request {
-                Request::Watch(is_open) => {
-                    is_watched = is_open;
-                    if is_open {
-                        brightness = brightness::get().ok();
-                    }
+                Request::Watch(page) => {
+                    desk.watch(page);
+                    reads_lists = true;
                 }
+                Request::UseNetwork(network) => use_network(&network),
                 Request::Run(Command::SetBrightness(value)) => wanted = Some(value),
                 Request::Run(command) => apply(command, airplane),
             }
         }
         if let Some(value) = wanted {
             apply(Command::SetBrightness(value), airplane);
-            brightness = Some(value);
+            desk.brightness = Some(value);
         }
-        if is_watched && !reporter.report(read(brightness, airplane)) {
+        if !desk.report(reporter, reads_lists) {
             return;
         }
+    }
+}
+
+/// What the thread keeps between two requests.
+struct Desk<'a> {
+    airplane: &'a Airplane,
+    /// The page on the screen: `None` while the panel is closed.
+    page: Option<Page>,
+    brightness: Option<Brightness>,
+    scout: Scout,
+}
+
+impl Desk<'_> {
+    fn watch(&mut self, page: Option<Page>) {
+        if self.page.is_none() && page.is_some() {
+            self.brightness = brightness::get().ok();
+        }
+        self.page = page;
+    }
+
+    /// Tells the fast answers first. Returns false when nobody listens any more.
+    fn report(&mut self, reporter: &Reporter<QuickState>, reads_lists: bool) -> bool {
+        let Some(page) = self.page else {
+            return true;
+        };
+        let state = read(self.brightness, self.airplane);
+        let tell = |nearby: &Nearby| {
+            reporter.report(QuickState {
+                nearby: nearby.clone(),
+                ..state.clone()
+            })
+        };
+        let mut is_heard = tell(&self.scout.nearby);
+        if reads_lists && is_heard && self.scout.read_lists(page) {
+            is_heard = tell(&self.scout.nearby);
+        }
+        if reads_lists && is_heard && self.scout.read_batteries(page) {
+            is_heard = tell(&self.scout.nearby);
+        }
+        is_heard
+    }
+}
+
+/// Windows shows its own list when it refuses. The message leaves out the name, which is private.
+fn use_network(network: &Network) {
+    let outcome = match network.bond {
+        Bond::Connected => wifi::disconnect(&network.id),
+        Bond::Saved | Bond::Secured | Bond::Open => wifi::connect(&network.id),
+    };
+    if let Err(error) = or_open(Tile::Radio(Wireless::WiFi), outcome) {
+        eprintln!("ledge: cannot open the Wi-Fi settings: {error}");
     }
 }
 
@@ -123,6 +181,7 @@ fn read(brightness: Option<Brightness>, airplane: &Airplane) -> QuickState {
         mode: power::mode().ok().flatten(),
         power_choice: power::choice().ok(),
         battery: power::battery().ok().flatten(),
+        theme: ColorTheme::current().ok(),
         ..QuickState::default()
     }
 }

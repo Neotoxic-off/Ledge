@@ -101,8 +101,7 @@ use sound::Sound;
 use spaces::Spaces;
 use start::Start;
 pub use switcher::Switcher;
-use tiling::Tiling;
-pub use tiling::{DropZone, TileCommand, TileStep};
+pub use tiling::{DropZone, TabStrips, TileCommand, TileStep, go_to};
 use timer::Timers;
 use tray::Tray;
 pub use tray::TrayItem;
@@ -134,11 +133,10 @@ pub struct Features {
     music: Rc<Music>,
     phone: Rc<Phone>,
     updates: Rc<Updates>,
-    icons: Rc<AppIcons>,
+    pub icons: Rc<AppIcons>,
     opener: Rc<Opener>,
     pub spaces: Rc<Spaces>,
     pub session: Rc<Session>,
-    pub tiling: Rc<Tiling>,
     pub windows: Windows,
     start: Rc<Start>,
     planner: Rc<Planner>,
@@ -162,14 +160,12 @@ impl Features {
         let notifications = Rc::new(Notifications::start(waker, folder, Rc::clone(&preferences)));
         let (outbox, kept) = (Rc::default(), |file| folder.join(file));
         let (opener, spaces) = start_spaces(folder, waker);
-        let tiling = Rc::new(Tiling::start(waker, Rc::clone(&preferences))?);
         Ok(Self {
-            windows: Windows::start(folder, waker, &preferences, &tiling),
+            windows: Windows::start(folder, waker, &preferences)?,
             apps: Rc::new(Apps::start(waker, &preferences, &spaces, &alarm)),
             spaces,
             session: Rc::new(Session::start(folder, waker, &preferences, &opener)?),
             opener,
-            tiling,
             icons: Rc::new(AppIcons::start(waker)),
             context_menu: ContextMenu::new(waker, Rc::clone(&preferences)),
             window_motion: WindowMotion::new(waker),
@@ -225,7 +221,7 @@ impl Features {
         self.icons.poll();
         self.looks.poll();
         self.windows.poll();
-        self.tiling.poll();
+        self.windows.tiling.poll();
         self.opener.poll();
         self.spaces.poll();
         self.session.poll();
@@ -322,7 +318,7 @@ impl Features {
             .follow(settings.feature(Feature::ContextMenu));
         self.window_motion
             .follow(settings.feature(Feature::WindowAnimations), motion);
-        self.tiling.follow(&settings);
+        self.windows.tiling.follow(&settings);
         self.windows.follow(&settings);
         let pointers = (settings.feature(Feature::Pointers), motion);
         self.pointers.follow(pointers, painter, scale)

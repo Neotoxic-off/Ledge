@@ -64,6 +64,8 @@ pub enum Error {
     PowerModeUnknown,
     #[error("Windows does not let Ledge switch the radios")]
     RadioAccess,
+    #[error("Windows does not let Ledge see the Wi-Fi networks")]
+    WifiAccess,
     #[error("this PC has no such radio")]
     NoRadio,
     #[error("the main screen does not let programs change its brightness")]

@@ -110,7 +110,7 @@ impl Features {
                 Rc::clone(&self.icons),
             )?),
             PanelKind::Tiling => Hosted::boxed(TilingView::new(
-                Rc::clone(&self.tiling),
+                Rc::clone(&self.windows.tiling),
                 Rc::clone(&self.icons),
                 Rc::clone(&self.preferences),
             )?),

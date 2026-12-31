@@ -92,7 +92,7 @@ impl Windows {
                 screen.map_or(display.screen.work_area, |one| to_rect(one.monitor.bounds))
             }
             Filling::Area => {
-                let gap = scaled(self.preferences.get().tiling_gap, display.scale);
+                let gap = scaled(self.preferences.get().tiling_gaps.outer, display.scale);
                 inset(display.screen.work_area, gap.0)
             }
         })

@@ -11,8 +11,9 @@ use ledge_win::{
 
 use super::{
     Tiling, Zone,
-    board::{self, Board},
+    board::{self, Board, Place},
     mover::{Limit, Move},
+    tab_strips::strip_height,
 };
 use crate::features::placement::to_rect;
 
@@ -51,7 +52,7 @@ impl Drag {
 }
 
 impl Tiling {
-    /// Takes the drags that started and ended.
+    /// Takes the drags that started and ended, and the windows that became active.
     pub(super) fn follow_drags(&self) {
         for change in self.changes.take() {
             match change {
@@ -63,6 +64,7 @@ impl Tiling {
                     }
                     self.settling.request(());
                 }
+                WindowChange::Focused(window) => self.follow_focus(window),
                 _ => self.settling.request(()),
             }
         }
@@ -108,13 +110,14 @@ impl Tiling {
         let before = self.zones(board);
         self.split(board, drag);
         let zones = self.zones(board).into_iter().zip(before);
-        let moves: Vec<Move> = board
-            .tiles
-            .iter()
-            .zip(zones)
-            .filter(|(tile, (zone, former))| zone != former && tile.window != drag.window)
-            .map(|(tile, (zone, _))| tile.go_to(zone))
-            .collect();
+        let mut moves: Vec<Move> = Vec::new();
+        for (place, (zone, former)) in board.places.iter().zip(zones) {
+            if zone != former {
+                let spots = self.spots(board, place, zone).into_iter();
+                let others = spots.filter(|(tile, _)| tile.window != drag.window);
+                moves.extend(others.map(|(tile, spot)| tile.go_to(spot)));
+            }
+        }
         if !moves.is_empty() {
             self.send(moves, Some(drag.window));
         }
@@ -122,17 +125,26 @@ impl Tiling {
 
     /// Gives a board the splits that the drag asks for.
     fn split(&self, board: &mut Board, drag: &Drag) -> Pulled {
-        let position = board
-            .tiles
-            .iter()
-            .position(|tile| tile.window == drag.window);
+        // A window with its own size does not touch the borders.
+        let is_free = self.order.borrow().own_size(drag.window).is_some();
+        let position = board.place_of(drag.window).filter(|_| !is_free);
         let splits = position.and_then(|window| {
+            let strip = strip_height(&board.places[window], board.display.scale);
+            let with_tabs = |bounds| {
+                let Rect {
+                    x,
+                    y,
+                    width,
+                    height,
+                } = to_rect(bounds);
+                Rect::new(x, y - strip, width, height + strip)
+            };
             let pull = Pull {
                 window,
-                before: to_rect(drag.start),
-                now: to_rect(drag.now),
+                before: with_tabs(drag.start),
+                now: with_tabs(drag.now),
             };
-            let room = board.room(self.preferences.get().tiling_gap);
+            let room = self.room(board);
             room.pull(&drag.splits, &pull, &self.least(board))
         });
         let pulled = match splits {
@@ -212,6 +224,8 @@ impl Tiling {
         if drag.is_move() {
             drop(boards);
             self.drop_window(drag.window);
+        } else if drag.is_resize() && self.order.borrow_mut().resize(drag.window, to_rect(now)) {
+            self.arrange(board);
         } else if has_followed || pulled == Pulled::Split {
             self.arrange(board);
             drag.phase = Phase::Settling;
@@ -226,19 +240,20 @@ impl Tiling {
             return;
         };
         match target {
-            Some((to, zone)) if to == from => boards[from].tiles.swap(index, zone),
+            Some((to, zone)) if to == from => boards[from].places.swap(index, zone),
             Some((to, zone)) => {
-                let tile = boards[from].remove(index);
-                boards[to].tiles.insert(zone, tile);
+                if let Some(tile) = boards[from].take_out(window) {
+                    boards[to].places.insert(zone, Place::one(tile));
+                }
                 self.arrange(&boards[to]);
             }
             // Dropped away from the shared screens: the window leaves the others.
             None => {
-                boards[from].remove(index);
+                boards[from].take_out(window);
             }
         }
         self.arrange(&boards[from]);
-        boards.retain(|board| !board.tiles.is_empty());
+        boards.retain(|board| !board.places.is_empty());
     }
 
     fn zone_under_pointer(&self) -> Option<(usize, usize)> {
@@ -248,7 +263,9 @@ impl Tiling {
             .iter()
             .enumerate()
             .find_map(|(index, board)| {
-                board::zone_at(&self.zones(board), pointer).map(|zone| (index, zone))
+                let waiting = self.room(board).waiting(&self.fitted(board));
+                let zone = board::zone_at(&self.zones(board), &waiting, pointer)?;
+                Some((index, zone))
             })
     }
 }

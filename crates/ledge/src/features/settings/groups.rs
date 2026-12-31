@@ -101,7 +101,7 @@ impl Group {
             Row::Module(_) => Self::Parts,
             Row::Tool(_) => Self::Tools,
             Row::Choice(Choice::AltTab) => Self::Switching,
-            Row::Choice(Choice::TilingGap) | Row::Rules => Self::Tiling,
+            Row::Choice(Choice::TilingGap | Choice::OuterGap) | Row::Rules => Self::Tiling,
             Row::Choice(Choice::InactiveOpacity | Choice::Dimming) => Self::Attention,
             Row::Choice(Choice::Clipboard) => Self::Accounts,
             Row::Feature(feature) => Self::of_feature(feature),
@@ -114,7 +114,9 @@ impl Group {
             Feature::Updates => Self::Ledge,
             Feature::AutoHide | Feature::FullScreen => Self::Placement,
             Feature::WindowAnimations => Self::Switching,
-            Feature::Tiling | Feature::AutoTiling | Feature::ActiveBorder => Self::Tiling,
+            Feature::Tiling | Feature::AutoTiling | Feature::SmartGaps | Feature::ActiveBorder => {
+                Self::Tiling
+            }
             Feature::WindowDrag | Feature::PointerFocus => Self::Attention,
             Feature::Search
             | Feature::Notifications
@@ -159,6 +161,7 @@ const fn detail_of_choice(choice: Choice) -> &'static str {
         Choice::TilingGap => "Between two windows that share the screen",
         Choice::InactiveOpacity => "Of the windows that you do not use",
         Choice::Dimming => "Around the active window",
+        Choice::OuterGap => "Between them and the sides of the screen",
     }
 }
 
@@ -190,6 +193,7 @@ const fn detail_of_feature(feature: Feature) -> &'static str {
         Feature::Spaces => "Apps that open together, each in its place",
         Feature::Tiling => "Arrange the open windows with a shortcut",
         Feature::AutoTiling => "Windows share the screen as they open and close",
+        Feature::SmartGaps => "It fills the screen up to its sides",
         Feature::ActiveBorder => "In the accent colour",
         Feature::WindowDrag => "Win+drag moves from any point, the right button resizes",
         Feature::PointerFocus => "Without a click, after a short stop",

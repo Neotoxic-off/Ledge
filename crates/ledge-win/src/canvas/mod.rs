@@ -1,5 +1,6 @@
 //! Drawing for the bar and its panels.
 
+mod curve;
 mod drawing;
 mod geometry;
 mod heard;

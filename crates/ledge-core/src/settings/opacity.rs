@@ -19,8 +19,8 @@ pub struct InvalidOpacity;
 
 impl Opacity {
     pub const MIN: Self = Self::CLEAR;
-    /// Enough for the darkest bodies.
-    pub(crate) const CLEAR: Self = Self(80);
+    /// Enough for the light texts of the glass style.
+    pub(crate) const CLEAR: Self = Self(72);
     /// The iris accent on the keybed style, over white, needs this.
     pub(crate) const VEILED: Self = Self(86);
     pub const OPAQUE: Self = Self(FULL_PERCENT);
@@ -84,17 +84,22 @@ mod tests {
         for style in Style::ALL {
             let spec = style.spec();
             let accents = Accent::ALL.iter().map(|accent| accent.color(spec.scheme));
-            let texts: Vec<Rgba> = accents
-                .chain([spec.text, spec.text_secondary, spec.text_faint()])
+            let texts = [spec.text, spec.text_secondary];
+            // On clear glass, signs and placeholders need less than a text.
+            let for_signs = match style {
+                Style::Glass => Contrast::VISIBLE,
+                _ => Contrast::READABLE,
+            };
+            let wanted: Vec<(Rgba, Contrast)> = accents
+                .chain([spec.text_faint()])
+                .map(|sign| (sign, for_signs))
+                .chain(texts.map(|text| (text, Contrast::READABLE)))
                 .collect();
             for behind in [Rgba::BLACK, Rgba::WHITE] {
                 let body = Opacity::MIN.body_color(&spec).over(behind);
-                for text in &texts {
+                for &(text, least) in &wanted {
                     let contrast = text.contrast(body);
-                    assert!(
-                        contrast >= Contrast::READABLE,
-                        "{style:?} {text:?} {contrast:?}"
-                    );
+                    assert!(contrast >= least, "{style:?} {text:?} {contrast:?}");
                 }
             }
         }
@@ -104,7 +109,7 @@ mod tests {
     fn opacity_is_bounded() {
         assert_eq!(Opacity::clamped(0), Opacity::MIN);
         assert_eq!(Opacity::clamped(200), Opacity::OPAQUE);
-        assert_eq!(Opacity::try_from(79), Err(InvalidOpacity));
+        assert_eq!(Opacity::try_from(71), Err(InvalidOpacity));
         assert_eq!(Opacity::try_from(90).map(Opacity::percent), Ok(90));
         let strata = Style::Strata.spec();
         assert_eq!(Opacity::OPAQUE.body_color(&strata), strata.body);

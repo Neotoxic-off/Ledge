@@ -72,6 +72,13 @@ pub trait View {
         Response::Ignored
     }
 
+    fn set_motion(&mut self, _motion: Motion) {}
+
+    /// Something still slides: the view must be drawn again.
+    fn is_moving(&self) -> bool {
+        false
+    }
+
     /// A worker reported something. Returns true when the view must be drawn again.
     fn refresh(&mut self) -> bool {
         false
@@ -312,10 +319,11 @@ impl<V: View> Host for Hosted<V> {
 
     fn set_motion(&mut self, motion: Motion) {
         self.motion = motion;
+        self.view.set_motion(motion);
     }
 
     fn is_moving(&self) -> bool {
-        !self.glow.is_settled(Instant::now())
+        !self.glow.is_settled(Instant::now()) || self.view.is_moving()
     }
 
     fn tree(&self, place: Place) -> Option<Tree> {

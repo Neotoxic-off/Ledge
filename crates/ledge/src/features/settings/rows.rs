@@ -33,6 +33,7 @@ pub enum Choice {
     TilingGap,
     InactiveOpacity,
     Dimming,
+    OuterGap,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,6 +76,7 @@ impl Row {
             Self::Rules,
             Self::Choice(Choice::InactiveOpacity),
             Self::Choice(Choice::Dimming),
+            Self::Choice(Choice::OuterGap),
             Self::Choice(Choice::Edge),
             Self::Uninstall,
         ];
@@ -101,6 +103,7 @@ impl Row {
             Self::Choice(Choice::InactiveOpacity) => "Opacity of the other windows",
             Self::Choice(Choice::Dimming) => "Darken the screen",
             Self::Rules => "Window rules",
+            Self::Choice(Choice::OuterGap) => "Space around the windows",
             Self::Module(module) => module.label(),
             Self::Tool(panel) => panel.label(),
             Self::Feature(feature) => feature.label(),
@@ -163,7 +166,8 @@ impl Choice {
             Self::AltTab => settings.alt_tab.label(),
             Self::Session => settings.session_restore.label(),
             Self::Clipboard => settings.clipboard_sync.label(),
-            Self::TilingGap => return format!("{} px", settings.tiling_gap.0).into(),
+            Self::TilingGap => return format!("{} px", settings.tiling_gaps.inner.0).into(),
+            Self::OuterGap => return format!("{} px", settings.tiling_gaps.outer.0).into(),
             Self::InactiveOpacity => {
                 return format!("{} %", settings.inactive_opacity.get()).into();
             }
@@ -188,7 +192,12 @@ impl Choice {
                 settings.clipboard_sync = beside(ClipboardSync::ALL, current, direction);
             }
             Self::TilingGap => {
-                settings.tiling_gap = Gap(next_in(&GAPS, settings.tiling_gap.0, direction));
+                let gap = &mut settings.tiling_gaps.inner;
+                gap.0 = next_in(&GAPS, gap.0, direction);
+            }
+            Self::OuterGap => {
+                let gap = &mut settings.tiling_gaps.outer;
+                gap.0 = next_in(&GAPS, gap.0, direction);
             }
             Self::InactiveOpacity => {
                 step_percent(&mut settings.inactive_opacity, &OPACITIES, direction);

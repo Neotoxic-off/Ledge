@@ -60,12 +60,34 @@ fn window_command_of(action: Action) -> Option<WindowCommand> {
     Some(WindowCommand::Active(command))
 }
 
-const fn tile_command_of(action: Action) -> Option<TileCommand> {
-    use ledge_core::tiling::Direction::{Down, Left, Right, Up};
+fn tile_command_of(action: Action) -> Option<TileCommand> {
+    use ledge_core::tiling::Step::{Next, Previous};
     let step = match action {
         Action::Tile => return Some(TileCommand::Share),
         Action::Float => return Some(TileCommand::Float),
         Action::NextLayout => TileStep::NextLayout,
+        Action::FocusNext => TileStep::FocusBeside(Next),
+        Action::FocusPrevious => TileStep::FocusBeside(Previous),
+        Action::FocusLast => TileStep::FocusLast,
+        Action::TurnSplit => TileStep::TurnSplit,
+        Action::SwapSplit => TileStep::SwapSplit,
+        Action::NextTab => TileStep::ShowTab(Next),
+        Action::PreviousTab => TileStep::ShowTab(Previous),
+        Action::LeaveGroup => TileStep::LeaveGroup,
+        Action::Dissolve => TileStep::Dissolve,
+        Action::Promote => TileStep::Promote,
+        Action::MoreMain => TileStep::Mains(Next),
+        Action::FewerMain => TileStep::Mains(Previous),
+        Action::OwnSize => TileStep::OwnSize,
+        Action::NextScreen => TileStep::NextScreen,
+        _ => directed_step_of(action)?,
+    };
+    Some(TileCommand::Step(step))
+}
+
+const fn directed_step_of(action: Action) -> Option<TileStep> {
+    use ledge_core::tiling::Direction::{Down, Left, Right, Up};
+    Some(match action {
         Action::FocusLeft => TileStep::Focus(Left),
         Action::FocusRight => TileStep::Focus(Right),
         Action::FocusUp => TileStep::Focus(Up),
@@ -74,9 +96,20 @@ const fn tile_command_of(action: Action) -> Option<TileCommand> {
         Action::SwapRight => TileStep::Swap(Right),
         Action::SwapUp => TileStep::Swap(Up),
         Action::SwapDown => TileStep::Swap(Down),
+        Action::ResizeLeft => TileStep::Resize(Left),
+        Action::ResizeRight => TileStep::Resize(Right),
+        Action::ResizeUp => TileStep::Resize(Up),
+        Action::ResizeDown => TileStep::Resize(Down),
+        Action::OpenLeft => TileStep::ChooseSide(Left),
+        Action::OpenRight => TileStep::ChooseSide(Right),
+        Action::OpenUp => TileStep::ChooseSide(Up),
+        Action::OpenDown => TileStep::ChooseSide(Down),
+        Action::GroupLeft => TileStep::Group(Left),
+        Action::GroupRight => TileStep::Group(Right),
+        Action::GroupUp => TileStep::Group(Up),
+        Action::GroupDown => TileStep::Group(Down),
         _ => return None,
-    };
-    Some(TileCommand::Step(step))
+    })
 }
 
 const fn panel_of(action: Action) -> Option<PanelKind> {

@@ -29,7 +29,7 @@ use crate::{
     bar::{Bar, PillKind, Scene},
     commands::Commands,
     desktop::Desktop,
-    features::{DropZone, Features, PanelKind, Request, Switcher},
+    features::{DropZone, Features, PanelKind, Request, Switcher, TabStrips, go_to},
     guardian::Guardian,
     panel::{Appearance, Origin, PanelStack, allowed_motion},
     preferences::Preferences,
@@ -49,6 +49,7 @@ pub struct App {
     /// The size of the texts when the bar was opened.
     bar_text: TextScale,
     drop_zone: DropZone,
+    tab_strips: TabStrips,
     switcher: Switcher,
     shortcuts: Shortcuts,
     commands: Commands,
@@ -86,6 +87,7 @@ impl App {
             screen: None,
             bar_text: TextScale::USUAL,
             drop_zone: DropZone::default(),
+            tab_strips: TabStrips::default(),
             switcher: features.switcher(waker),
             shortcuts: Shortcuts::new(waker),
             commands: Commands::listen(waker),
@@ -118,14 +120,14 @@ impl App {
                 // A release of Alt that already arrived comes first.
                 self.run_commands();
                 self.switcher.keep_alive();
-                self.features.tiling.reconcile();
+                self.features.windows.tiling.reconcile();
                 self.features.tick(ZonedDateTime::now().datetime());
                 self.panels.refresh();
                 // A new scale is not always announced, and nothing else opens a missing bar.
                 self.needs_bar |= self.bar.is_none() || self.has_moved_screen()?;
             }
             Event::Input(_, Input::DisplayChanged) | Event::TaskbarHidden => {
-                self.features.tiling.reconcile();
+                self.features.windows.tiling.reconcile();
                 self.needs_bar = true;
             }
             Event::Input(surface, input) => self.react_to_input(surface, input)?,
@@ -162,6 +164,12 @@ impl App {
     }
 
     fn react_to_input(&mut self, surface: SurfaceId, input: Input) -> anyhow::Result<()> {
+        if self.tab_strips.owns(surface) {
+            if let Some(window) = self.tab_strips.handle(surface, input) {
+                go_to(window);
+            }
+            return Ok(());
+        }
         if self.switcher.handle(surface, input)?
             || self.panels.handle(surface, input)
             || self.features.context_menu.handle(surface, input)

@@ -28,7 +28,7 @@ use crate::{Result, apps::Icon};
 /// One drawing pass. Coordinates are device-independent pixels.
 pub struct Canvas<'painter> {
     painter: &'painter Painter,
-    context: ID2D1DeviceContext,
+    pub(super) context: ID2D1DeviceContext,
     brush: ID2D1SolidColorBrush,
     /// `None` while nobody reads the surface.
     pub(super) heard: Option<RefCell<Heard>>,
@@ -117,7 +117,11 @@ impl<'painter> Canvas<'painter> {
         Ok(())
     }
 
-    fn falling(&self, area: Rect, stops: &[(f32, Color)]) -> Result<ID2D1LinearGradientBrush> {
+    pub(super) fn falling(
+        &self,
+        area: Rect,
+        stops: &[(f32, Color)],
+    ) -> Result<ID2D1LinearGradientBrush> {
         let stops: Vec<D2D1_GRADIENT_STOP> = stops
             .iter()
             .map(|&(position, color)| D2D1_GRADIENT_STOP {
@@ -207,7 +211,10 @@ impl<'painter> Canvas<'painter> {
         Ok(())
     }
 
-    fn shape(&self, trace: impl FnOnce(&ID2D1GeometrySink)) -> Result<ID2D1PathGeometry> {
+    pub(super) fn shape(
+        &self,
+        trace: impl FnOnce(&ID2D1GeometrySink),
+    ) -> Result<ID2D1PathGeometry> {
         // SAFETY: the context is live.
         let factory = unsafe { self.context.GetFactory() }?;
         // SAFETY: the factory is live.
@@ -343,7 +350,7 @@ impl<'painter> Canvas<'painter> {
         self.painter.measure(text, style, max_width)
     }
 
-    fn ink(&self, color: Color) -> &ID2D1SolidColorBrush {
+    pub(super) fn ink(&self, color: Color) -> &ID2D1SolidColorBrush {
         let color = color.to_d2d();
         // SAFETY: `color` outlives the call, which copies it.
         unsafe { self.brush.SetColor(&raw const color) };

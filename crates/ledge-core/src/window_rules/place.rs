@@ -1,7 +1,7 @@
 //! Where windows that float go. Every place is in real pixels.
 
 use crate::geometry::Rect;
-use crate::tiling::Direction;
+use crate::tiling::{Direction, centred};
 
 /// Between two windows of a cascade.
 const CASCADE: i32 = 40;
@@ -28,24 +28,11 @@ pub struct Step {
     pub length: i32,
 }
 
-/// The middle of `area`. A window that is larger is made as large as it.
-#[must_use]
-pub fn centred(window: Rect, area: Rect) -> Rect {
-    let width = window.width.min(area.width);
-    let height = window.height.min(area.height);
-    Rect::new(
-        area.x + (area.width - width) / 2,
-        area.y + (area.height - height) / 2,
-        width,
-        height,
-    )
-}
-
 /// The place of one of several windows shown together in the middle: each one is a little lower than the one before.
 #[must_use]
 pub fn cascaded(window: Rect, area: Rect, position: usize) -> Rect {
     let shift = i32::try_from(position).unwrap_or(0).saturating_mul(CASCADE);
-    let first = centred(window, area);
+    let first = centred(area, (window.width, window.height));
     inside(moved(first, (shift, shift)), area)
 }
 

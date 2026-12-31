@@ -24,6 +24,7 @@ choices! {
         Spaces => "Spaces",
         Tiling => "Tiling",
         AutoTiling => "Automatic tiling",
+        SmartGaps => "No space around a single window",
         ActiveBorder => "Border around the active window",
         WindowDrag => "Move windows with Win and the mouse",
         PointerFocus => "Focus follows the mouse",
@@ -37,7 +38,7 @@ choices! {
 }
 
 impl Feature {
-    /// Off for what needs an account, uses the network or changes the look of Windows.
+    /// Off for what needs an account, uses the network or changes the usual look.
     #[must_use]
     pub const fn default_switch(self) -> Switch {
         match self {
@@ -49,6 +50,7 @@ impl Feature {
             | Self::Pointers
             | Self::WindowDrag
             | Self::PointerFocus
+            | Self::SmartGaps
             // Both reach into Explorer: the user turns them on knowingly.
             | Self::Tray
             | Self::ContextMenu => Switch::Off,

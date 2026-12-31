@@ -13,8 +13,9 @@ use super::{
 use crate::ui::{Slot, Ui, draw_icon};
 
 pub const ROW: f32 = 60.0;
-const PROGRESS: f32 = 4.0;
-const ICON: f32 = 32.0;
+const ICON: f32 = 40.0;
+/// How much is done, around the icon.
+const RING: f32 = 3.0;
 const BUTTON: f32 = 32.0;
 const KEEP_WIDTH: f32 = 64.0;
 const CANCEL_WIDTH: f32 = 128.0;
@@ -32,6 +33,13 @@ pub fn draw_row(
     let download = &row.download;
     let icon = Rect::new(area.x, area.y, ICON, area.height);
     draw_icon(ui.canvas, glyph(download.state), icon, ui.theme.muted)?;
+    if let (State::Active | State::Queued | State::Paused, Some(progress)) =
+        (download.state, download.progress())
+    {
+        ui.canvas.arc(icon, 1.0, RING, ui.theme.track)?;
+        let part = narrow(progress.get());
+        ui.canvas.arc(icon, part, RING, ui.theme.accent)?;
+    }
     let left = icon.right() + GAP;
     let right = if row.offers.is_empty() {
         area.right()
@@ -40,16 +48,9 @@ pub fn draw_row(
     } else {
         draw_orders(ui, area, (index, row))?
     };
-    let texts = Rect::new(left, area.y, right - left - GAP, area.height - GAP);
+    let texts = Rect::new(left, area.y, right - left - GAP, area.height);
     let detail = row.errand.map_or_else(|| detail(download), outcome);
-    ui.two_lines(&download.name, &detail, texts)?;
-    if let (State::Active | State::Queued | State::Paused, Some(progress)) =
-        (download.state, download.progress())
-    {
-        let track = Rect::new(left, area.bottom() - 2.0 * PROGRESS, texts.width, PROGRESS);
-        ui.progress(track, narrow(progress.get()));
-    }
-    Ok(())
+    ui.two_lines(&download.name, &detail, texts)
 }
 
 /// One button per order, the last one at the right. Returns where they begin.

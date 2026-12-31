@@ -2,12 +2,12 @@
 
 use proptest::prelude::*;
 
-use super::*;
+use super::{neighbour::neighbour, *};
 use crate::geometry::Rect;
 
 const WIDE: Rect = Rect::new(0, 0, 1000, 500);
 const TALL: Rect = Rect::new(-500, 0, 500, 1000);
-const GAP: Gap = Gap(10);
+const GAP: Gaps = Gaps::even(Gap(10));
 /// Side of an area where each of the 40 windows of the property test can be seen.
 const ROOMY: i32 = 40;
 
@@ -59,6 +59,20 @@ const LANDSCAPE: &[(Layout, usize, &[Rect])] = &[
         Layout::Centre,
         2,
         &[Rect::new(10, 10, 485, 480), Rect::new(505, 10, 485, 480)],
+    ),
+    (
+        Layout::Monocle,
+        2,
+        &[Rect::new(10, 10, 980, 480), Rect::new(10, 10, 980, 480)],
+    ),
+    (
+        Layout::Scroller,
+        3,
+        &[
+            Rect::new(10, 10, 485, 480),
+            Rect::new(505, 10, 485, 480),
+            Rect::new(505, 10, 485, 480),
+        ],
     ),
     (Layout::MainStack, 1, &[Rect::new(10, 10, 980, 480)]),
     (Layout::Grid, 0, &[]),
@@ -132,6 +146,31 @@ fn neighbour_follows_the_direction() {
     }
 }
 
+#[test]
+fn a_window_is_centred_in_its_zone() {
+    let zone = Rect::new(100, 50, 400, 300);
+    assert_eq!(centred(zone, (200, 100)), Rect::new(200, 150, 200, 100));
+    assert_eq!(centred(zone, (900, 100)), Rect::new(100, 150, 400, 100));
+    assert_eq!(half(zone, Direction::Left), Rect::new(100, 50, 200, 300));
+    assert_eq!(half(zone, Direction::Down), Rect::new(100, 200, 400, 150));
+}
+
+#[test]
+fn windows_that_cover_each_other_follow_their_order() {
+    let room = Room {
+        layout: Layout::Scroller,
+        count: 4,
+        mains: 1,
+        area: WIDE,
+        gaps: GAP,
+    };
+    let from = |window, direction| room.neighbour(&Splits::default(), window, direction);
+    assert_eq!(from(1, Direction::Right), Some(2));
+    assert_eq!(from(0, Direction::Left), None);
+    assert_eq!(from(3, Direction::Right), None);
+    assert_eq!(from(1, Direction::Down), None);
+}
+
 fn overlap(windows: &[Rect]) -> bool {
     windows.iter().enumerate().any(|(index, window)| {
         windows[index + 1..]
@@ -142,14 +181,19 @@ fn overlap(windows: &[Rect]) -> bool {
 
 #[test]
 fn only_layouts_that_differ_are_offered() {
-    let two = [Layout::Dwindle, Layout::Rows, Layout::WideMain];
+    let two = [
+        Layout::Dwindle,
+        Layout::Rows,
+        Layout::WideMain,
+        Layout::Monocle,
+    ];
     assert_eq!(Layout::distinct(2, WIDE), two);
     assert_eq!(Layout::distinct(1, WIDE), [Layout::Dwindle]);
     assert_eq!(Layout::distinct(5, WIDE), Layout::ALL);
     assert_eq!(Layout::Rows.next_for(2, WIDE), Layout::MainStack);
     assert_eq!(Layout::MainStack.next_for(2, WIDE), Layout::WideMain);
     assert_eq!(Layout::WideMain.next_for(2, WIDE), Layout::Centre);
-    assert_eq!(Layout::Centre.next_for(2, WIDE), Layout::Rows);
+    assert_eq!(Layout::Centre.next_for(2, WIDE), Layout::Monocle);
     assert_eq!(Layout::Rows.next_for(1, WIDE), Layout::Rows);
 }
 
@@ -162,10 +206,10 @@ proptest! {
         gap in -5..200,
     ) {
         let area = Rect::new(x, y, width, height);
-        let windows = layout.arrange(count, area, Gap(gap));
+        let windows = layout.arrange(count, area, Gaps::even(Gap(gap)));
         prop_assert_eq!(windows.len(), count);
         prop_assert!(windows.iter().all(|window| area.contains(*window)));
-        prop_assert!(!overlap(&windows));
+        prop_assert!(!layout.keeps_apart() || !overlap(&windows));
         let is_visible = |window: &Rect| window.width > 0 && window.height > 0;
         prop_assert!(width < ROOMY || height < ROOMY || windows.iter().all(is_visible));
     }
@@ -176,7 +220,7 @@ proptest! {
         count in 0_usize..50,
         [x, y, width, height, gap] in any::<[i32; 5]>(),
     ) {
-        let windows = layout.arrange(count, Rect::new(x, y, width, height), Gap(gap));
+        let windows = layout.arrange(count, Rect::new(x, y, width, height), Gaps::even(Gap(gap)));
         prop_assert_ne!(neighbour(&windows, 0, Direction::Left), Some(0));
         prop_assert_eq!(windows.len(), count);
     }

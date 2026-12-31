@@ -132,16 +132,10 @@ fn a_rule_is_read_as_the_user_writes_it() -> TestResult {
 }
 
 #[test]
-fn a_centred_window_never_leaves_the_area() {
-    let small = Rect::new(0, 0, 200, 100);
-    assert_eq!(centred(small, AREA), Rect::new(500, 350, 200, 100));
-    assert_eq!(centred(Rect::new(0, 0, 5000, 5000), AREA), AREA);
-}
-
-#[test]
 fn several_windows_make_a_cascade_that_stays_on_the_screen() {
     let small = Rect::new(0, 0, 200, 100);
-    assert_eq!(cascaded(small, AREA, 0), centred(small, AREA));
+    assert_eq!(cascaded(small, AREA, 0), Rect::new(500, 350, 200, 100));
+    assert_eq!(cascaded(Rect::new(0, 0, 5000, 5000), AREA, 1), AREA);
     assert_eq!(cascaded(small, AREA, 1), Rect::new(540, 390, 200, 100));
     assert_eq!(cascaded(small, AREA, 1000), Rect::new(900, 700, 200, 100));
 }

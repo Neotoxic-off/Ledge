@@ -8,13 +8,14 @@ mod tests;
 use serde::{Deserialize, Serialize};
 
 pub use editor::RulePart;
-pub use place::{Corner, Step, cascaded, centred, moved, nearest_corner, resized, stepped};
+pub use place::{Corner, Step, cascaded, moved, nearest_corner, resized, stepped};
 
 use crate::bounded::Bounded;
 use crate::geometry::Rect;
 use crate::identity::{AppId, MonitorId};
 use crate::switch::Switch;
 use crate::text::fold;
+use crate::tiling::centred;
 
 /// In percent. A window that cannot be seen would be lost.
 pub type WindowOpacity = Bounded<20, 100>;
@@ -131,7 +132,7 @@ impl Effects {
             None => current,
         };
         Some(if is_centred {
-            centred(sized, area)
+            centred(area, (sized.width, sized.height))
         } else {
             place::inside(sized, area)
         })
