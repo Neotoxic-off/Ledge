@@ -1,0 +1,102 @@
+//! A second Ledge process that gives the taskbar back when the first one dies or hangs.
+//!
+//! The guardian reads a pipe held by Ledge. A closed pipe means Ledge is gone, a silent one
+//! means it hangs.
+
+use std::{
+    env,
+    io::{self, Read, Write},
+    path::Path,
+    process::{Child, ChildStdin, Command, Stdio},
+    sync::mpsc::{self, Receiver, RecvTimeoutError},
+    thread,
+    time::Duration,
+};
+
+use anyhow::Context;
+use ledge_win::taskbar;
+
+pub const ARGUMENT: &str = "--guardian";
+pub const HEARTBEAT: Duration = Duration::from_secs(2);
+const SILENCE_LIMIT: Duration = Duration::from_secs(6);
+// Waking from sleep can look like one silence, so a hang needs two in a row.
+const SILENCES_BEFORE_HANG: u32 = 2;
+
+pub struct Guardian {
+    process: Child,
+    pipe: ChildStdin,
+}
+
+impl Guardian {
+    pub fn start() -> anyhow::Result<Self> {
+        let program = env::current_exe().context("cannot locate ledge.exe")?;
+        let mut process = Command::new(program)
+            .arg(ARGUMENT)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .context("cannot start the guardian")?;
+        let pipe = process.stdin.take().context("the guardian has no pipe")?;
+        Ok(Self { process, pipe })
+    }
+
+    /// Tells the guardian that Ledge is alive. Replaces a guardian that stopped, which may
+    /// have shown the taskbar again.
+    pub fn beat(&mut self, journal: &Path) -> anyhow::Result<()> {
+        if self.process.try_wait()?.is_none() && self.pipe.write_all(&[1]).is_ok() {
+            return Ok(());
+        }
+        *self = Self::start()?;
+        Ok(taskbar::hide(journal)?)
+    }
+}
+
+/// Runs in the guardian process until Ledge is gone, then restores the taskbar.
+pub fn watch(journal: &Path) -> anyhow::Result<()> {
+    let (sender, beats) = mpsc::channel();
+    thread::spawn(move || {
+        let mut byte = [0_u8; 1];
+        // An error or an empty read both mean that Ledge is gone; dropping `sender` says so.
+        while matches!(io::stdin().read(&mut byte), Ok(1)) && sender.send(()).is_ok() {}
+    });
+    wait_until_gone(&beats, SILENCE_LIMIT);
+    Ok(taskbar::restore(journal)?)
+}
+
+fn wait_until_gone(beats: &Receiver<()>, silence_limit: Duration) {
+    let mut silences = 0;
+    while silences < SILENCES_BEFORE_HANG {
+        match beats.recv_timeout(silence_limit) {
+            Ok(()) => silences = 0,
+            Err(RecvTimeoutError::Timeout) => silences += 1,
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    const LONG: Duration = Duration::from_secs(60);
+    const SHORT: Duration = Duration::from_millis(20);
+
+    #[test]
+    fn wait_returns_at_once_when_the_pipe_closes() {
+        let (sender, beats) = mpsc::channel();
+        drop(sender);
+        let start = Instant::now();
+        wait_until_gone(&beats, LONG);
+        assert!(start.elapsed() < LONG);
+    }
+
+    #[test]
+    fn wait_returns_after_two_silences() {
+        let (_sender, beats) = mpsc::channel();
+        let start = Instant::now();
+        wait_until_gone(&beats, SHORT);
+        assert!(start.elapsed() >= SHORT * SILENCES_BEFORE_HANG);
+    }
+}

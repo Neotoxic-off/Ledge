@@ -1,0 +1,4 @@
+# Small functions, few parameters: the house rules, checked by the linter.
+too-many-lines-threshold = 40
+too-many-arguments-threshold = 5
+cognitive-complexity-threshold = 10

@@ -1,0 +1,22 @@
+[package]
+name = "ledge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+jiff.workspace = true
+ledge-win = { path = "../ledge-win" }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+allow_attributes = "warn"
+cognitive_complexity = "warn"
+shadow_unrelated = "warn"

@@ -1,0 +1,39 @@
+# Pushing a tag such as v0.2.0 publishes the program that Ledge's updater downloads.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions: {}
+concurrency:
+  group: release
+jobs:
+  publish:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      ASSET: ledge-x86_64-pc-windows-msvc.exe
+      TAG: ${{ github.ref_name }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@2e53f2042a857e0917426871cbe3f2a9280eba17 # v2.91.14
+        with:
+          tool: cargo-nextest@0.9.152
+      - name: Check that the tag matches the version in Cargo.toml
+        run: |
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "ledge") | .version')"
+          test "$TAG" = "v$version"
+      - run: cargo nextest run --workspace --locked
+      - run: cargo build --release --locked -p ledge
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp target/release/ledge.exe "$ASSET"
+          gh release create "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --title "Ledge $TAG" --generate-notes --verify-tag
