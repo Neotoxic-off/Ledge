@@ -5,6 +5,7 @@ mod icon;
 mod launch;
 mod open_with;
 pub(crate) mod pixels;
+mod shortcut;
 
 use std::path::PathBuf;
 
