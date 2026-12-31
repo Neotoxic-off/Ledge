@@ -8,13 +8,22 @@ use super::{App, bar_theme};
 use crate::{
     bar::PillKind,
     features::PanelKind,
-    shortcuts::{Abilities, Command, Tiles},
+    shortcuts::{Abilities, Command, Tiles, command_for},
 };
 
 impl App {
     /// Does what the user asked with the keyboard. A failure does not stop the next commands.
     pub(super) fn run_commands(&mut self) {
-        for command in self.shortcuts.take() {
+        let settings = self.preferences.get();
+        let of_scripts = self.commands.take();
+        let of_scripts = of_scripts.filter_map(|action| command_for(action, &settings));
+        let commands: Vec<Command> = self
+            .shortcuts
+            .take()
+            .into_iter()
+            .chain(of_scripts)
+            .collect();
+        for command in commands {
             if let Err(error) = self.run_command(command) {
                 eprintln!("ledge: {error:#}");
             }
@@ -25,6 +34,8 @@ impl App {
         match command {
             Command::Panel(kind) => self.toggle_panel(kind, pill_of(kind))?,
             Command::Tile(command) => self.features.tiling.run(command),
+            Command::Desktop(command) => self.features.desktops.obey(command)?,
+            Command::Window(command) => self.features.windows.run(command)?,
             Command::Bar => {
                 if let Some(bar) = &mut self.bar {
                     bar.take_keyboard();

@@ -49,6 +49,7 @@ pub enum Group {
     Tools,
     Switching,
     Tiling,
+    Attention,
     Everyday,
     Accounts,
     Media,
@@ -68,6 +69,7 @@ impl Group {
             Self::Tools => "Tools in the bar, from left to right",
             Self::Switching => "Switching",
             Self::Tiling => "Tiling",
+            Self::Attention => "Active window and mouse",
             Self::Everyday => "Every day",
             Self::Accounts => "Accounts and devices",
             Self::Media => "Sound and downloads",
@@ -83,7 +85,7 @@ impl Group {
             }
             Self::Placement | Self::Parts => Section::Bar,
             Self::Tools => Section::Tools,
-            Self::Switching | Self::Tiling => Section::Windows,
+            Self::Switching | Self::Tiling | Self::Attention => Section::Windows,
             Self::Everyday | Self::Accounts | Self::Media | Self::Desktop => Section::Features,
             Self::Shortcuts => Section::Shortcuts,
         }
@@ -99,7 +101,8 @@ impl Group {
             Row::Module(_) => Self::Parts,
             Row::Tool(_) => Self::Tools,
             Row::Choice(Choice::AltTab) => Self::Switching,
-            Row::Choice(Choice::TilingGap) => Self::Tiling,
+            Row::Choice(Choice::TilingGap) | Row::Rules => Self::Tiling,
+            Row::Choice(Choice::InactiveOpacity | Choice::Dimming) => Self::Attention,
             Row::Choice(Choice::Clipboard) => Self::Accounts,
             Row::Feature(feature) => Self::of_feature(feature),
             Row::Shortcut(_) => Self::Shortcuts,
@@ -112,6 +115,7 @@ impl Group {
             Feature::AutoHide | Feature::FullScreen => Self::Placement,
             Feature::WindowAnimations => Self::Switching,
             Feature::Tiling | Feature::AutoTiling | Feature::ActiveBorder => Self::Tiling,
+            Feature::WindowDrag | Feature::PointerFocus => Self::Attention,
             Feature::Search
             | Feature::Notifications
             | Feature::Notes
@@ -137,6 +141,7 @@ pub const fn detail_of(row: Row) -> &'static str {
         Row::Startup => "Ledge opens when you sign in",
         Row::Quiet => "Notifications wait in their panel",
         Row::Banners => "Windows stays on do not disturb, without sound",
+        Row::Rules => "Click an app of the bar with the right button to change them",
         Row::Uninstall => "Asks first whether to keep your notes",
         Row::Choice(choice) => detail_of_choice(choice),
         Row::Module(module) => detail_of_module(module),
@@ -152,6 +157,8 @@ const fn detail_of_choice(choice: Choice) -> &'static str {
         Choice::Session => "The windows of the last session, each in its place",
         Choice::Clipboard => "What you copy goes to the phone, and back",
         Choice::TilingGap => "Between two windows that share the screen",
+        Choice::InactiveOpacity => "Of the windows that you do not use",
+        Choice::Dimming => "Around the active window",
     }
 }
 
@@ -184,6 +191,8 @@ const fn detail_of_feature(feature: Feature) -> &'static str {
         Feature::Tiling => "Arrange the open windows with a shortcut",
         Feature::AutoTiling => "Windows share the screen as they open and close",
         Feature::ActiveBorder => "In the accent colour",
+        Feature::WindowDrag => "Win+drag moves from any point, the right button resizes",
+        Feature::PointerFocus => "Without a click, after a short stop",
         Feature::ContextMenu => "On the desktop, files and folders",
         Feature::WindowAnimations => "Windows open from their icon and close into it",
         Feature::Pointers => "Yours come back when Ledge closes",

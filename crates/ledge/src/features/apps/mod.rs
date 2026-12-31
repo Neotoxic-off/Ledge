@@ -14,6 +14,7 @@ use ledge_core::{
     identity::AppId,
     settings::{Feature, Settings},
     switch::Switch,
+    window_rules::Effects,
 };
 use ledge_win::{shell::Waker, windows_list};
 
@@ -160,6 +161,15 @@ impl Apps {
             self.preferences
                 .change(|settings| settings.toggle_tiled(id));
         }
+    }
+
+    fn rule_of(&self, app: &AppId) -> Effects {
+        self.preferences.get().rule_of(app)
+    }
+
+    fn set_rule(&self, app: &AppId, effects: Effects) {
+        self.preferences
+            .change(|settings| settings.set_rule(app, effects));
     }
 
     fn toggle_pin(&self, app: &BarApp) {

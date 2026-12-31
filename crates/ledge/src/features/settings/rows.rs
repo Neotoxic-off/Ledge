@@ -3,11 +3,13 @@
 use std::borrow::Cow;
 
 use ledge_core::{
+    bounded::Bounded,
     settings::{AltTabStyle, ClipboardSync, Edge, Feature, Module, SessionRestore, Settings},
     shortcuts::Action,
     switch::Switch,
     text::fold,
     tiling::Gap,
+    window_rules::Dimming,
 };
 
 use super::groups::{Group, Section, detail_of};
@@ -18,6 +20,8 @@ use crate::features::{
 
 /// From nothing to [`Gap::MAX`], in steps that can be seen.
 const GAPS: [i32; 8] = [0, 4, 8, 12, 16, 24, 32, Gap::MAX.0];
+const OPACITIES: [u8; 7] = [50, 60, 70, 80, 90, 95, 100];
+const DIMMINGS: [u8; 7] = [0, 10, 20, 30, 40, 50, 60];
 
 /// A setting with a few values, changed one step at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +31,8 @@ pub enum Choice {
     Session,
     Clipboard,
     TilingGap,
+    InactiveOpacity,
+    Dimming,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +56,8 @@ pub enum Row {
     Tool(PanelKind),
     Feature(Feature),
     Shortcut(Action),
+    /// How many rules the windows have.
+    Rules,
     Uninstall,
 }
 
@@ -64,6 +72,9 @@ impl Row {
             Self::Choice(Choice::Session),
             Self::Choice(Choice::Clipboard),
             Self::Choice(Choice::TilingGap),
+            Self::Rules,
+            Self::Choice(Choice::InactiveOpacity),
+            Self::Choice(Choice::Dimming),
             Self::Choice(Choice::Edge),
             Self::Uninstall,
         ];
@@ -87,6 +98,9 @@ impl Row {
             Self::Choice(Choice::Session) => "Reopen windows",
             Self::Choice(Choice::Clipboard) => "Shared clipboard",
             Self::Choice(Choice::TilingGap) => "Space between windows",
+            Self::Choice(Choice::InactiveOpacity) => "Opacity of the other windows",
+            Self::Choice(Choice::Dimming) => "Darken the screen",
+            Self::Rules => "Window rules",
             Self::Module(module) => module.label(),
             Self::Tool(panel) => panel.label(),
             Self::Feature(feature) => feature.label(),
@@ -102,9 +116,12 @@ impl Row {
             Self::Module(module) => settings.modules.switch(module).is_on(),
             Self::Tool(panel) => settings.tools.contains(&panel) && is_available(panel, settings),
             Self::Feature(feature) => settings.feature(feature).is_on(),
-            Self::Startup | Self::Look | Self::Choice(_) | Self::Shortcut(_) | Self::Uninstall => {
-                false
-            }
+            Self::Startup
+            | Self::Look
+            | Self::Choice(_)
+            | Self::Shortcut(_)
+            | Self::Rules
+            | Self::Uninstall => false,
         }
     }
 
@@ -147,6 +164,11 @@ impl Choice {
             Self::Session => settings.session_restore.label(),
             Self::Clipboard => settings.clipboard_sync.label(),
             Self::TilingGap => return format!("{} px", settings.tiling_gap.0).into(),
+            Self::InactiveOpacity => {
+                return format!("{} %", settings.inactive_opacity.get()).into();
+            }
+            Self::Dimming if settings.dimming == Dimming::MIN => "Off",
+            Self::Dimming => return format!("{} %", settings.dimming.get()).into(),
         };
         label.into()
     }
@@ -166,23 +188,38 @@ impl Choice {
                 settings.clipboard_sync = beside(ClipboardSync::ALL, current, direction);
             }
             Self::TilingGap => {
-                settings.tiling_gap = next_gap(settings.tiling_gap, direction);
+                settings.tiling_gap = Gap(next_in(&GAPS, settings.tiling_gap.0, direction));
             }
+            Self::InactiveOpacity => {
+                step_percent(&mut settings.inactive_opacity, &OPACITIES, direction);
+            }
+            Self::Dimming => step_percent(&mut settings.dimming, &DIMMINGS, direction),
         }
     }
 }
 
-/// The tiling panel can set any gap, so the current one may lie between two steps.
-fn next_gap(Gap(current): Gap, direction: Direction) -> Gap {
-    let [first, .., last] = GAPS;
+fn step_percent<const MIN: u8, const MAX: u8>(
+    value: &mut Bounded<MIN, MAX>,
+    steps: &[u8],
+    direction: Direction,
+) {
+    *value = Bounded::try_from(next_in(steps, value.get(), direction)).unwrap_or(*value);
+}
+
+/// The next of `steps`, which grow, in a circle. The current value may lie between two of them: the tiling panel can
+/// set any gap, and the file any value.
+fn next_in<T: Copy + PartialOrd>(steps: &[T], current: T, direction: Direction) -> T {
     let next = match direction {
-        Direction::Next => GAPS.into_iter().find(|gap| *gap > current).unwrap_or(first),
+        Direction::Next => {
+            let above = steps.iter().find(|step| **step > current);
+            above.or(steps.first())
+        }
         Direction::Previous => {
-            let below = GAPS.into_iter().rev().find(|gap| *gap < current);
-            below.unwrap_or(last)
+            let below = steps.iter().rev().find(|step| **step < current);
+            below.or(steps.last())
         }
     };
-    Gap(next)
+    next.copied().unwrap_or(current)
 }
 
 /// The value before or after another one, in a circle.
@@ -272,12 +309,24 @@ mod tests {
 
     #[test]
     fn the_gap_goes_to_the_nearest_step_and_round() {
-        let next = |gap, direction| next_gap(Gap(gap), direction).0;
+        let next = |gap, direction| next_in(&GAPS, gap, direction);
         assert_eq!(next(8, Direction::Next), 12);
         assert_eq!(next(10, Direction::Next), 12);
         assert_eq!(next(10, Direction::Previous), 8);
         assert_eq!(next(48, Direction::Next), 0);
         assert_eq!(next(0, Direction::Previous), 48);
+    }
+
+    #[test]
+    fn a_percentage_stays_in_its_limits() {
+        let mut settings = Settings::default();
+        assert_eq!(Choice::Dimming.value(&settings), "Off");
+        Choice::Dimming.step(&mut settings, Direction::Next);
+        assert_eq!(Choice::Dimming.value(&settings), "10 %");
+        for _ in 0..OPACITIES.len() {
+            Choice::InactiveOpacity.step(&mut settings, Direction::Previous);
+        }
+        assert_eq!(Choice::InactiveOpacity.value(&settings), "100 %");
     }
 
     #[test]

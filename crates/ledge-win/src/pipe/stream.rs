@@ -105,6 +105,15 @@ impl PipeStream {
         })
     }
 
+    /// For a program that must write at once.
+    #[must_use]
+    pub fn with_read_timeout(self, read_timeout: Duration) -> Self {
+        Self {
+            read_timeout,
+            ..self
+        }
+    }
+
     #[must_use]
     pub fn interrupter(&self) -> Interrupter {
         self.interruption.clone()

@@ -178,7 +178,9 @@ impl SettingsView {
                 let switch = toggled(settings.feature(feature));
                 settings.set_feature(feature, switch);
             }),
-            Row::Look | Row::Choice(_) | Row::Shortcut(_) | Row::Uninstall => Response::Ignored,
+            Row::Look | Row::Choice(_) | Row::Shortcut(_) | Row::Rules | Row::Uninstall => {
+                Response::Ignored
+            }
         }
     }
 

@@ -17,9 +17,9 @@ use anyhow::Context;
 use ledge_win::{
     banners,
     instance::InstanceLock,
-    pointers,
+    pointer_focus, pointers,
     process::{self, ProcessId},
-    taskbar, window_border,
+    taskbar, window_border, windows_list,
 };
 
 pub const ARGUMENT: &str = "--guardian";
@@ -67,11 +67,20 @@ pub fn give_back(journal: &Path) -> anyhow::Result<()> {
     let taskbar = taskbar::restore(journal);
     let banners = banners::give_back(&journal.with_file_name(banners::JOURNAL_FILE));
     let borders = window_border::reset_all();
+    let windows = journal.parent().map_or(Ok(()), give_windows_back);
     // One failure must not prevent the other repairs.
     pointers::restore().context("cannot give the pointers back")?;
     taskbar.context("cannot give the taskbar back")?;
+    windows?;
     banners.context("cannot give the banners of Windows back")?;
     borders.context("cannot give the windows their borders back")
+}
+
+/// Gives back the windows that Ledge hid, pinned or made see-through, and the focus that followed the mouse.
+pub fn give_windows_back(folder: &Path) -> anyhow::Result<()> {
+    let focus = pointer_focus::give_back(&folder.join(pointer_focus::JOURNAL_FILE));
+    windows_list::give_all_back(folder).context("cannot give every window back")?;
+    focus.context("cannot give the focus back to the clicks")
 }
 
 /// Runs in the guardian process until Ledge is gone, then restores the taskbar.

@@ -4,6 +4,7 @@ mod alarm;
 mod app;
 mod bar;
 mod browser_host;
+mod commands;
 mod desktop;
 mod features;
 mod guardian;
@@ -26,7 +27,7 @@ use std::{
 
 use anyhow::{Context, bail};
 use app::App;
-use ledge_win::{instance::InstanceLock, process::ProcessId, question, shell};
+use ledge_win::{console, instance::InstanceLock, process::ProcessId, question, shell};
 
 const JOURNAL_FILE: &str = "restore.json";
 /// Ten seconds in all.
@@ -36,8 +37,15 @@ const CLOSE_PAUSE: Duration = Duration::from_millis(500);
 fn main() -> ExitCode {
     let arguments: Vec<String> = env::args().skip(1).collect();
     let is_for_browser = browser_host::is_asked_by(&arguments);
+    let is_from_script = arguments
+        .first()
+        .is_some_and(|one| one == commands::ARGUMENT);
     let outcome = if is_for_browser {
         browser_host::forward()
+    } else if is_from_script {
+        // A script without a console still gets the exit code.
+        let _has_console = console::attach_to_parent();
+        commands::send(&arguments[1..])
     } else {
         start(&arguments)
     };
@@ -45,7 +53,8 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     };
     eprintln!("ledge: {error:#}");
-    let is_hidden = is_for_browser || arguments.iter().any(|one| one == guardian::ARGUMENT);
+    let is_hidden =
+        is_for_browser || is_from_script || arguments.iter().any(|one| one == guardian::ARGUMENT);
     if !is_hidden {
         // Without a console, this is the only way to know why Ledge did not start.
         question::tell("Ledge", &format!("{error:#}"));
@@ -78,7 +87,7 @@ fn start(arguments: &[String]) -> anyhow::Result<()> {
             uninstall::run(&folder, &journal, kept)
         }
         Some(other) => {
-            bail!("unknown argument `{other}`; expected nothing, `restore` or `uninstall`")
+            bail!("unknown argument `{other}`; expected nothing, `do`, `restore` or `uninstall`")
         }
     }
 }
@@ -88,6 +97,10 @@ fn run(folder: &Path, journal: &Path, lock: Option<InstanceLock>) -> anyhow::Res
     let Some(_lock) = lock else {
         return Ok(());
     };
+    // Those that a Ledge which could not finish left behind.
+    if let Err(error) = guardian::give_windows_back(folder) {
+        eprintln!("ledge: {error:#}");
+    }
     let outcome: anyhow::Result<()> = shell::run(journal, guardian::HEARTBEAT, |waker| {
         App::start(folder, waker)
     });

@@ -89,6 +89,7 @@ fn desktop_actions_have_the_number_of_their_label() {
 #[test]
 fn an_action_is_found_by_its_name() {
     assert_eq!(Action::from_name("focus-left"), Some(Action::FocusLeft));
+    assert_eq!(Action::FocusLeft.name(), "focus-left");
     assert_eq!(Action::from_name("FocusLeft"), None);
     assert_eq!(Action::from_name(""), None);
 }

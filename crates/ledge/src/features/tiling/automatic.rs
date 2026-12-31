@@ -10,15 +10,14 @@ use ledge_core::{
     geometry::Rect,
     identity::MonitorId,
     settings::{Feature, Settings},
+    window_rules::Sharing,
 };
 use ledge_win::{
     virtual_desktops::{self, DesktopId},
     windows_list::{self, WindowId, WindowInfo, WindowState},
 };
 
-use super::{
-    Board, Candidates, Move, ROUNDING, Reach, Tiling, board, is_open, open_windows, stands,
-};
+use super::{Board, Candidates, Move, ROUNDING, Reach, Tiling, board, is_open, open_windows};
 use crate::{
     features::placement::{Display, display_of, displays, to_rect},
     worker::Reporter,
@@ -47,6 +46,19 @@ impl Order {
         let is_there = |board: &Board| board.display.screen.monitor == *monitor;
         let index = self.absent.iter().position(is_there)?;
         Some(self.absent.swap_remove(index))
+    }
+
+    /// Returns false when the window already floats.
+    pub fn let_float(&mut self, window: WindowId) -> bool {
+        let is_new = !self.floating.contains(&window);
+        if is_new {
+            self.floating.push(window);
+        }
+        is_new
+    }
+
+    pub fn take_back(&mut self, window: WindowId) {
+        self.floating.retain(|other| *other != window);
     }
 
     /// Lets the window go, or takes it back. Returns true when it now floats.
@@ -191,11 +203,14 @@ impl Tiling {
             order.floating.retain(|window| !is_here(window));
         }
         candidates.tiles.retain(|tile| {
-            let is_never = tile
+            let decided = tile
                 .app
                 .as_ref()
-                .is_some_and(|app| settings.is_never_tiled(app));
-            let fills = tile.state == WindowState::Maximised && !known.contains(&tile.window);
+                .and_then(|app| settings.sharing(app, &tile.title));
+            let is_never = decided == Some(Sharing::Float);
+            let fills = tile.state == WindowState::Maximised
+                && !known.contains(&tile.window)
+                && decided.is_none();
             !is_never && !order.floating.contains(&tile.window) && (reach == Reach::All || !fills)
         });
         candidates
@@ -218,7 +233,7 @@ impl Tiling {
             .zip(zones)
             .filter(|(tile, zone)| {
                 !board.corrected.contains(&tile.window)
-                    && stands(tile.window)
+                    && self.stands(tile.window)
                     && is_away(tile.window, *zone)
             })
             .map(|(tile, zone)| tile.go_to(zone))

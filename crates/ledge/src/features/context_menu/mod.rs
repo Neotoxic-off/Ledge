@@ -150,6 +150,10 @@ impl ContextMenu {
         is_moving
     }
 
+    pub fn is_open(&self) -> bool {
+        self.open.borrow().is_some()
+    }
+
     pub fn close(&self) {
         self.open.take();
     }

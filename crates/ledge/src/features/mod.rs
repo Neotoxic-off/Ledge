@@ -43,6 +43,7 @@ mod tray;
 mod updates;
 mod views;
 mod window_motion;
+mod windows;
 
 use std::{path::Path, rc::Rc};
 
@@ -76,6 +77,7 @@ use apps::{AppMenuView, Apps};
 use calculator::Calculator;
 use calendar::{Due, Planner};
 use context_menu::{ContextMenu, Stage};
+pub use desktops::DesktopCommand;
 use desktops::Desktops;
 use discord::Calls;
 use downloads::Downloads;
@@ -107,6 +109,8 @@ pub use tray::TrayItem;
 pub use updates::RESTARTED;
 use updates::Updates;
 use window_motion::WindowMotion;
+use windows::Windows;
+pub use windows::{ActiveCommand, Filling, WindowCommand};
 
 /// The state of every feature.
 pub struct Features {
@@ -135,6 +139,7 @@ pub struct Features {
     pub spaces: Rc<Spaces>,
     pub session: Rc<Session>,
     pub tiling: Rc<Tiling>,
+    pub windows: Windows,
     start: Rc<Start>,
     planner: Rc<Planner>,
     timers: Rc<Timers>,
@@ -157,12 +162,14 @@ impl Features {
         let notifications = Rc::new(Notifications::start(waker, folder, Rc::clone(&preferences)));
         let (outbox, kept) = (Rc::default(), |file| folder.join(file));
         let (opener, spaces) = start_spaces(folder, waker);
+        let tiling = Rc::new(Tiling::start(waker, Rc::clone(&preferences))?);
         Ok(Self {
+            windows: Windows::start(folder, waker, &preferences, &tiling),
             apps: Rc::new(Apps::start(waker, &preferences, &spaces, &alarm)),
             spaces,
             session: Rc::new(Session::start(folder, waker, &preferences, &opener)?),
             opener,
-            tiling: Rc::new(Tiling::start(waker, Rc::clone(&preferences))?),
+            tiling,
             icons: Rc::new(AppIcons::start(waker)),
             context_menu: ContextMenu::new(waker, Rc::clone(&preferences)),
             window_motion: WindowMotion::new(waker),
@@ -217,6 +224,7 @@ impl Features {
         self.updates.poll();
         self.icons.poll();
         self.looks.poll();
+        self.windows.poll();
         self.tiling.poll();
         self.opener.poll();
         self.spaces.poll();
@@ -247,6 +255,7 @@ impl Features {
     /// Looks at the clock: call it every few seconds.
     pub fn tick(&self, now: DateTime) {
         hour::follow_windows();
+        self.windows.tidy();
         self.languages.count();
         let (has_timer, has_calendar) = {
             let settings = self.preferences.get();
@@ -314,6 +323,7 @@ impl Features {
         self.window_motion
             .follow(settings.feature(Feature::WindowAnimations), motion);
         self.tiling.follow(&settings);
+        self.windows.follow(&settings);
         let pointers = (settings.feature(Feature::Pointers), motion);
         self.pointers.follow(pointers, painter, scale)
     }
@@ -325,6 +335,7 @@ impl Features {
             painter,
             appearance: Appearance::new(&self.preferences.get().look, PanelKind::ContextMenu, ease),
         });
+        self.windows.animate(compositor);
         self.window_motion.animate() || is_menu_moving
     }
 }

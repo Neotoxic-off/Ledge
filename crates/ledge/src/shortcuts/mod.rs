@@ -23,7 +23,7 @@ use ledge_win::{
 
 use actions::{command_of, feature_of};
 
-use crate::features::{PanelKind, TileCommand};
+use crate::features::{DesktopCommand, PanelKind, TileCommand, WindowCommand};
 
 /// Windows removes a slow hook without a word, so it is installed again at this pace.
 const RENEWAL: Duration = Duration::from_secs(30);
@@ -37,6 +37,8 @@ pub enum Command {
     Space(SpaceNumber),
     RestoreSession,
     Tile(TileCommand),
+    Desktop(DesktopCommand),
+    Window(WindowCommand),
     Switch(SwitchKey),
 }
 
@@ -46,6 +48,15 @@ pub enum SwitchKey {
     Step(keyboard::Direction),
     Done,
     Cancelled,
+}
+
+/// What an action does. `None` while its feature is off.
+pub fn command_for(action: Action, settings: &Settings) -> Option<Command> {
+    is_on(action, settings).then(|| command_of(action))?
+}
+
+fn is_on(action: Action, settings: &Settings) -> bool {
+    feature_of(action).is_none_or(|feature| settings.feature(feature).is_on())
 }
 
 /// What Ledge can do now, besides the settings.
@@ -164,7 +175,6 @@ impl Shortcuts {
 
 impl Wanted {
     fn new(settings: &Settings, abilities: Abilities) -> Self {
-        let is_on = |action| feature_of(action).is_none_or(|one| settings.feature(one).is_on());
         let is_useful = |action| {
             abilities.tiles == Tiles::Present
                 || !matches!(
@@ -176,7 +186,7 @@ impl Wanted {
             actions: settings
                 .shortcuts
                 .assigned()
-                .filter(|(action, _)| is_on(*action) && is_useful(*action))
+                .filter(|(action, _)| is_on(*action, settings) && is_useful(*action))
                 .map(|(action, shortcut)| (combination(shortcut), action))
                 .collect(),
             alt_tab: match settings.alt_tab {
@@ -247,6 +257,8 @@ mod tests {
         let wanted = Wanted::new(&settings, NOTHING);
         assert!(!has(&wanted, Action::Tile));
         assert!(has(&wanted, Action::Calendar));
+        assert_eq!(command_for(Action::Tile, &settings), None);
+        assert!(command_for(Action::Calendar, &settings).is_some());
         assert_eq!(wanted.alt_tab, AltTab::Ledge);
     }
 

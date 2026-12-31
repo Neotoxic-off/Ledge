@@ -108,6 +108,12 @@ fn draw_row(
     let settings = shown.settings;
     match row {
         Row::Uninstall => shown.leaving.draw(ui, area),
+        Row::Rules => {
+            draw_name(ui, area, row.label(), detail_of(row))?;
+            let count = settings.window_rules.len().to_string();
+            let style = TextRole::Strong.style(ui.theme.text, Align::Center);
+            ui.canvas.text(&count, control(area, VALUE), &style)
+        }
         Row::Look => {
             draw_name(ui, area, row.label(), detail_of(row))?;
             ui.button(Slot {

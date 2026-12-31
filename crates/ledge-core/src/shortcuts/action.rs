@@ -274,6 +274,14 @@ impl Action {
         })
     }
 
+    /// The name that [`Action::from_name`] reads.
+    #[must_use]
+    pub fn name(self) -> String {
+        let name = serde_json::to_value(self).ok();
+        let name = name.as_ref().and_then(serde_json::Value::as_str);
+        name.unwrap_or_default().to_owned()
+    }
+
     /// The name of the action in the settings file and on the command line, such as `focus-left`.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {

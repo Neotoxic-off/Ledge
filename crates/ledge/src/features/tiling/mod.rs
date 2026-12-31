@@ -1,6 +1,7 @@
 //! Windows that share a screen: their order, their layout and the way back.
 
 mod active_border;
+mod apart;
 mod automatic;
 mod board;
 mod drag;
@@ -30,12 +31,13 @@ use super::placement::{Display, display_of, displays};
 use crate::{preferences::Preferences, worker::Worker};
 use active_border::ActiveBorder;
 use automatic::Order;
-pub use board::Zone;
 use board::{Board, Candidates, Tile};
+pub use board::{Zone, pixels, scaled};
 use drag::Drag;
 pub use drop_zone::DropZone;
 use limits::Limits;
-use mover::{Arrangement, Move, ROUNDING, Report};
+pub use mover::Move;
+use mover::{Arrangement, ROUNDING, Report};
 pub use view::TilingView;
 
 /// What the keyboard asks of the tiling.
@@ -90,6 +92,8 @@ pub struct Tiling {
     limits: RefCell<Limits>,
     mover: Worker<Arrangement, Report>,
     refused: RefCell<Vec<WindowId>>,
+    /// The windows that lie over the others for a while. Their place is kept.
+    covering: RefCell<Vec<WindowId>>,
     active_border: ActiveBorder,
     /// The settings as they were last applied.
     followed: RefCell<Option<Rc<Settings>>>,
@@ -124,6 +128,7 @@ impl Tiling {
             limits: RefCell::default(),
             mover: Worker::start("window mover", waker, mover::run),
             refused: RefCell::default(),
+            covering: RefCell::default(),
             active_border: ActiveBorder::new(waker),
             followed: RefCell::default(),
             in_hand: Cell::default(),
@@ -363,7 +368,7 @@ impl Tiling {
             .tiles
             .iter()
             .zip(self.zones(board))
-            .filter(|(tile, _)| reach == Reach::All || stands(tile.window))
+            .filter(|(tile, _)| reach == Reach::All || self.stands(tile.window))
             .map(|(tile, zone)| tile.go_to(zone));
         self.send(moves.collect(), None);
     }

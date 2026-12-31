@@ -172,6 +172,18 @@ pub fn go_to(target: DesktopId) -> Result<()> {
     }
 }
 
+/// The desktop with this number, from the left. `None` when there are fewer.
+///
+/// # Errors
+/// Fails when the registry cannot be read.
+pub fn numbered(number: u8) -> Result<Option<DesktopId>> {
+    let index = usize::from(number).checked_sub(1);
+    let desktops = read()?;
+    Ok(index
+        .and_then(|index| desktops.all.get(index))
+        .map(|desktop| desktop.id))
+}
+
 /// Goes this many desktops to the right, or to the left when negative. Windows stops at the ends.
 ///
 /// # Errors

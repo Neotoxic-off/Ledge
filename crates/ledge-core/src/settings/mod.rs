@@ -122,11 +122,38 @@ impl Settings {
         self.never_tiled.iter().any(|other| other.is_same_app(app))
     }
 
+    /// The rule for every window of an app, empty when there is none.
+    #[must_use]
+    pub fn rule_of(&self, app: &AppId) -> Effects {
+        let known = self.window_rules.iter().find(|rule| is_whole(rule, app));
+        known.map_or_else(Effects::default, |rule| rule.effects.clone())
+    }
+
+    /// Replaces the rule for every window of an app. An empty one goes away.
+    pub fn set_rule(&mut self, app: &AppId, effects: Effects) {
+        let known = self
+            .window_rules
+            .iter()
+            .position(|rule| is_whole(rule, app));
+        match known {
+            Some(index) if effects == Effects::default() => {
+                self.window_rules.remove(index);
+            }
+            Some(index) => self.window_rules[index].effects = effects,
+            None if effects == Effects::default() => {}
+            None => self.window_rules.push(WindowRule {
+                app: app.clone(),
+                title: String::new(),
+                effects,
+            }),
+        }
+    }
+
     /// Whether the user decided that a window floats or shares the screen. `None` when it is as for any other one.
     #[must_use]
     pub fn sharing(&self, app: &AppId, title: &str) -> Option<Sharing> {
-        let never = self.is_never_tiled(app).then_some(Sharing::Float);
-        never.or_else(|| Effects::of(&self.window_rules, app, title).sharing())
+        let by_rule = Effects::of(&self.window_rules, app, title).sharing();
+        by_rule.or_else(|| self.is_never_tiled(app).then_some(Sharing::Float))
     }
 
     pub fn toggle_tiled(&mut self, app: &AppId) {
@@ -195,4 +222,9 @@ impl Settings {
             warnings: reader.finish(),
         }
     }
+}
+
+/// True for the rule of an app that does not look at the title.
+fn is_whole(rule: &WindowRule, app: &AppId) -> bool {
+    rule.title.is_empty() && rule.app.is_same_app(app)
 }

@@ -203,3 +203,20 @@ fn a_rule_or_the_menu_of_an_app_keeps_its_windows_apart() {
     settings.toggle_tiled(&editor);
     assert_eq!(sharing(&settings, "Letter"), Some(Sharing::Float));
 }
+
+#[test]
+fn the_rule_of_an_app_leaves_those_with_a_title() {
+    let editor = AppId("editor.exe".into());
+    let mut settings = changed();
+    assert_eq!(settings.rule_of(&editor), Effects::default());
+    let pinned = Effects {
+        pin: Some(Switch::On),
+        ..Effects::default()
+    };
+    settings.set_rule(&editor, pinned.clone());
+    assert_eq!(settings.rule_of(&editor), pinned);
+    assert_eq!(settings.window_rules.len(), 2);
+    settings.set_rule(&editor, Effects::default());
+    settings.set_rule(&editor, Effects::default());
+    assert_eq!(settings.window_rules, [rule()]);
+}

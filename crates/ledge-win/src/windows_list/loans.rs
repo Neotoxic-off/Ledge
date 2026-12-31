@@ -108,17 +108,18 @@ pub struct Loans {
 }
 
 impl Loans {
-    /// Starts with none: what a former Ledge left is given back first.
+    /// Starts with the windows that [`give_all_back`] could not give back, if any.
     #[must_use]
     pub fn open(folder: &Path, kind: LoanKind) -> Self {
         let journal = folder.join(kind.file());
-        if let Err(error) = give_back(&journal) {
-            eprintln!("ledge: cannot give a window back: {error}");
-        }
+        let left = journal::read(&journal).unwrap_or_else(|error| {
+            eprintln!("ledge: {error}");
+            None
+        });
         Self {
             kind,
             journal,
-            all: Vec::new(),
+            all: left.unwrap_or_default(),
         }
     }
 
@@ -439,6 +440,8 @@ mod tests {
         let mut loans = Loans::open(&folder.0, LoanKind::Hidden);
         loans.take(window.id())?;
         assert!(!is_shown(window.id()));
+        // Ledge tells by this whether a window is still open.
+        assert!(visible_bounds(window.id()).is_ok());
         unhide(window.id())?;
         move_to(
             window.id(),

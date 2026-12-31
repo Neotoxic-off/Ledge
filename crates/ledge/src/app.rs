@@ -27,6 +27,7 @@ use windowing::pill_of;
 use crate::{
     JOURNAL_FILE,
     bar::{Bar, PillKind, Scene},
+    commands::Commands,
     desktop::Desktop,
     features::{DropZone, Features, PanelKind, Request, Switcher},
     guardian::Guardian,
@@ -50,6 +51,7 @@ pub struct App {
     drop_zone: DropZone,
     switcher: Switcher,
     shortcuts: Shortcuts,
+    commands: Commands,
     desktop: Desktop,
     features: Features,
     preferences: Rc<Preferences>,
@@ -86,6 +88,7 @@ impl App {
             drop_zone: DropZone::default(),
             switcher: features.switcher(waker),
             shortcuts: Shortcuts::new(waker),
+            commands: Commands::listen(waker),
             desktop: Desktop::watch(waker).context("cannot follow the open windows")?,
             features,
             preferences,
@@ -236,6 +239,8 @@ impl App {
             self.features
                 .follow_settings(&self.painter, bar.scale(), ease)?;
         }
+        let has_menu = self.panels.has_open() || self.features.context_menu.is_open();
+        self.features.windows.hold_focus(has_menu);
         let switch = settings.feature(Feature::FullScreen);
         if self.bar.as_mut().is_some_and(|bar| bar.step_aside(switch)) {
             self.panels.clear();

@@ -1,11 +1,13 @@
 //! What the user decided for the windows of an app, before they open.
 
+mod editor;
 mod place;
 #[cfg(test)]
 mod tests;
 
 use serde::{Deserialize, Serialize};
 
+pub use editor::RulePart;
 pub use place::{Corner, Step, cascaded, centred, moved, nearest_corner, resized, stepped};
 
 use crate::bounded::Bounded;

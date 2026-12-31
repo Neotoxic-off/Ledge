@@ -98,22 +98,43 @@ pub struct WindowInfo {
 /// Fails when Windows cannot enumerate the windows.
 pub fn list() -> Result<Vec<WindowInfo>> {
     ensure_com()?;
+    let windows = every_handle()?.into_iter();
+    Ok(windows.filter_map(describe::describe).collect())
+}
+
+/// Every window of every desktop, even those that a taskbar would not show.
+///
+/// # Errors
+/// Fails when Windows cannot enumerate the windows.
+pub fn every() -> Result<Vec<WindowId>> {
+    let windows = every_handle()?.into_iter();
+    Ok(windows.map(WindowId::from_handle).collect())
+}
+
+fn every_handle() -> Result<Vec<HWND>> {
     let mut windows: Vec<HWND> = Vec::new();
     let destination = LPARAM((&raw mut windows).expose_provenance().cast_signed());
     // SAFETY: `collect` receives `windows`, which outlives this synchronous call.
     unsafe { EnumWindows(Some(collect), destination) }?;
-    Ok(windows.into_iter().filter_map(describe::describe).collect())
+    Ok(windows)
+}
+
+/// What a window shows now. `None` when a taskbar would not show it.
+#[must_use]
+pub fn read(window: WindowId) -> Option<WindowInfo> {
+    ensure_com().ok()?;
+    describe::describe(window.handle())
 }
 
 /// The window that is seen at a point of the screen. `None` when it is the desktop, a menu or
 /// something else that a taskbar would not show.
 #[must_use]
 pub fn at((x, y): (i32, i32)) -> Option<WindowInfo> {
-    ensure_com().ok()?;
     // SAFETY: takes no pointer.
     let part = unsafe { WindowFromPoint(POINT { x, y }) };
     // SAFETY: accepts any handle and only reads.
-    describe::describe(unsafe { GetAncestor(part, GA_ROOT) })
+    let whole = unsafe { GetAncestor(part, GA_ROOT) };
+    read(WindowId::from_handle(whole))
 }
 
 /// Whether a window is minimised, maximised or neither.
