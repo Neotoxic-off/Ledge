@@ -26,9 +26,13 @@ impl Windows {
     }
 
     pub(super) fn put_away(&self, window: WindowId) -> anyhow::Result<()> {
+        let active = windows_list::foreground();
         let taken = self.put_away.borrow_mut().take(window);
         taken.context("cannot put a window in the scratchpad")?;
         self.leave_tiles(window);
+        if active == Some(window) {
+            focus_next_to(&[window]);
+        }
         Ok(())
     }
 
@@ -43,10 +47,14 @@ impl Windows {
         if !all.iter().any(is_here) {
             return self.show(&all);
         }
+        let active = windows_list::foreground();
         for window in all.iter().filter(|window| is_here(window)) {
             // It may have joined the tiles meanwhile.
             self.leave_tiles(*window);
             windows_list::hide(*window).context("cannot hide the scratchpad")?;
+        }
+        if active.is_some_and(|window| all.contains(&window)) {
+            focus_next_to(&all);
         }
         Ok(())
     }
@@ -83,6 +91,18 @@ impl Windows {
             .and_then(|known| effects_of(&known, &settings).place(current, area))
             .unwrap_or(current);
         windows_list::move_to(window, to_bounds(cascaded(sized, area, position)))
+    }
+}
+
+/// Windows leaves the keyboard with a window that was just hidden: the next one on the screen takes it.
+fn focus_next_to(hidden: &[WindowId]) {
+    let next = open_windows()
+        .into_iter()
+        .find(|one| !hidden.contains(&one.id) && one.state != WindowState::Minimised);
+    if let Some(window) = next
+        && let Err(error) = windows_list::focus(window.id)
+    {
+        eprintln!("ledge: no window takes the keyboard after a hidden one: {error}");
     }
 }
 
