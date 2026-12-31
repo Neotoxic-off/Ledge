@@ -23,8 +23,9 @@ impl Default for Gap {
 }
 
 choices! {
-    /// How windows share a work area.
+    /// How windows share a work area. The first one is where a screen starts.
     Layout {
+        Dwindle => "Spiral",
         Columns => "Columns",
         Rows => "Rows",
         MainStack => "Main and stack",
@@ -35,24 +36,18 @@ choices! {
 }
 
 impl Layout {
-    /// The layout to start with in a work area.
-    #[must_use]
-    pub const fn preferred(area: Rect) -> Self {
-        if area.is_portrait() {
-            Self::Rows
-        } else {
-            Self::Columns
-        }
-    }
+    /// The layout of a screen until the user chooses another one.
+    pub const START: Self = Self::Dwindle;
 
     pub(super) const fn next(self) -> Self {
         match self {
+            Self::Dwindle => Self::Columns,
             Self::Columns => Self::Rows,
             Self::Rows => Self::MainStack,
             Self::MainStack => Self::WideMain,
             Self::WideMain => Self::Centre,
             Self::Centre => Self::Grid,
-            Self::Grid => Self::Columns,
+            Self::Grid => Self::Dwindle,
         }
     }
 

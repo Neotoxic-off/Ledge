@@ -108,8 +108,10 @@ run. A status above `todo` says nothing more until they have.
 | Spaces, Win+Alt+1 to 9: apps and web pages opened together, each in its place | 4 | built |
 | Eight ready-made spaces: Work, Gaming, Code, Create, Study, Music, Web, Evening | 4 | built |
 | Tiling, Ctrl+Alt+G: windows share the screen, swap places, change layout, by mouse or keyboard; pulling a border resizes the neighbours with it | 4 | built |
+| + Automatic tiling: windows share the screen in a spiral as they open, close and minimise, on each virtual desktop apart. Windows that fill the screen, have a fixed size or belong to an administrator keep their place. Ctrl+Alt+F lets the active window float | 4 | built |
+| + The border of the active window has the accent colour | 4 | built |
 | Alt+Tab in six styles, or the one of Windows | 4 | built |
-| Windows that grow out of their icon and shrink into it, reversible halfway | 7 | built, off until tried (not reversible halfway when Windows itself animates the restore) |
+| Windows that grow out of their icon and shrink into it, reversible halfway | 7 | built (not reversible halfway when Windows itself animates the restore) |
 | Right-click menu on the desktop, files and folders, with the entries of Windows | 7 | built, off until tried |
 
 ## Connected
@@ -155,8 +157,8 @@ Left out on purpose: licence key, payment and the move of a licence to another P
 
 ## Defaults
 
-- On: bar, search, notifications, tray, downloads, tiling, full-screen step-aside, guardian.
-- Off until chosen: mail, phone, Discord, lyrics, AI usage, pointers, silent spaces, window-to-icon animation.
+- On: bar, search, notifications, tray, downloads, tiling, automatic tiling, active border, window-to-icon animation, full-screen step-aside, guardian.
+- Off until chosen: mail, phone, Discord, lyrics, AI usage, pointers, silent spaces.
 - Windows keeps Alt+Tab until its target is met. Bar at the bottom, calm motion, opaque panels.
 - A phone message and the same mail or app notification appear once.
 - Input is never delayed by an animation: a click during one acts at once.

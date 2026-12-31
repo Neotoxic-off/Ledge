@@ -78,8 +78,10 @@ impl Tiling {
                     if let Some(drag) = self.drag.take().filter(|drag| drag.window == window) {
                         self.end_drag(drag);
                     }
+                    self.settling.request(());
                 }
-                _ => {}
+                WindowChange::Vanished(window) if !self.is_shared(window) => {}
+                _ => self.settling.request(()),
             }
         }
     }

@@ -95,15 +95,13 @@ fn arrange_places_windows() {
 }
 
 #[test]
-fn layouts_cycle_and_follow_the_screen() {
-    assert_eq!(Layout::preferred(WIDE), Layout::Columns);
-    assert_eq!(Layout::preferred(TALL), Layout::Rows);
-    let mut layout = Layout::Columns;
+fn layouts_cycle_in_their_order() {
+    let mut layout = Layout::START;
     for expected in Layout::ALL {
         assert_eq!(layout, *expected);
         layout = layout.next();
     }
-    assert_eq!(layout, Layout::Columns);
+    assert_eq!(layout, Layout::START);
 }
 
 #[test]
@@ -144,9 +142,9 @@ fn overlap(windows: &[Rect]) -> bool {
 
 #[test]
 fn only_layouts_that_differ_are_offered() {
-    let two = [Layout::Columns, Layout::Rows, Layout::WideMain];
+    let two = [Layout::Dwindle, Layout::Rows, Layout::WideMain];
     assert_eq!(Layout::distinct(2, WIDE), two);
-    assert_eq!(Layout::distinct(1, WIDE), [Layout::Columns]);
+    assert_eq!(Layout::distinct(1, WIDE), [Layout::Dwindle]);
     assert_eq!(Layout::distinct(5, WIDE), Layout::ALL);
     assert_eq!(Layout::Rows.next_for(2, WIDE), Layout::MainStack);
     assert_eq!(Layout::MainStack.next_for(2, WIDE), Layout::WideMain);

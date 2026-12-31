@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc cee62d8d5d5c556a78330891c31e2eabee75f0f016158d76cf4f27f5a0c6d673 # shrinks to layout = Dwindle, count = 2, [x, y, width, height, gap] = [0, 0, 0, 0, -1073741825]
+cc 7e68436183c98bf2759f0c4d5663f1494c34ea8894d28c2265f4622d2d77357e # shrinks to layout = Dwindle, count = 30, (x, y, width, height) = (0, 0, 40, 40), gap = 0

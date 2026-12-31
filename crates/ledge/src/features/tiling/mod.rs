@@ -1,16 +1,22 @@
 //! Windows that share a screen: their order, their layout and the way back.
 
+mod active_border;
+mod automatic;
 mod board;
 mod drag;
 mod drop_zone;
 mod mover;
 mod view;
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use ledge_core::{
     geometry::Rect,
     identity::{AppId, MonitorId},
+    switch::Switch,
     tiling::{Direction, Layout, neighbour},
 };
 use ledge_win::{
@@ -20,6 +26,8 @@ use ledge_win::{
 
 use super::placement::{Display, display_of, displays};
 use crate::{preferences::Preferences, worker::Worker};
+use active_border::ActiveBorder;
+use automatic::Order;
 pub use board::Zone;
 use board::{Board, Candidates, Tile};
 use drag::Drag;
@@ -32,6 +40,8 @@ pub use view::TilingView;
 pub enum TileCommand {
     /// The windows of the active screen share it.
     Share,
+    /// The active window leaves the others, or joins them again.
+    Float,
     /// Works only on windows that already share a screen.
     Step(TileStep),
 }
@@ -68,6 +78,11 @@ pub struct Tiling {
     drag: RefCell<Option<Drag>>,
     mover: Worker<Arrangement, Report>,
     refused: RefCell<Vec<WindowId>>,
+    active_border: ActiveBorder,
+    automatic: Cell<Switch>,
+    order: RefCell<Order>,
+    /// Tells when the windows that come and go have settled.
+    settling: Worker<(), ()>,
     changes: Rc<RefCell<Vec<WindowChange>>>,
     _watcher: WindowWatcher,
 }
@@ -77,9 +92,9 @@ impl Tiling {
         let changes: Rc<RefCell<Vec<WindowChange>>> = Rc::default();
         let queue = Rc::clone(&changes);
         let watcher = windows_list::watch(move |change| {
-            if matches!(
+            if !matches!(
                 change,
-                WindowChange::MoveStarted(_) | WindowChange::Moved(_)
+                WindowChange::Focused(_) | WindowChange::Renamed(_) | WindowChange::Displaced(_)
             ) {
                 queue.borrow_mut().push(change);
                 waker.wake();
@@ -91,6 +106,10 @@ impl Tiling {
             drag: RefCell::default(),
             mover: Worker::start("window mover", waker, mover::run),
             refused: RefCell::default(),
+            active_border: ActiveBorder::new(waker),
+            automatic: Cell::new(Switch::Off),
+            order: RefCell::default(),
+            settling: Worker::start("window order", waker, automatic::settle),
             changes,
             _watcher: watcher,
         })
@@ -106,7 +125,11 @@ impl Tiling {
                 Report::Limits(limits) => self.learn_limits(limits),
             }
         }
+        self.active_border.poll();
         self.follow_drags();
+        if self.settling.updates().last().is_some() {
+            self.follow_windows();
+        }
     }
 
     /// Forgets the windows that closed. The others keep their place.
@@ -130,7 +153,7 @@ impl Tiling {
         shared.unwrap_or_else(|| {
             let candidates = Candidates::on(display);
             Overview {
-                layout: Layout::preferred(display.screen.work_area),
+                layout: Layout::START,
                 apps: apps_of(&candidates.tiles),
                 left_alone: candidates.left_alone,
                 sharing: Sharing::Possible,
@@ -150,6 +173,7 @@ impl Tiling {
                     self.share(&monitor, None);
                 }
             }
+            TileCommand::Float => self.float(),
             TileCommand::Step(TileStep::NextLayout) => {
                 if let Some(monitor) = active_monitor() {
                     let layout = self.with_board(&monitor, |board| {
@@ -172,14 +196,18 @@ impl Tiling {
         let Some(display) = display_of(&displays, monitor) else {
             return;
         };
+        self.order.borrow_mut().wake(monitor);
+        self.place(display.clone(), layout, Candidates::on(display));
+    }
+
+    fn place(&self, display: Display, layout: Option<Layout>, candidates: Candidates) {
         self.drag.take();
-        let candidates = Candidates::on(display);
         let mut boards = self.boards.borrow_mut();
         let known = boards
             .iter()
             .position(|board| board.display.screen.monitor == display.screen.monitor);
         let previous = known.map(|index| boards.remove(index));
-        let board = Board::new(display.clone(), layout, candidates, previous);
+        let board = Board::new(display, layout, candidates, previous);
         self.arrange(&board);
         if !board.tiles.is_empty() {
             boards.push(board);
@@ -188,6 +216,7 @@ impl Tiling {
 
     /// Gives every window of a screen its former place back.
     pub fn undo(&self, monitor: &MonitorId) {
+        self.order.borrow_mut().rest(monitor);
         self.drag.take();
         let mut boards = self.boards.borrow_mut();
         let known = boards

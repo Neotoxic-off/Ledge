@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6010301309f01b34542ecc8e0f429bdd6e03e7910d5293691127c10131095632 # shrinks to layout = Dwindle, (count, tile) = (5, 3), area = Rect { x: 0, y: 0, width: 1920, height: 1040 }, gap = 0, (sides, distance) = ((false, false), (0, 2))
+cc 3c1d6f1b7a20b0e61157eb1900b3e10ae85b259c3cc33ca6147d88ea0783b89d # shrinks to layout = Dwindle, (count, tile) = (6, 1), area = Rect { x: -1080, y: -300, width: 1080, height: 1880 }, gap = 0, (sides, distance) = ((false, false), (0, 702))
+cc 7e947b035f627a9232d0e4ec6039fc542dd75f1421e3124580b8cdaaec044122 # shrinks to layout = Dwindle, (count, tile) = (4, 2), area = Rect { x: 0, y: 0, width: 1920, height: 1040 }, gap = 0, (sides, distance) = ((false, false), (2, -1))

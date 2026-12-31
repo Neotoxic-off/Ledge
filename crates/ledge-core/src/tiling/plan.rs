@@ -14,7 +14,7 @@ pub(super) enum Axis {
 }
 
 impl Axis {
-    const fn long_side(area: Rect) -> Self {
+    pub(super) const fn long_side(area: Rect) -> Self {
         if area.is_portrait() {
             Self::Down
         } else {
@@ -36,7 +36,7 @@ impl Axis {
         }
     }
 
-    const fn rect(self, along: Segment, aside: Segment) -> Rect {
+    pub(super) const fn rect(self, along: Segment, aside: Segment) -> Rect {
         match self {
             Self::Across => Rect::new(along.start, aside.start, along.length, aside.length),
             Self::Down => Rect::new(aside.start, along.start, aside.length, along.length),
@@ -57,6 +57,9 @@ impl Room {
     /// One rectangle per window, inside the area.
     #[must_use]
     pub fn windows(&self, splits: &Splits) -> Vec<Rect> {
+        if self.is_spiral() {
+            return self.spiral(splits);
+        }
         let plan = self.plan();
         let mut parts = self.groups(&plan, splits);
         parts.rotate_left(plan.leading);
@@ -76,8 +79,11 @@ impl Room {
     pub fn close(&self, splits: &mut Splits, window: usize) {
         match self.layout {
             Layout::Columns | Layout::Rows => splits.remove(Line::Groups, window),
+            Layout::Dwindle if self.is_spiral() => {
+                splits.remove_cut(window.min(self.count.saturating_sub(2)));
+            }
             // Its rows are filled again from the first one: their columns stay.
-            Layout::Grid => {}
+            Layout::Grid | Layout::Dwindle => {}
             Layout::MainStack | Layout::WideMain | Layout::Centre => {
                 // The first window of the stack takes the place of the main one.
                 if let Some((group, place)) = self.plan().locate(window.max(1)) {
@@ -126,7 +132,7 @@ impl Room {
         let (count, long_side) = (self.count, Axis::long_side(self.area));
         match self.layout {
             Layout::Rows => Plan::equal(Axis::Down, vec![1; count]),
-            Layout::Grid => Plan {
+            Layout::Grid | Layout::Dwindle => Plan {
                 is_grid: true,
                 ..Plan::equal(Axis::Down, grid_rows(count, long_side))
             },
@@ -204,4 +210,12 @@ fn grid_rows(count: usize, long_side: Axis) -> Vec<usize> {
     (0..rows)
         .map(|row| count / rows + usize::from(row < count % rows))
         .collect()
+}
+
+/// The size of a window in one direction.
+pub(super) const fn along(axis: Axis, (width, height): (i32, i32)) -> i32 {
+    match axis {
+        Axis::Across => width,
+        Axis::Down => height,
+    }
 }

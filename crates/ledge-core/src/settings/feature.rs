@@ -23,6 +23,8 @@ choices! {
         Tray => "Tray icons, app badges and progress",
         Spaces => "Spaces",
         Tiling => "Tiling",
+        AutoTiling => "Tile the windows as they open and close",
+        ActiveBorder => "Coloured border around the active window",
         ContextMenu => "Right-click menu",
         WindowAnimations => "Windows that open from their icon",
         Pointers => "White pointers",

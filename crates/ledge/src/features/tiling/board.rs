@@ -21,7 +21,7 @@ pub struct Tile {
     /// Gives the icon.
     pub app: Option<AppId>,
     before: Rect,
-    state: WindowState,
+    pub state: WindowState,
 }
 
 impl Tile {
@@ -101,7 +101,7 @@ impl Board {
         candidates: Candidates,
         previous: Option<Self>,
     ) -> Self {
-        let preferred = Layout::preferred(display.screen.work_area);
+        let preferred = Layout::START;
         let (known, tiles, splits) = previous.map_or_else(
             || (preferred, Vec::new(), Splits::default()),
             |mut board| {
@@ -122,6 +122,12 @@ impl Board {
             left_alone: candidates.left_alone,
             display,
         }
+    }
+
+    /// True when these are its windows, in any order.
+    pub fn holds(&self, candidates: &Candidates) -> bool {
+        let is_known = |tile: &Tile| self.tiles.iter().any(|other| other.window == tile.window);
+        self.tiles.len() == candidates.tiles.len() && candidates.tiles.iter().all(is_known)
     }
 
     pub fn zones(&self, gap: Gap) -> Vec<Rect> {

@@ -1,5 +1,6 @@
 //! Window rectangles for tiling, and moves between them with the keyboard.
 
+mod dwindle;
 mod layout;
 mod neighbour;
 mod plan;

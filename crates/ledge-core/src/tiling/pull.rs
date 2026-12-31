@@ -1,7 +1,7 @@
 //! What a border pulled by the user does to the splits.
 
 use super::{
-    plan::{Axis, Plan, Room},
+    plan::{Axis, Plan, Room, along},
     segment::Segment,
     splits::{Line, Splits},
 };
@@ -17,7 +17,7 @@ pub struct Pull {
 
 /// The side that moved, and where it is now.
 #[derive(Debug, Clone, Copy)]
-enum Edge {
+pub(super) enum Edge {
     Start(i32),
     End(i32),
 }
@@ -30,7 +30,7 @@ pub fn is_resize(before: Rect, now: Rect) -> bool {
         .any(|axis| pulled_edge(axis.of(before), axis.of(now)).is_some())
 }
 
-const fn pulled_edge(before: Segment, now: Segment) -> Option<Edge> {
+pub(super) const fn pulled_edge(before: Segment, now: Segment) -> Option<Edge> {
     match (before.start == now.start, before.end() == now.end()) {
         (false, true) => Some(Edge::Start(now.start)),
         (true, false) => Some(Edge::End(now.end())),
@@ -43,6 +43,9 @@ impl Room {
     /// `least` holds the smallest width and height of each window, where the split stops.
     #[must_use]
     pub fn pull(&self, splits: &Splits, pull: &Pull, least: &[(i32, i32)]) -> Option<Splits> {
+        if self.is_spiral() {
+            return self.pull_spiral(splits, pull, least);
+        }
         let plan = self.plan();
         let (group, place) = plan.locate(pull.window)?;
         let edge = |axis: Axis| pulled_edge(axis.of(pull.before), axis.of(pull.now));
@@ -98,16 +101,14 @@ impl Plan {
     }
 }
 
-const fn along(axis: Axis, (width, height): (i32, i32)) -> i32 {
-    match axis {
-        Axis::Across => width,
-        Axis::Down => height,
-    }
-}
-
 /// The lengths of the parts once the border next to `position` went to `edge`. Only the two parts that share the border
 /// change. `None` at the side of the screen.
-fn follow(parts: &[Segment], position: usize, edge: Edge, least: &[i32]) -> Option<Vec<i32>> {
+pub(super) fn follow(
+    parts: &[Segment],
+    position: usize,
+    edge: Edge,
+    least: &[i32],
+) -> Option<Vec<i32>> {
     let first = match edge {
         Edge::Start(_) => position.checked_sub(1)?,
         Edge::End(_) => position,

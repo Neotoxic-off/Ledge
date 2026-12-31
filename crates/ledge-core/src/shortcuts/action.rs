@@ -37,6 +37,7 @@ choices! {
         Space8 => "Space 8",
         Space9 => "Space 9",
         Tile => "Tile the windows",
+        Float => "Float or tile the window",
         NextLayout => "Next tiling layout",
         FocusLeft => "Focus the window on the left",
         FocusRight => "Focus the window on the right",
@@ -53,7 +54,7 @@ const WIN_ALT: Modifiers = Modifiers::WIN.with(Modifiers::ALT);
 const CTRL_ALT: Modifiers = Modifiers::CTRL.with(Modifiers::ALT);
 const CTRL_ALT_SHIFT: Modifiers = CTRL_ALT.with(Modifiers::SHIFT);
 
-const DEFAULTS: [(Action, Modifiers, Key); 39] = [
+const DEFAULTS: [(Action, Modifiers, Key); 40] = [
     (Action::Start, WIN_ALT, Key::ascii(b'S')),
     (Action::QuickSettings, WIN_ALT, Key::ascii(b'A')),
     (Action::Sound, WIN_ALT, Key::ascii(b'V')),
@@ -84,6 +85,7 @@ const DEFAULTS: [(Action, Modifiers, Key); 39] = [
     (Action::Space8, WIN_ALT, Key::ascii(b'8')),
     (Action::Space9, WIN_ALT, Key::ascii(b'9')),
     (Action::Tile, CTRL_ALT, Key::ascii(b'G')),
+    (Action::Float, CTRL_ALT, Key::ascii(b'F')),
     (Action::NextLayout, CTRL_ALT, Key::ascii(b'L')),
     (Action::FocusLeft, CTRL_ALT, Key::LEFT),
     (Action::FocusRight, CTRL_ALT, Key::RIGHT),

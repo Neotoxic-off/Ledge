@@ -313,6 +313,7 @@ impl Features {
             .follow(settings.feature(Feature::ContextMenu));
         self.window_motion
             .follow(settings.feature(Feature::WindowAnimations), motion);
+        self.tiling.follow(&settings);
         let pointers = (settings.feature(Feature::Pointers), motion);
         self.pointers.follow(pointers, painter, scale)
     }

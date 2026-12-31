@@ -69,7 +69,7 @@ pub fn add_window(windows: &mut Vec<SavedWindow>, target: Target, title: String,
 }
 
 fn shared(count: usize, screen: &Screen) -> Vec<Placement> {
-    Layout::preferred(screen.work_area)
+    Layout::START
         .arrange(count, screen.work_area, Gap::default())
         .into_iter()
         .map(|window| place(window, screen))

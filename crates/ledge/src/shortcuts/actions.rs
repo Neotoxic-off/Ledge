@@ -23,6 +23,7 @@ const fn tile_command_of(action: Action) -> Option<TileCommand> {
     use ledge_core::tiling::Direction::{Down, Left, Right, Up};
     let step = match action {
         Action::Tile => return Some(TileCommand::Share),
+        Action::Float => return Some(TileCommand::Float),
         Action::NextLayout => TileStep::NextLayout,
         Action::FocusLeft => TileStep::Focus(Left),
         Action::FocusRight => TileStep::Focus(Right),

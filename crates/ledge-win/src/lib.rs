@@ -46,6 +46,7 @@ pub mod taskbar;
 pub mod thumbnails;
 pub mod tray;
 pub mod virtual_desktops;
+pub mod window_border;
 pub mod window_flight;
 pub mod windows_list;
 

@@ -34,6 +34,18 @@ impl Splits {
         self.0.push((line, lengths));
     }
 
+    /// Forgets the border of one cut of the spiral. The next ones take its place.
+    pub(super) fn remove_cut(&mut self, cut: usize) {
+        self.0.retain(|(line, _)| *line != Line::Stack(cut));
+        for (line, _) in &mut self.0 {
+            if let Line::Stack(level) = line
+                && *level > cut
+            {
+                *level -= 1;
+            }
+        }
+    }
+
     /// Forgets one part: the others share its room in proportion.
     pub(super) fn remove(&mut self, line: Line, part: usize) {
         let known = self.0.iter_mut().find(|(other, _)| *other == line);
