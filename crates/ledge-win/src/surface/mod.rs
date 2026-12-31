@@ -312,19 +312,32 @@ impl Surface {
     /// # Errors
     /// Fails when the composition device is lost.
     pub fn set_glass(&mut self, area: Rect, radius: f32) -> Result<()> {
+        self.set_glasses(&[area], radius)
+    }
+
+    /// Like [`Surface::set_glass`], for several parts.
+    ///
+    /// # Errors
+    /// Fails when the composition device is lost.
+    pub fn set_glasses(&mut self, areas: &[Rect], radius: f32) -> Result<()> {
         let glass = match &mut self.glass {
             Some(glass) => glass,
-            None if area.width <= 0.0 => return Ok(()),
+            None if areas.iter().all(|area| area.width <= 0.0) => return Ok(()),
             empty => empty.insert(self.glazier.glaze(self.window.0)?),
         };
         let scale = self.scale;
-        let pixels = Rect::new(
-            area.x * scale,
-            area.y * scale,
-            area.width * scale,
-            area.height * scale,
-        );
-        glass.cut(pixels, radius * scale, scale)
+        let pixels: Vec<Rect> = areas
+            .iter()
+            .map(|area| {
+                Rect::new(
+                    area.x * scale,
+                    area.y * scale,
+                    area.width * scale,
+                    area.height * scale,
+                )
+            })
+            .collect();
+        glass.cut(&pixels, radius * scale, scale)
     }
 
     /// Enlarges, shrinks or fades the surface with its glass, without drawing it again.

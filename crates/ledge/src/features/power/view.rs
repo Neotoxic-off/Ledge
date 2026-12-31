@@ -22,6 +22,12 @@ const ROW: f32 = 48.0;
 const GAP: f32 = 4.0;
 const LINE: f32 = 32.0;
 const CANCEL_WIDTH: f32 = 96.0;
+const SIGN_WIDTH: f32 = 48.0;
+/// The battery of a device.
+/// From here a battery asks to be charged.
+const LOW: u8 = 20;
+const RING: f32 = 18.0;
+const RING_WIDTH: f32 = 3.0;
 const LABEL_INSET: f32 = 12.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,7 +77,17 @@ impl PowerView {
                 action,
             };
             ui.choice(slot, false);
-            return ui.text(exit.name(), indented(area), TextRole::Label);
+            ui.icon(
+                exit.sign(),
+                Rect::new(area.x, area.y, SIGN_WIDTH, area.height),
+            )?;
+            let words = Rect::new(
+                area.x + SIGN_WIDTH,
+                area.y,
+                area.width - SIGN_WIDTH - LABEL_INSET,
+                area.height,
+            );
+            return ui.text(exit.name(), words, TextRole::Body);
         }
         // The same place in the order of the controls, so that Enter twice is enough.
         ui.danger_button(Slot {
@@ -116,7 +132,9 @@ impl View for PowerView {
         }
         for device in &self.state.devices {
             let line = indented(rows.row(LINE));
-            ui.note(&device.name, line, Align::Left)?;
+            draw_battery(ui, line, device.charge.0)?;
+            let name = Rect::new(line.x + LINE, line.y, line.width - LINE, line.height);
+            ui.note(&device.name, name, Align::Left)?;
             ui.note(&format!("{}%", device.charge.0), line, Align::Right)?;
         }
         if let Some(exit) = self.state.refused {
@@ -145,6 +163,19 @@ impl View for PowerView {
         self.state = latest;
         has_changed
     }
+}
+
+fn draw_battery(ui: &Ui<'_, '_, PowerAction>, line: Rect, charge: u8) -> Result<()> {
+    let top = line.y + (line.height - RING) / 2.0;
+    let ring = Rect::new(line.x, top, RING, RING);
+    let color = if charge < LOW {
+        ui.theme.danger
+    } else {
+        ui.theme.accent
+    };
+    ui.canvas.arc(ring, 1.0, RING_WIDTH, ui.theme.track)?;
+    let part = f32::from(charge) / 100.0;
+    ui.canvas.arc(ring, part, RING_WIDTH, color)
 }
 
 const fn indented(area: Rect) -> Rect {

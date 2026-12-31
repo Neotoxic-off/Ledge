@@ -11,15 +11,15 @@ use crate::{
     ui::{Slot, TextRole, Ui, draw_icon},
 };
 
-pub const PADDING: f32 = 4.0;
-pub const SLOT: f32 = 36.0;
+pub const PADDING: f32 = 6.0;
+pub const SLOT: f32 = 34.0;
 pub const SLOT_INSET: f32 = 4.0;
-const PICTURE: f32 = 18.0;
+const PICTURE: f32 = 16.0;
 /// The size of a sign of the icon font.
-const SYMBOL: f32 = 18.0;
+const SYMBOL: f32 = 16.0;
 /// Shown for a program without a picture.
 const UNKNOWN_APP: char = '\u{ECAA}';
-const BADGE: Rect = Rect::new(18.0, 6.0, 16.0, 14.0);
+const BADGE: Rect = Rect::new(17.0, 5.0, 15.0, 14.0);
 const MOST_COUNTED: usize = 9;
 
 pub enum Sign {

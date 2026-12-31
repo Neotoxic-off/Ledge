@@ -6,7 +6,10 @@ use ledge_win::{
     canvas::{Align, Canvas, Rect, TextStyle},
 };
 
-use super::{super::TextRole, super::Theme, draw_row, floor, hatching::hatch, part, text_area};
+use super::{
+    super::TextRole, super::Theme, super::draw_icon, draw_row, floor, hatching::hatch, part,
+    text_area,
+};
 
 const FLOOR: f32 = 4.0;
 const TICK_GAP: f32 = 8.0;
@@ -26,6 +29,9 @@ const HAIRLINE: f32 = 1.0;
 const CAPSULE_TOP: f32 = 26.0;
 /// The least and the greatest height.
 const CAPSULE: (f32, f32) = (10.0, 26.0);
+/// The room of the words at the right end of a slider that carries them.
+const WORDS: f32 = 40.0;
+const WORDS_RIGHT: f32 = 16.0;
 const EMPTY_ALPHA: f32 = 0.12;
 
 /// What a slider is about, and its value in words.
@@ -132,6 +138,36 @@ fn draw_capsule(
     let level = Rect::new(track.x, track.y, reached, height);
     canvas.fill(level, radius, theme.accent);
     Ok(())
+}
+
+/// Fills a track from the left, with a sign on that end and the value in words on the other. Returns the track, for
+/// the light of the pointer.
+pub fn draw_signed_slider(
+    canvas: &Canvas,
+    theme: Theme,
+    area: Rect,
+    (value, glyph, words): (f32, char, &str),
+) -> Result<(Rect, f32)> {
+    let radius = match theme.style {
+        Style::Glass => area.height / 2.0,
+        _ => theme.control_radius.min(area.height / 2.0),
+    };
+    canvas.fill(area, radius, theme.text.with_alpha(EMPTY_ALPHA));
+    // Never narrower than the sign on it.
+    let reached = (area.width - area.height).mul_add(value, area.height);
+    let level = Rect::new(area.x, area.y, reached, area.height);
+    canvas.fill(level, radius, theme.accent);
+    let sign = Rect::new(area.x, area.y, area.height, area.height);
+    draw_icon(canvas, glyph, sign, theme.on_accent)?;
+    let is_covered = reached > area.width - WORDS;
+    let ink = if is_covered {
+        theme.on_accent
+    } else {
+        theme.muted
+    };
+    let place = Rect::new(area.x, area.y, area.width - WORDS_RIGHT, area.height);
+    canvas.text(words, place, &TextRole::Strong.style(ink, Align::Right))?;
+    Ok((area, radius))
 }
 
 /// A tape that slides under a fixed index.

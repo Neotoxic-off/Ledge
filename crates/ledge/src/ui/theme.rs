@@ -14,7 +14,7 @@ use ledge_win::{
 };
 
 /// The light that falls on the edge of a sheet of glass, from its top to its bottom.
-const GLASS_RIM: [(f32, f32); 3] = [(0.0, 0.34), (0.4, 0.1), (1.0, 0.05)];
+const GLASS_RIM: [(f32, f32); 2] = [(0.0, 0.24), (1.0, 0.14)];
 /// The light on the top of the sheet itself, which fades over this height.
 const GLASS_SHEEN: f32 = 0.05;
 const SHEEN_HEIGHT: f32 = 48.0;

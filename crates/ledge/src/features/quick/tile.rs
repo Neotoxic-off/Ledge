@@ -18,23 +18,14 @@ pub enum Tile {
 }
 
 impl Tile {
-    pub const ALL: [Self; 6] = [
-        Self::Radio(Wireless::WiFi),
-        Self::Radio(Wireless::Bluetooth),
-        Self::NightLight,
-        Self::DoNotDisturb,
-        Self::PowerMode,
-        Self::Airplane,
-    ];
-
     pub const fn name(self) -> &'static str {
         match self {
             Self::Radio(Wireless::WiFi) => "Wi-Fi",
             Self::Radio(Wireless::Bluetooth) => "Bluetooth",
             Self::NightLight => "Night light",
-            Self::Airplane => "Airplane mode",
+            Self::Airplane => "Airplane",
             Self::PowerMode => "Power mode",
-            Self::DoNotDisturb => "Do not disturb",
+            Self::DoNotDisturb => "Quiet",
         }
     }
 
@@ -123,13 +114,19 @@ const fn switch_words(switch: Option<Switch>) -> &'static str {
     }
 }
 
+pub const fn choice_words(choice: PowerChoice) -> &'static str {
+    match choice {
+        PowerChoice::BestEfficiency => "Best efficiency",
+        PowerChoice::Balanced => "Balanced",
+        PowerChoice::BestPerformance => "Best performance",
+    }
+}
+
 /// The choice of the user: games and programs change the mode that applies for a moment.
 fn power_words(state: &QuickState) -> &'static str {
     match (state.mode, state.power_choice) {
         (Some(PowerMode::BatterySaver), _) => mode_words(PowerMode::BatterySaver),
-        (_, Some(PowerChoice::BestEfficiency)) => "Best efficiency",
-        (_, Some(PowerChoice::Balanced)) => mode_words(PowerMode::Balanced),
-        (_, Some(PowerChoice::BestPerformance)) => mode_words(PowerMode::BestPerformance),
+        (_, Some(choice)) => choice_words(choice),
         (mode, None) => mode.map_or("Open settings", mode_words),
     }
 }
@@ -156,7 +153,7 @@ mod tests {
             bluetooth: Some(RadioPower::Locked),
             ..QuickState::default()
         };
-        let [wifi, bluetooth, ..] = Tile::ALL;
+        let [wifi, bluetooth] = [Wireless::WiFi, Wireless::Bluetooth].map(Tile::Radio);
         let toggle = Command::ToggleRadio(Wireless::WiFi);
         assert_eq!(wifi.command(&state), Some(toggle));
         assert_eq!((wifi.state(&state), wifi.is_on(&state)), ("On", true));

@@ -6,7 +6,7 @@ mod slider;
 mod toggle;
 
 pub use row::{button_radius, draw_button, draw_row};
-pub use slider::{ValueLabel, draw_slider, slider_shape};
+pub use slider::{ValueLabel, draw_signed_slider, draw_slider, slider_shape};
 pub use toggle::{draw_switch, draw_toggle};
 
 use ledge_win::canvas::Rect;

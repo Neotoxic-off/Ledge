@@ -1,4 +1,4 @@
-//! One pill of the bar, in a clear window above the sheet that carries them all.
+//! One pill of the bar, in a clear window above its island of glass.
 
 mod kind;
 mod touch;

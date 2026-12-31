@@ -45,6 +45,16 @@ impl Exit {
         }
     }
 
+    pub const fn sign(self) -> char {
+        match self {
+            Self::Lock => '\u{E72E}',
+            Self::Sleep => '\u{E708}',
+            Self::SignOut => '\u{F3B1}',
+            Self::Restart => '\u{E72C}',
+            Self::ShutDown => '\u{E7E8}',
+        }
+    }
+
     /// A question comes first when open programs would close.
     pub const fn must_confirm(self) -> bool {
         matches!(self, Self::Restart | Self::ShutDown)

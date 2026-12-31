@@ -15,14 +15,13 @@ use crate::{
 };
 
 const INSET: f32 = 4.0;
-const PICTURE: Rect = Rect::new(8.0, 9.0, 34.0, 34.0);
-const PICTURE_RADIUS: f32 = 10.0;
-const TEXT_LEFT: f32 = 52.0;
+const PICTURE: Rect = Rect::new(7.0, 7.0, 30.0, 30.0);
+const PICTURE_RADIUS: f32 = PICTURE.height / 2.0;
+const TEXT_LEFT: f32 = 46.0;
 const TEXT_RIGHT: f32 = 16.0;
-/// The title leaves room for the progress below it.
-const TITLE_HEIGHT: f32 = 42.0;
-const PROGRESS_TOP: f32 = 38.0;
-const PROGRESS_HEIGHT: f32 = 3.0;
+/// The progress is a ring around the picture.
+const RING: Rect = Rect::new(4.0, 4.0, 36.0, 36.0);
+const RING_WIDTH: f32 = 2.5;
 
 #[derive(Clone, PartialEq)]
 pub struct LivePill {
@@ -94,15 +93,14 @@ impl LivePill {
             }
         }
         let width = self.width - TEXT_LEFT - TEXT_RIGHT;
-        let height = self.progress.map_or(BAR_HEIGHT, |_| TITLE_HEIGHT);
-        let title = Rect::new(TEXT_LEFT, 0.0, width, height);
+        let title = Rect::new(TEXT_LEFT, 0.0, width, BAR_HEIGHT);
         let style = TextRole::Strong.style(theme.text, Align::Left);
         // Not with `text`: `name` is all that a screen reader gets, and the title may be a code.
         let line = canvas.text_map(&self.title, title, &style)?;
         canvas.draw_map(&line, style.color);
         if let Some(progress) = self.progress {
-            let track = Rect::new(TEXT_LEFT, PROGRESS_TOP, width, PROGRESS_HEIGHT);
-            ui.progress(track, progress.part());
+            canvas.arc(RING, 1.0, RING_WIDTH, theme.track)?;
+            canvas.arc(RING, progress.part(), RING_WIDTH, theme.accent)?;
         }
         Ok(())
     }

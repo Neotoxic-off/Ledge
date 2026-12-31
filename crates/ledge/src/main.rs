@@ -10,6 +10,8 @@ mod guardian;
 mod hour;
 mod kept;
 mod panel;
+#[cfg(test)]
+mod pictures;
 mod preferences;
 mod shortcuts;
 mod ui;
