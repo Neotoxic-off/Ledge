@@ -84,7 +84,6 @@ fn defaults_are_the_agreed_ones() {
         Feature::Mail,
         Feature::Call,
         Feature::ContextMenu,
-        Feature::WindowAnimations,
     ] {
         assert_eq!(settings.feature(feature), Switch::Off, "{feature:?}");
     }

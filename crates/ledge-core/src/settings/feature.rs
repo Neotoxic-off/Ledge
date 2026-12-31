@@ -45,8 +45,7 @@ impl Feature {
             | Self::Pointers
             // Both reach into Explorer: the user turns them on knowingly.
             | Self::Tray
-            | Self::ContextMenu
-            | Self::WindowAnimations => Switch::Off,
+            | Self::ContextMenu => Switch::Off,
             _ => Switch::On,
         }
     }
