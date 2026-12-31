@@ -14,13 +14,18 @@ impl Tiling {
     /// The window floats from now on, where it is. Returns false when it already did.
     pub fn let_float(&self, window: WindowId) -> bool {
         let is_new = self.order.borrow_mut().let_float(window);
+        self.release(window);
+        is_new
+    }
+
+    /// The others take the room of a window that leaves this desktop.
+    pub fn release(&self, window: WindowId) {
         let mut boards = self.boards.borrow_mut();
         if let Some((index, _)) = board::find(&boards, window) {
             boards[index].take_out(window);
             self.arrange(&boards[index]);
             boards.retain(|board| !board.places.is_empty());
         }
-        is_new
     }
 
     /// The window may share the screen again.

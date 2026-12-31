@@ -26,7 +26,7 @@ use ledge_win::{
     shell::Waker,
     shell_desktops,
     surface::Compositor,
-    virtual_desktops,
+    virtual_desktops::{self, DesktopId},
     windows_list::{
         self, LoanKind, Loans, WindowChange, WindowId, WindowInfo, WindowState, WindowWatcher,
     },
@@ -245,12 +245,8 @@ impl Windows {
 
     fn change(&self, window: &WindowInfo, command: ActiveCommand) -> anyhow::Result<()> {
         match command {
-            ActiveCommand::Send(number) => {
-                send(window.id, number)?;
-                self.tiling.reconcile();
-                Ok(())
-            }
-            ActiveCommand::Take(number) => take(window.id, number),
+            ActiveCommand::Send(number) => self.send(window.id, number).map(drop),
+            ActiveCommand::Take(number) => self.take(window.id, number),
             ActiveCommand::PutAway => self.put_away_or_back(window.id),
             ActiveCommand::Pin => self.toggle_pin(window.id),
             ActiveCommand::Fill(filling) => self.fill(window, filling),
@@ -263,6 +259,23 @@ impl Windows {
                 stepped(place, step, display.screen.work_area)
             }),
         }
+    }
+
+    fn send(&self, window: WindowId, number: DesktopNumber) -> anyhow::Result<DesktopId> {
+        let desktop = virtual_desktops::numbered(number.get())?
+            .with_context(|| format!("there is no desktop {}", number.get()))?;
+        shell_desktops::send(window, desktop).context("cannot send a window to another desktop")?;
+        self.tiling.release(window);
+        Ok(desktop)
+    }
+
+    /// Windows goes to the desktop of a window that gets the keyboard.
+    fn take(&self, window: WindowId, number: DesktopNumber) -> anyhow::Result<()> {
+        let desktop = self.send(window, number)?;
+        if windows_list::focus(window).is_err() {
+            virtual_desktops::go_to(desktop)?;
+        }
+        Ok(())
     }
 
     fn toggle_pin(&self, window: WindowId) -> anyhow::Result<()> {
@@ -343,20 +356,4 @@ fn display_named(name: &str) -> Option<Display> {
     displays()
         .into_iter()
         .find(|display| display.screen.monitor.0 == name)
-}
-
-fn send(window: WindowId, number: DesktopNumber) -> anyhow::Result<virtual_desktops::DesktopId> {
-    let desktop = virtual_desktops::numbered(number.get())?
-        .with_context(|| format!("there is no desktop {}", number.get()))?;
-    shell_desktops::send(window, desktop).context("cannot send a window to another desktop")?;
-    Ok(desktop)
-}
-
-/// Windows goes to the desktop of a window that gets the keyboard.
-fn take(window: WindowId, number: DesktopNumber) -> anyhow::Result<()> {
-    let desktop = send(window, number)?;
-    if windows_list::focus(window).is_err() {
-        virtual_desktops::go_to(desktop)?;
-    }
-    Ok(())
 }

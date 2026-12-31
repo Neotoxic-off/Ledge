@@ -115,6 +115,16 @@ run. A status above `todo` says nothing more until they have.
 | + Focus: Ctrl+Alt+N and Ctrl+Alt+Shift+N go round the windows, Ctrl+Alt+B goes back to the last one. Ctrl+Alt+K lets a window keep its own size in the middle of its zone. Ctrl+Alt+W sends it to the next screen | 4 | built, to try |
 | + Two gaps, between the windows and around them; none around a single window if the user wants (off by default) | 4 | built, to try |
 | + The border of the active window has the accent colour | 4 | built |
+| Virtual desktops by keyboard: Win+Ctrl+1 to 9 goes there, Win+Ctrl+0 to the last one used. Win+Shift+digit sends the active window, Win+Ctrl+Shift+digit takes it along (an interface of Windows without documentation, compared with the registry before each use; it fails without harm on a Windows that changed it) | 4 | built, to try |
+| Scratchpad: Ctrl+Alt+Shift+S puts the window away or takes it out, Ctrl+Alt+S shows and hides what is there. Every window comes back when Ledge stops, crashes or hangs | 4 | built, to try |
+| Window kept in front, on every desktop when Windows allows it, Ctrl+Alt+P | 4 | built, to try |
+| Window over the whole screen, Ctrl+Alt+Enter, or as large as the gaps allow, with Shift; the same key puts it back | 4 | built, to try |
+| Floating windows: Ctrl+Alt+C centres, Win+Ctrl+Shift+arrows move by a step | 4 | built, to try |
+| Win+drag moves a window from any point, with the right button resizes it from the nearest corner | 4 | built, off until tried |
+| Rules for the windows of an app (tiling, size, place, desktop, screen, opacity, in front, scratchpad), in the menu of the app; words of the title in the settings file | 4 | built, to try |
+| Opacity of the windows not in use, screen darkened around the active one | 4 | built, off until tried |
+| Focus follows the mouse, done by Windows itself for the session | 4 | built, off until tried |
+| `ledge do focus-left` and every other action, from a script of the same user | 4 | built, to try |
 | Alt+Tab as a carousel or in six other styles, or the one of Windows | 4 | built |
 | Windows that grow out of their icon and shrink into it, reversible halfway | 7 | built (not reversible halfway when Windows itself animates the restore) |
 | Right-click menu on the desktop, files and folders, with the entries of Windows | 7 | built, off until tried |
@@ -163,7 +173,7 @@ Left out on purpose: licence key, payment and the move of a licence to another P
 ## Defaults
 
 - On: bar, search, notifications, tray, downloads, tiling, automatic tiling, active border, window-to-icon animation, full-screen step-aside, guardian.
-- Off until chosen: mail, phone, Discord, lyrics, AI usage, pointers, silent spaces.
+- Off until chosen: mail, phone, Discord, lyrics, AI usage, pointers, silent spaces, Win+drag, focus that follows the mouse, opacity and darkening of windows.
 - Windows keeps Alt+Tab until its target is met. Bar at the bottom, calm motion, opaque panels.
 - A phone message and the same mail or app notification appear once.
 - Input is never delayed by an animation: a click during one acts at once.

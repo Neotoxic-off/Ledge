@@ -1,8 +1,10 @@
 //! Moves and resizes a window from any of its points, with the Windows key and the mouse.
 
 use std::{
+    cell::Cell,
     sync::mpsc::{self, Receiver, Sender, TryRecvError},
     thread,
+    time::{Duration, Instant},
 };
 
 use ledge_core::{
@@ -19,10 +21,13 @@ use ledge_win::{
 
 use crate::features::placement::{to_bounds, to_rect};
 
+const RENEWAL: Duration = Duration::from_secs(30);
+
 /// Takes the clicks made with the Windows key until it is dropped.
 pub struct Drags {
     hook: PointerHook,
     changes: Receiver<WindowChange>,
+    renewed: Cell<Instant>,
 }
 
 impl Drags {
@@ -38,7 +43,11 @@ impl Drags {
         thread::Builder::new()
             .name("ledge window drag".to_owned())
             .spawn(move || serve(&clicks, &reporter))?;
-        Ok(Self { hook, changes })
+        Ok(Self {
+            hook,
+            changes,
+            renewed: Cell::new(Instant::now()),
+        })
     }
 
     /// The drags that started and ended, as Windows would tell them.
@@ -48,7 +57,10 @@ impl Drags {
 
     /// Windows may have removed the hook without a word.
     pub fn keep_alive(&self) {
-        self.hook.renew();
+        if self.renewed.get().elapsed() >= RENEWAL {
+            self.renewed.set(Instant::now());
+            self.hook.renew();
+        }
     }
 }
 

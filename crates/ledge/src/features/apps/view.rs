@@ -122,7 +122,7 @@ impl AppMenuView {
         let mut items = vec![Item {
             action: MenuAction::ToggleRule,
             icon,
-            name: "When its windows open".to_owned(),
+            name: "Rules for its windows".to_owned(),
             value: String::new(),
         }];
         if self.rule == Rule::Open {

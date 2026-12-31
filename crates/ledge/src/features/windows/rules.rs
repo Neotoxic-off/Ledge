@@ -11,7 +11,7 @@ use ledge_core::{
 };
 use ledge_win::windows_list::{self, WindowId, WindowInfo};
 
-use super::{Windows, display_named, display_under, send};
+use super::{Windows, display_named, display_under};
 use crate::features::placement::{Display, icon_source, title_of, to_bounds, to_rect};
 
 /// How long a new window may take to show its real title.
@@ -90,8 +90,11 @@ impl Windows {
         if is_wanted(effects.scratchpad) {
             return self.put_away(window.id);
         }
-        if is_wanted(effects.pin) {
-            self.pin(window.id)?;
+        // One that is always in front by itself needs no pin, and the rest of the rule still counts.
+        if is_wanted(effects.pin)
+            && let Err(error) = self.pin(window.id)
+        {
+            eprintln!("ledge: {error:#}");
         }
         if let Some(display) = target(window, effects)
             && (effects.sharing() != Some(Sharing::Tile) || effects.monitor.is_some())
@@ -103,7 +106,7 @@ impl Windows {
             }
         }
         match effects.desktop {
-            Some(number) => send(window.id, number).map(drop),
+            Some(number) => self.send(window.id, number).map(drop),
             None => Ok(()),
         }
     }

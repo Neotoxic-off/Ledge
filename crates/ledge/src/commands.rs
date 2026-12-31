@@ -2,7 +2,8 @@
 //! user can open.
 
 use std::{
-    io::{ErrorKind, Read, Write},
+    io::{self, BufRead, BufReader, ErrorKind, Read, Write},
+    path::Path,
     sync::mpsc::{self, Receiver, Sender},
     thread,
     time::Duration,
@@ -11,7 +12,7 @@ use std::{
 use anyhow::{Context, bail};
 use ledge_core::shortcuts::Action;
 use ledge_win::{
-    pipe::{self, FOREVER, PipeServer, PipeStream},
+    pipe::{self, PipeServer, PipeStream},
     shell::Waker,
 };
 
@@ -21,6 +22,9 @@ const PIPE: &str = "Commands";
 const MOST_BYTES: u64 = 64;
 /// A script writes its command at once.
 const READ_TIMEOUT: Duration = Duration::from_secs(1);
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(3);
+/// The whole answer: the command arrived.
+const TAKEN: u8 = b'\n';
 /// Waited after a refused connection, so that a broken pipe does not keep the processor busy.
 const PAUSE: Duration = Duration::from_secs(1);
 
@@ -31,11 +35,18 @@ pub fn send(arguments: &[String]) -> anyhow::Result<()> {
         _ => Err(anyhow::anyhow!("expected one action")),
     };
     let action = action.with_context(usage)?;
-    let Some(mut ledge) = PipeStream::open(&pipe::own_path(PIPE)?, FOREVER)? else {
+    ask(&pipe::own_path(PIPE)?, action)
+}
+
+fn ask(path: &Path, action: Action) -> anyhow::Result<()> {
+    let Some(mut ledge) = PipeStream::open(path, ANSWER_TIMEOUT)? else {
         bail!("Ledge is not running, or is busy");
     };
-    ledge.write_all(action.name().as_bytes())?;
-    Ok(())
+    ledge.write_all(format!("{}\n", action.name()).as_bytes())?;
+    let mut answer = [0];
+    ledge
+        .read_exact(&mut answer)
+        .context("Ledge did not take the command")
 }
 
 fn usage() -> String {
@@ -71,7 +82,7 @@ fn start(sender: Sender<Action>, waker: Waker) -> ledge_win::Result<()> {
 
 fn serve(mut server: PipeServer, sender: &Sender<Action>, waker: Waker) {
     loop {
-        let client = match server.accept() {
+        let mut client = match server.accept() {
             Ok(client) => client.with_read_timeout(READ_TIMEOUT),
             Err(error) => {
                 eprintln!("ledge: a script could not connect: {error}");
@@ -79,7 +90,7 @@ fn serve(mut server: PipeServer, sender: &Sender<Action>, waker: Waker) {
                 continue;
             }
         };
-        match read(client) {
+        match serve_one(&mut client) {
             Ok(action) if sender.send(action).is_ok() => waker.wake(),
             Ok(_) => return,
             Err(error) => eprintln!("ledge: a command was not understood: {error}"),
@@ -87,9 +98,16 @@ fn serve(mut server: PipeServer, sender: &Sender<Action>, waker: Waker) {
     }
 }
 
-fn read(client: impl Read) -> std::io::Result<Action> {
+/// Reads a command and tells the script that it arrived.
+fn serve_one(client: &mut PipeStream) -> io::Result<Action> {
+    let action = read(&mut *client)?;
+    client.write_all(&[TAKEN])?;
+    Ok(action)
+}
+
+fn read(client: impl Read) -> io::Result<Action> {
     let mut name = String::new();
-    client.take(MOST_BYTES).read_to_string(&mut name)?;
+    BufReader::new(client.take(MOST_BYTES)).read_line(&mut name)?;
     Action::from_name(name.trim()).ok_or_else(|| ErrorKind::InvalidData.into())
 }
 
@@ -103,6 +121,17 @@ mod tests {
         for wrong in [&b""[..], b"format-c", &[0xFF; 8], &[b'a'; 5000]] {
             assert!(read(wrong).is_err());
         }
+    }
+
+    #[test]
+    fn a_command_goes_through_the_pipe() -> anyhow::Result<()> {
+        let path = pipe::own_path(&format!("Commands test {}", std::process::id()))?;
+        assert!(ask(&path, Action::Pin).is_err());
+        let mut server = PipeServer::open(&path)?;
+        let ledge = thread::spawn(move || serve_one(&mut server.accept().ok()?).ok());
+        ask(&path, Action::Pin)?;
+        assert_eq!(ledge.join().ok().flatten(), Some(Action::Pin));
+        Ok(())
     }
 
     #[test]
