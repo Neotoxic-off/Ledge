@@ -30,6 +30,7 @@ const VALUE: f32 = 112.0;
 const SHORTCUT: f32 = 184.0;
 const MARGIN: f32 = 12.0;
 const TILE: f32 = 32.0;
+const TILE_GAP: f32 = 12.0;
 const PREVIOUS_ICON: char = '\u{E76B}';
 const NEXT_ICON: char = '\u{E76C}';
 const UP_ICON: char = '\u{E70E}';
@@ -210,8 +211,8 @@ fn draw_part(ui: &mut SettingsUi<'_, '_>, area: Rect, row: Row, settings: &Setti
     if let Row::Tool(panel) = row {
         let top = area.y + (area.height - TILE) / 2.0;
         draw_tile(ui.canvas, panel, Rect::new(area.x + INSET, top, TILE, TILE))?;
-        line.x += TILE;
-        line.width -= TILE;
+        line.x += TILE + TILE_GAP;
+        line.width -= TILE + TILE_GAP;
     }
     draw_switch(ui, line, (row, detail_of(row)), is_on)?;
     if !is_on {

@@ -129,7 +129,7 @@ All: title 20/600 top left where listed, optional Back 32 at its left, no logo, 
 Alt+Tab, commits when Alt is released; shown only after 60 ms so a quick tap does not flash; titles always visible, minimized windows marked in words.
 | Name | Construction | Size |
 |---|---|---|
-| **Carousel** (default) | The selected window in the middle, with its icon, title and app on a sheet under it; the others recede on both sides, smaller and fainter, with their icon. No sheet behind, no overlap. It turns on a spring by the shortest way, also with the wheel; a click on a side brings a window to the middle, a click there goes to it | middle 46% of the width, sides 32% and 16% of it; V 50% |
+| **Carousel** (default) | The selected window in the middle, with its icon, title and app on a card under it; the others recede on both sides, smaller and fainter, with their icon. A dark veil over the blurred screen is behind all of them. No overlap. It turns on a spring by the shortest way, also with the wheel; a click on a side brings a window to the middle, a click there goes to it | middle 46% of the width, sides 32% and 16% of it; V 50% |
 | **Shelf** | Thumbnails 150 high on one common floor line; the selected one is 190 high; title under the floor | w max 1600, wraps to 2 rows; V 1000 |
 | **Index** | Title list 360 left, rows 40; preview 720x450 right | 1112x482; V preview above |
 | **Atlas** | Both screens drawn small with windows at their true place; selected in front, others 45% | 900x560 |

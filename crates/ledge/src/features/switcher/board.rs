@@ -32,12 +32,16 @@ use crate::{
     },
     panel::Appearance,
     ui::{
-        Attention, Control, Place, Point, TextRole, Ui, control_at, control_with_id, to_dip, tree,
+        Attention, Control, Place, Point, TextRole, Theme, Ui, control_at, control_with_id, to_dip,
+        tree,
     },
 };
 use measures::{corner_of, place_of, ratio_of, room_on, to_view};
 
 const DIMMED: f32 = 0.45;
+/// Over the blurred screen: the pictures stand out, and the screen is still there.
+const VEIL_ALPHA: f32 = 0.6;
+const NAMES_RADIUS: f32 = 18.0;
 const HIDDEN: ThumbnailOpacity = ThumbnailOpacity(0);
 type Controls = Vec<Control<usize>>;
 
@@ -274,12 +278,12 @@ impl Board {
             shows_focus: false,
         };
         let ground = plan.ground();
-        let radius = theme.body_radius.min(ground.height / 2.0);
+        let radius = radius_of(plan, &theme);
         let (pictures, controls) = (&self.pictures, &mut self.controls);
         let mut heard = None;
         self.surface.draw(|canvas| {
-            theme.draw_ground(canvas, ground, radius)?;
             let mut ui = Ui::new(canvas, theme, attention);
+            draw_ground(&ui, plan)?;
             for card in &plan.cards {
                 if let Some(window) = windows.get(card.window) {
                     let has_picture = matches!(pictures.get(card.window), Some(Some(_)));
@@ -333,6 +337,27 @@ impl Board {
             let _is_shown = picture.show(area, self.surface.scale(), opacity);
         }
     }
+}
+
+/// A veil covers the whole screen: it has no corner.
+fn radius_of(plan: &Plan, theme: &Theme) -> f32 {
+    match plan.names {
+        Names::Veil(_) => 0.0,
+        Names::OnCards | Names::Headline(_) => theme.body_radius,
+    }
+}
+
+fn draw_ground(ui: &Ui<'_, '_, usize>, plan: &Plan) -> Result<()> {
+    let ground = plan.ground();
+    let Names::Veil(names) = plan.names else {
+        return ui
+            .theme
+            .draw_ground(ui.canvas, ground, radius_of(plan, &ui.theme));
+    };
+    let veil = ui.theme.background.with_alpha(VEIL_ALPHA);
+    ui.canvas.fill(ground, 0.0, veil);
+    ui.card(names, NAMES_RADIUS);
+    Ok(())
 }
 
 fn opacity_of(part: f32) -> ThumbnailOpacity {

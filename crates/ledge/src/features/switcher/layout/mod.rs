@@ -112,19 +112,14 @@ pub enum Names {
     OnCards,
     /// Its title, on a line of its own.
     Headline(Rect),
-    /// On the only part that has a sheet under it.
-    Sheet(Rect),
+    /// On a card of its own, over a veil on the whole screen.
+    Veil(Rect),
 }
 
 impl Plan {
     /// The part that has a sheet under it.
     pub fn ground(&self) -> Rect {
-        match self.names {
-            Names::Sheet(sheet) => sheet,
-            Names::OnCards | Names::Headline(_) => {
-                Rect::new(0.0, 0.0, self.size.width, self.size.height)
-            }
-        }
+        Rect::new(0.0, 0.0, self.size.width, self.size.height)
     }
 }
 

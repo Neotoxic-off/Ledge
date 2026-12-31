@@ -44,7 +44,8 @@ struct Spoke {
 
 pub fn carousel(scene: &Scene<'_>) -> Plan {
     let middle = middle_of(scene);
-    let line = MAT + middle.height / 2.0;
+    let content = middle.height + 2.0 * MAT + GAP + SHEET_HEIGHT;
+    let line = f32::midpoint(scene.space.height - content, middle.height) + MAT;
     let sheet = sheet_of(scene, line + middle.height / 2.0 + MAT + GAP);
     let spokes = spokes(scene, middle);
     let shift = scene.space.width / 2.0 - turned_centre(&spokes);
@@ -61,12 +62,9 @@ pub fn carousel(scene: &Scene<'_>) -> Plan {
         })
         .collect();
     Plan {
-        size: Extent {
-            width: scene.space.width,
-            height: sheet.bottom(),
-        },
+        size: scene.space,
         cards,
-        names: Names::Sheet(sheet),
+        names: Names::Veil(sheet),
     }
 }
 
