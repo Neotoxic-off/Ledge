@@ -298,6 +298,7 @@ mod tests {
             [
                 PillMenuAction::Open(PanelKind::Processor),
                 PillMenuAction::OpenTool(WindowsTool::TaskManager),
+                PillMenuAction::ChooseModule,
                 PillMenuAction::Hide,
                 PillMenuAction::Open(PanelKind::Settings),
             ]

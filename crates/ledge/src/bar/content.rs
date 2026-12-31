@@ -26,7 +26,7 @@ use crate::{
 
 const TEXT_PADDING: f32 = 16.0;
 const TEXT_GAP: f32 = 8.0;
-const DESKTOP_SIGN: char = '\u{E8FC}';
+const DESKTOP_SIGN: char = '\u{E7F4}';
 
 /// Two equal contents look the same, so nothing is redrawn.
 #[derive(Clone, PartialEq)]

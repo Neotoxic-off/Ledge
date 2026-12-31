@@ -15,7 +15,7 @@ pub const fn use_of(tile: QuickTile) -> (QuickAction, char) {
         QuickTile::Dark => (QuickAction::Run(Command::SwitchTheme), '\u{E793}'),
         QuickTile::Airplane => switch(Tile::Airplane),
         QuickTile::Capture => (QuickAction::Run(Command::Snip), '\u{E722}'),
-        QuickTile::Desktop => (QuickAction::Run(Command::ShowDesktop), '\u{E8FC}'),
+        QuickTile::Desktop => (QuickAction::Run(Command::ShowDesktop), '\u{E7F4}'),
         QuickTile::Cast => (QuickAction::Run(Command::Open(CAST_PAGE)), '\u{EC15}'),
         QuickTile::Access => (QuickAction::Run(Command::Open(ACCESS_PAGE)), '\u{E776}'),
     }
