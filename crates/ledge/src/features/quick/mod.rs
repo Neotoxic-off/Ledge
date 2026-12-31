@@ -2,9 +2,12 @@
 
 mod airplane;
 mod draw;
+mod nearby;
 mod pages;
 #[cfg(test)]
 mod pictures;
+mod radio_pages;
+mod scout;
 mod tile;
 mod view;
 mod worker;
@@ -18,6 +21,7 @@ use ledge_win::{
     power::{Battery, PowerChoice, PowerMode, PowerSource},
     radios::{RadioPower, Wireless},
     shell::Waker,
+    wifi::Network,
 };
 
 use super::{
@@ -28,6 +32,8 @@ use super::{
 };
 use crate::worker::Worker;
 use airplane::Airplane;
+use nearby::Nearby;
+use pages::Page;
 pub use tile::Tile;
 pub use view::QuickView;
 pub use worker::Command;
@@ -50,6 +56,7 @@ pub struct QuickState {
     pub battery: Option<Battery>,
     /// The colours of Windows and of the apps.
     pub theme: Option<ColorTheme>,
+    pub nearby: Nearby,
     /// The "Do not disturb" of Ledge.
     pub is_quiet: bool,
     /// Until Windows answers for the first time.
@@ -131,9 +138,14 @@ impl Quick {
         self.notifications.toggle_quiet();
     }
 
-    /// Reads the state again and again while the panel is open.
-    pub fn set_watched(&self, is_watched: bool) {
-        self.request(Request::Watch(is_watched));
+    /// Reads what `page` shows again and again, until there is no page any more.
+    fn watch(&self, page: Option<Page>) {
+        self.request(Request::Watch(page));
+    }
+
+    /// Leaves a connected network, and joins another one.
+    fn use_network(&self, network: Network) {
+        self.request(Request::UseNetwork(network));
     }
 
     pub fn set_brightness(&self, brightness: Brightness) {

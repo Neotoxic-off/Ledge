@@ -3,7 +3,7 @@
 use std::{rc::Rc, time::Instant};
 
 use ledge_core::spring::{Motion, Purpose, Spring};
-use ledge_win::{Result, brightness::Brightness, power::PowerChoice};
+use ledge_win::{Result, brightness::Brightness, power::PowerChoice, radios::Wireless, wifi::Bond};
 
 use super::{
     Command, Quick, Tile,
@@ -13,10 +13,12 @@ use super::{
 use crate::{
     features::{PanelKind, sound::Channel},
     panel::{PanelSize, Response, View, to_single},
-    ui::Gesture,
+    ui::{Gesture, Point, Scroll},
 };
 
 const LIGHT_STEP: f32 = 0.05;
+/// The list of Windows, which asks for the password of a network.
+const NETWORK_LIST: &str = "ms-availablenetworks:";
 /// How far a page comes from, in device-independent pixels.
 const SLIDE: f64 = 56.0;
 
@@ -28,6 +30,8 @@ pub enum QuickAction {
     Show(Page),
     /// The position of the device in the list of outputs.
     UseOutput(usize),
+    /// The position of the network in its list.
+    UseNetwork(usize),
     OpenMixer,
     ChoosePower(PowerChoice),
     PowerSettings,
@@ -49,7 +53,7 @@ pub struct QuickView {
 
 impl QuickView {
     pub fn new(quick: Rc<Quick>) -> Self {
-        quick.set_watched(true);
+        quick.watch(Some(Page::Home));
         // The outputs are read only while somebody looks at them.
         quick.sound.set_watched(true);
         Self {
@@ -57,6 +61,7 @@ impl QuickView {
                 state: quick.state(),
                 sound: quick.sound.state(),
                 page: Page::Home,
+                scroll: Scroll::default(),
             },
             quick,
             slide: Spring::new(0.0, Motion::Off, Instant::now()),
@@ -74,6 +79,8 @@ impl QuickView {
         let side = if page == Page::Home { -SLIDE } else { SLIDE };
         let now = Instant::now();
         self.shown.page = page;
+        self.shown.scroll = Scroll::default();
+        self.quick.watch(Some(page));
         self.slide = Spring::new(side, self.motion, now);
         self.slide.retarget_for(Purpose::Quick, 0.0, now);
         Response::Redraw
@@ -95,10 +102,23 @@ impl QuickView {
     }
 
     fn open_page(&mut self, tile: Tile) -> Response {
-        if tile == Tile::PowerMode && self.shown.state.power_choice.is_some() {
-            return self.show(Page::Power);
+        match tile {
+            Tile::Radio(Wireless::WiFi) => self.show(Page::Wifi),
+            Tile::Radio(Wireless::Bluetooth) => self.show(Page::Bluetooth),
+            Tile::PowerMode if self.shown.state.power_choice.is_some() => self.show(Page::Power),
+            _ => self.open(tile.page()),
         }
-        self.open(tile.page())
+    }
+
+    fn use_network(&self, index: usize) -> Response {
+        match self.shown.state.nearby.networks.found().get(index) {
+            Some(network) if network.bond == Bond::Secured => self.open(NETWORK_LIST),
+            Some(network) => {
+                self.quick.use_network(network.clone());
+                Response::Redraw
+            }
+            None => Response::Ignored,
+        }
     }
 
     fn open(&self, page: &'static str) -> Response {
@@ -132,6 +152,7 @@ impl QuickView {
                 }
                 Response::Redraw
             }
+            QuickAction::UseNetwork(index) => self.use_network(index),
             QuickAction::ChoosePower(choice) => {
                 self.quick.run(Command::ChoosePower(choice));
                 Response::Redraw
@@ -184,7 +205,7 @@ impl View for QuickView {
     fn draw(&mut self, ui: &mut QuickUi<'_, '_>) -> Result<()> {
         let away = to_single(self.slide.sample(Instant::now()).position);
         let canvas = ui.canvas;
-        let shown = &self.shown;
+        let shown = &mut self.shown;
         canvas.clipped(shown.size().area(), |canvas| {
             canvas.shifted(away, 0.0, |_| shown.draw(ui))
         })
@@ -200,6 +221,14 @@ impl View for QuickView {
             (QuickAction::Use(tile), Gesture::RightClick) => self.open_page(tile),
             (_, Gesture::Click) => self.click(action),
             _ => Response::Ignored,
+        }
+    }
+
+    fn scroll(&mut self, _point: Point, steps: f32) -> Response {
+        if self.shown.scroll.turn(steps) {
+            Response::Redraw
+        } else {
+            Response::Ignored
         }
     }
 
@@ -220,7 +249,7 @@ impl View for QuickView {
 
 impl Drop for QuickView {
     fn drop(&mut self) {
-        self.quick.set_watched(false);
+        self.quick.watch(None);
         self.quick.sound.set_watched(false);
     }
 }

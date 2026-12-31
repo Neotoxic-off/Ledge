@@ -13,8 +13,13 @@ use windows::{
 use super::{AppId, command_line};
 use crate::{Error, Result, interop::struct_size};
 
-/// A web page or a page of Windows Settings. Other schemes can start any program.
-const LINK_SCHEMES: [&str; 3] = ["https://", "http://", "ms-settings:"];
+/// A web page, a page of Windows Settings or the Wi-Fi list of Windows. Other schemes can start any program.
+const LINK_SCHEMES: [&str; 4] = [
+    "https://",
+    "http://",
+    "ms-settings:",
+    "ms-availablenetworks:",
+];
 /// Windows runs these through `cmd.exe`, which would interpret their arguments.
 const SCRIPT_EXTENSIONS: [&str; 2] = [".bat", ".cmd"];
 
@@ -30,7 +35,7 @@ pub enum LaunchTarget<'a> {
         path: &'a Path,
         arguments: &'a [&'a str],
     },
-    /// An `http`, `https` or `ms-settings` address.
+    /// An `http`, `https`, `ms-settings` or `ms-availablenetworks` address.
     Link(&'a str),
 }
 
@@ -133,6 +138,7 @@ mod tests {
             ("https://example.com", true),
             ("HTTP://example.com", true),
             ("ms-settings:display", true),
+            ("ms-availablenetworks:", true),
             ("file:///C:/Windows", false),
             ("javascript:alert(1)", false),
             (r"C:\Windows\notepad.exe", false),

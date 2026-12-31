@@ -18,13 +18,14 @@ use windows::{
 };
 
 use super::Percent;
-use crate::{Result, interop::ensure_com};
+use crate::{Result, bluetooth::BluetoothAddress, interop::ensure_com};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceBattery {
     /// Given by the device: clean it before showing it.
     pub name: String,
     pub charge: Percent,
+    pub address: BluetoothAddress,
 }
 
 /// Lists the charge of each connected device that tells it. It waits for the devices: call it from
@@ -65,6 +66,7 @@ fn read(id: &HSTRING) -> windows::core::Result<Option<DeviceBattery>> {
     Ok(Some(DeviceBattery {
         name: device.Name()?.to_string_lossy(),
         charge: Percent(charge.min(100)),
+        address: BluetoothAddress(device.BluetoothAddress()?),
     }))
 }
 

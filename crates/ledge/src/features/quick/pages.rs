@@ -14,13 +14,13 @@ use super::{
 };
 use crate::ui::{Rows, Slot, TextRole};
 
-const HEADER: f32 = 40.0;
-const ROW: f32 = 56.0;
-const GAP: f32 = 6.0;
+pub const HEADER: f32 = 40.0;
+pub const ROW: f32 = 56.0;
+pub const GAP: f32 = 6.0;
 const INSET: f32 = 16.0;
 const SIGN: f32 = 40.0;
 const LINE: f32 = 20.0;
-const FOOT: f32 = 40.0;
+pub const FOOT: f32 = 40.0;
 const BACK: char = '\u{E72B}';
 const CHECK: char = '\u{E73E}';
 const SPEAKER: char = '\u{E7F5}';
@@ -30,15 +30,17 @@ pub enum Page {
     Home,
     Sound,
     Power,
+    Wifi,
+    Bluetooth,
 }
 
 /// One choice of a page.
-struct Choice<'a> {
-    name: &'a str,
-    detail: &'a str,
-    sign: char,
-    action: QuickAction,
-    is_chosen: bool,
+pub struct Choice<'a> {
+    pub name: &'a str,
+    pub detail: &'a str,
+    pub sign: char,
+    pub action: QuickAction,
+    pub is_chosen: bool,
 }
 
 pub fn draw_sound(ui: &mut QuickUi<'_, '_>, area: Rect, shown: &Shown) -> Result<()> {
@@ -94,7 +96,7 @@ const fn words_of(choice: PowerChoice) -> (char, &'static str) {
     }
 }
 
-fn draw_header(ui: &mut QuickUi<'_, '_>, area: Rect, title: &str) -> Result<()> {
+pub fn draw_header(ui: &mut QuickUi<'_, '_>, area: Rect, title: &str) -> Result<()> {
     let back = Slot {
         area: Rect::new(area.x, area.y, SIGN, area.height),
         name: "Back",
@@ -106,17 +108,14 @@ fn draw_header(ui: &mut QuickUi<'_, '_>, area: Rect, title: &str) -> Result<()> 
     ui.text(title, words, TextRole::Heading)
 }
 
-fn draw_choice(ui: &mut QuickUi<'_, '_>, area: Rect, choice: &Choice<'_>) -> Result<()> {
+pub fn draw_choice(ui: &mut QuickUi<'_, '_>, area: Rect, choice: &Choice<'_>) -> Result<()> {
     let slot = Slot {
         area,
         name: choice.name,
         action: choice.action,
     };
     ui.tinted(slot, choice.is_chosen);
-    ui.icon(
-        choice.sign,
-        Rect::new(area.x, area.y, SIGN + INSET, area.height),
-    )?;
+    ui.icon(choice.sign, sign_place(area))?;
     let left = area.x + SIGN + INSET;
     let width = area.right() - SIGN - left;
     let top = area.y + (area.height - 2.0 * LINE) / 2.0;
@@ -131,7 +130,12 @@ fn draw_choice(ui: &mut QuickUi<'_, '_>, area: Rect, choice: &Choice<'_>) -> Res
     Ok(())
 }
 
-fn draw_foot(
+/// Where the sign of a row is.
+pub const fn sign_place(row: Rect) -> Rect {
+    Rect::new(row.x, row.y, SIGN + INSET, row.height)
+}
+
+pub fn draw_foot(
     ui: &mut QuickUi<'_, '_>,
     area: Rect,
     (name, action): (&str, QuickAction),
