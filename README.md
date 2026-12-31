@@ -50,3 +50,8 @@ the release that Ledge offers as an update.
 
 [Architecture](docs/ARCHITECTURE.md) · [Design](docs/DESIGN.md) · [Features](docs/ROADMAP.md) ·
 [First start inside Explorer](docs/EXPLORER.md)
+
+## Licence
+
+Ledge is free software under the [GNU General Public License, version 3](LICENSE). Each release comes with the licences
+of the libraries it is built with.

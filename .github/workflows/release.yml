@@ -39,4 +39,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp target/release/ledge.exe "$ASSET"
-          gh release create "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --title "Ledge $TAG" --generate-notes --verify-tag
+          bash tools/notices.sh > THIRD-PARTY-NOTICES.txt
+          gh release create "$TAG" "$ASSET" LICENSE THIRD-PARTY-NOTICES.txt --repo "$GITHUB_REPOSITORY" --title "Ledge $TAG" --generate-notes --verify-tag
