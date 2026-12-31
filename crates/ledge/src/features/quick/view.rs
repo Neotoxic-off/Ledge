@@ -31,7 +31,9 @@ const BADGE_LEFT: f32 = 10.0;
 const LINE: f32 = 20.0;
 const CHEVRON: char = '\u{E76C}';
 const LIGHT_STEP: f32 = 0.05;
-const FOOT_BUTTONS: [(QuickAction, &str, char); 5] = [
+/// As many as the buttons.
+const FOOT_WIDTHS: f32 = 6.0;
+const FOOT_BUTTONS: [(QuickAction, &str, char); 6] = [
     (
         QuickAction::Run(Command::Snip),
         "Capture the screen",
@@ -41,6 +43,11 @@ const FOOT_BUTTONS: [(QuickAction, &str, char); 5] = [
         QuickAction::Run(Command::ShowDesktop),
         "Show the desktop",
         '\u{E7F4}',
+    ),
+    (
+        QuickAction::Run(Command::SwitchTheme),
+        "Light or dark colours",
+        '\u{E793}',
     ),
     (QuickAction::Run(Command::Lock), "Lock", '\u{E72E}'),
     (
@@ -162,6 +169,11 @@ impl View for QuickView {
                 let light = self.state.brightness.map_or(0.0, Brightness::value);
                 self.set_light(light + steps * LIGHT_STEP)
             }
+            // The panel stays: the user sees the change, and may want to go back.
+            (QuickAction::Run(Command::SwitchTheme), Gesture::Click) => {
+                self.quick.run(Command::SwitchTheme);
+                Response::Redraw
+            }
             (QuickAction::Run(command), Gesture::Click) => {
                 self.quick.run(command);
                 Response::Close
@@ -264,12 +276,18 @@ fn draw_badge(ui: &Ui<'_, '_, QuickAction>, tile: Tile, area: Rect, is_on: bool)
 
 fn draw_foot(ui: &mut Ui<'_, '_, QuickAction>, area: Rect, state: &QuickState) -> Result<()> {
     ui.note(&state.battery_text(), area, Align::Left)?;
-    let lefts = std::iter::successors(Some(area.right() - FOOT), |left| Some(left - FOOT));
+    // Without a battery there is nothing to say: the buttons have the whole line.
+    let step = if state.battery.is_some() {
+        FOOT
+    } else {
+        area.width / FOOT_WIDTHS
+    };
+    let lefts = std::iter::successors(Some(area.right() - step), |left| Some(left - step));
     // From left to right, so that Tab follows the eye.
     let places: Vec<f32> = lefts.take(FOOT_BUTTONS.len()).collect();
     for ((action, name, icon), &left) in FOOT_BUTTONS.into_iter().zip(places.iter().rev()) {
         let slot = Slot {
-            area: Rect::new(left, area.y, FOOT, area.height),
+            area: Rect::new(left, area.y, step, area.height),
             name,
             action,
         };

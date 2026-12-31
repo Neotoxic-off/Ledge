@@ -8,6 +8,7 @@ pub mod banners;
 pub mod brightness;
 pub mod canvas;
 pub mod clipboard;
+pub mod color_theme;
 pub mod credentials;
 pub mod desktop;
 pub mod ease_of_access;

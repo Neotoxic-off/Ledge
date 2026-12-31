@@ -57,6 +57,8 @@ run. A status above `todo` says nothing more until they have.
 | Temporary pills: call, timer, downloads, message, login code, session to restore | 2 | built |
 | Right-click on the bar opens the settings | 2 | built |
 | Steps aside for a full-screen game or video | 2 | built |
+| + Hides when it is not used, and comes back at the edge of the screen | 2 | built |
+| + Light or dark colours for Windows, from the quick settings | 2 | built |
 | Wheel over an app changes the volume of that app only | 2 | built |
 | + Pinned apps, badges, progress, flashing apps, window previews, jump lists | 2 | built (badges and progress come with the tray icons, off until tried; not those of Store apps) |
 | + Middle click for a new instance, file dropped on an icon, Show desktop, input language | 2 | built |

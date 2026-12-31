@@ -1,11 +1,11 @@
-//! Slides windows to their place without making their programs work at each frame: every window
-//! gets its new size once, then only moves. While the user pulls a border, the windows next to it follow without a
-//! spring.
+//! Brings windows to their place with a spring, their size with them. A program that is slow to draw
+//! itself gets its final size at once, then only moves: it must not hold the others back. While the
+//! user pulls a border, the windows next to it follow without a spring.
 
 use std::{
     collections::{HashMap, hash_map::Entry},
     sync::mpsc::Receiver,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use ledge_core::{
@@ -68,10 +68,38 @@ pub struct Limit {
 /// A terminal rounds its size to whole letters: that is not a refusal.
 const ROUNDING: i32 = 32;
 
+/// A program that needs longer than this for a new size would make the movement jerk.
+const SLOW: Duration = Duration::from_millis(12);
+
 struct Travel {
     slide: Slide,
     from: Rect,
     to: Rect,
+    /// The size changes on the way. False once the window has its final size.
+    grows: bool,
+}
+
+impl Travel {
+    /// A window that closes or refuses meanwhile is told by `finish`.
+    fn advance(&mut self, position: Part) {
+        let (from, to) = (self.from, self.to);
+        let x = position.between(from.x, to.x);
+        let y = position.between(from.y, to.y);
+        if !self.grows {
+            let _is_moved = self.slide.move_to(x, y);
+            return;
+        }
+        let width = position.between(from.width, to.width);
+        let height = position.between(from.height, to.height);
+        let started = Instant::now();
+        let place = to_bounds(Rect::new(x, y, width, height));
+        let is_refused = self.slide.resize_to(place).is_err();
+        if is_refused || started.elapsed() > SLOW {
+            self.grows = false;
+            let last = to_bounds(Rect::new(x, y, to.width, to.height));
+            let _is_resized = self.slide.resize_to(last);
+        }
+    }
 }
 
 pub fn run(requests: &Receiver<Arrangement>, reporter: &Reporter<Report>) {
@@ -128,8 +156,8 @@ fn settle(
     requests: &Receiver<Arrangement>,
     reporter: &Reporter<Report>,
 ) -> Option<Arrangement> {
-    let travels: Vec<Travel> = arrangement.moves.iter().filter_map(prepare).collect();
-    if let Some(mut newer) = slide(&travels, arrangement.motion, requests) {
+    let mut travels: Vec<Travel> = arrangement.moves.iter().filter_map(prepare).collect();
+    if let Some(mut newer) = slide(&mut travels, arrangement.motion, requests) {
         // It starts from where the windows are now.
         newer.absorb(arrangement);
         return Some(newer);
@@ -144,25 +172,30 @@ fn settle(
     None
 }
 
-/// Gives the window its final size where it stands. `None` when it cannot move: `finish` tells.
+/// Gets a window ready to leave. `None` when it cannot move: `finish` tells.
 fn prepare(wanted: &Move) -> Option<Travel> {
     let from = to_rect(windows_list::visible_bounds(wanted.window).ok()?);
     let is_hidden = windows_list::state(wanted.window) == WindowState::Minimised;
     if is_hidden || from == wanted.place {
         return None;
     }
-    let resized = Rect::new(from.x, from.y, wanted.place.width, wanted.place.height);
-    windows_list::move_to(wanted.window, to_bounds(resized)).ok()?;
+    let has_new_size = (from.width, from.height) != (wanted.place.width, wanted.place.height);
+    let is_free = windows_list::state(wanted.window) == WindowState::Normal;
+    if !is_free {
+        let resized = Rect::new(from.x, from.y, wanted.place.width, wanted.place.height);
+        windows_list::move_to(wanted.window, to_bounds(resized)).ok()?;
+    }
     Some(Travel {
         slide: Slide::new(wanted.window).ok()?,
         from,
         to: wanted.place,
+        grows: is_free && has_new_size,
     })
 }
 
 /// Returns the request that interrupted the movement.
 fn slide(
-    travels: &[Travel],
+    travels: &mut [Travel],
     motion: Motion,
     requests: &Receiver<Arrangement>,
 ) -> Option<Arrangement> {
@@ -174,11 +207,8 @@ fn slide(
             return Some(newer);
         }
         let position = Part::of(progress.sample(Instant::now()).position);
-        for travel in travels {
-            let x = position.between(travel.from.x, travel.to.x);
-            let y = position.between(travel.from.y, travel.to.y);
-            // A window that closes meanwhile has nothing left to show.
-            let _is_moved = travel.slide.move_to(x, y);
+        for travel in &mut *travels {
+            travel.advance(position);
         }
         wait_for_frame();
     }

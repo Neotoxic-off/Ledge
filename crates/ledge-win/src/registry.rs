@@ -6,7 +6,7 @@ use windows::{
     Win32::{
         Foundation::{ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_ITEMS, WIN32_ERROR},
         System::Registry::{
-            HKEY, HKEY_CURRENT_USER, KEY_READ, REG_BINARY, REG_ROUTINE_FLAGS, REG_SZ,
+            HKEY, HKEY_CURRENT_USER, KEY_READ, REG_BINARY, REG_DWORD, REG_ROUTINE_FLAGS, REG_SZ,
             REG_VALUE_TYPE, RegDeleteKeyValueW, RegDeleteTreeW, RegEnumKeyExW, RegGetValueW,
             RegOpenKeyExW, RegSetKeyValueW,
         },
@@ -53,6 +53,11 @@ pub(crate) fn write_text(key: PCWSTR, name: &HSTRING, text: &str) -> Result<()> 
 /// Creates or replaces a value made of bytes, with its key.
 pub(crate) fn write_binary(key: PCWSTR, name: &HSTRING, bytes: &[u8]) -> Result<()> {
     write(key, name, REG_BINARY, bytes)
+}
+
+/// Creates or replaces a number, with its key.
+pub(crate) fn write_number(key: PCWSTR, name: &HSTRING, number: u32) -> Result<()> {
+    write(key, name, REG_DWORD, &number.to_ne_bytes())
 }
 
 fn write(key: PCWSTR, name: &HSTRING, kind: REG_VALUE_TYPE, bytes: &[u8]) -> Result<()> {

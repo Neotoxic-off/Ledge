@@ -7,6 +7,7 @@ use ledge_win::{
     Error, Result,
     apps::{LaunchTarget, launch},
     brightness::{self, Brightness},
+    color_theme::ColorTheme,
     desktop, night_light,
     power::{self, PowerChoice},
     radios::{self, Wireless},
@@ -34,6 +35,8 @@ pub enum Command {
     /// Opens a page of the settings of Windows.
     Open(&'static str),
     Lock,
+    /// Light or dark, for Windows and the apps.
+    SwitchTheme,
     Snip,
     ShowDesktop,
     OpenTaskManager,
@@ -91,6 +94,7 @@ fn execute(command: Command, airplane: &Airplane) -> Result<()> {
         Command::SetBrightness(value) => brightness::set(value),
         Command::Open(page) => launch(LaunchTarget::Link(page)),
         Command::Lock => power::lock(),
+        Command::SwitchTheme => ColorTheme::current()?.other().apply(),
         Command::Snip => {
             thread::sleep(PANEL_EXIT);
             desktop::start_snip()

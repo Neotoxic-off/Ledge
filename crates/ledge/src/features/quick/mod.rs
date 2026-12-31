@@ -59,7 +59,7 @@ impl QuickState {
 
     pub fn battery_text(&self) -> String {
         match self.battery {
-            None => "On mains power".to_owned(),
+            None => String::new(),
             Some(battery) => {
                 let source = match battery.source {
                     PowerSource::Mains => "plugged in",
@@ -155,7 +155,7 @@ mod tests {
     #[test]
     fn battery_is_told_in_words() {
         let mut state = QuickState::default();
-        assert_eq!(state.battery_text(), "On mains power");
+        assert_eq!(state.battery_text(), "");
         state.battery = Some(Battery {
             charge: Percent(82),
             source: PowerSource::Battery,
