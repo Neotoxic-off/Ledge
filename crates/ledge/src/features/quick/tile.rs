@@ -51,14 +51,20 @@ impl Tile {
         }
     }
 
-    pub fn state(self, state: &QuickState) -> &'static str {
+    pub fn state(self, state: &QuickState) -> &str {
         match self {
             Self::Radio(_) | Self::NightLight | Self::Airplane | Self::PowerMode
                 if state.is_waiting =>
             {
                 "Checking"
             }
-            Self::Radio(wireless) => radio_words(state.radio(wireless)),
+            Self::Radio(wireless) => {
+                let power = state.radio(wireless);
+                let connected = state.nearby.connected(wireless);
+                connected
+                    .filter(|_| power == Some(RadioPower::On))
+                    .unwrap_or_else(|| radio_words(power))
+            }
             Self::NightLight => switch_words(state.night_light),
             Self::Airplane => switch_words(state.airplane),
             Self::PowerMode => power_words(state),
@@ -159,6 +165,19 @@ mod tests {
         assert_eq!((wifi.state(&state), wifi.is_on(&state)), ("On", true));
         assert_eq!(bluetooth.command(&state), None);
         assert_eq!(bluetooth.state(&state), "Locked by the PC");
+    }
+
+    #[test]
+    fn a_radio_that_is_on_shows_the_name_of_its_connection() {
+        let mut state = QuickState {
+            wifi: Some(RadioPower::On),
+            ..QuickState::default()
+        };
+        state.nearby.network = Some("Harbour".to_owned());
+        let wifi = Tile::Radio(Wireless::WiFi);
+        assert_eq!(wifi.state(&state), "Harbour");
+        state.wifi = Some(RadioPower::Off);
+        assert_eq!(wifi.state(&state), "Off");
     }
 
     #[test]

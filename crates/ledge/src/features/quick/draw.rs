@@ -11,12 +11,13 @@ use ledge_win::{
 use super::{
     Command, QuickState, Tile,
     pages::{self, Page},
+    radio_pages,
     view::QuickAction,
 };
 use crate::{
     features::sound::SoundState,
     panel::PanelSize,
-    ui::{Rows, Slot, TextRole, Ui, draw_icon},
+    ui::{Rows, Scroll, Slot, TextRole, Ui, draw_icon},
 };
 
 pub type QuickUi<'frame, 'painter> = Ui<'frame, 'painter, QuickAction>;
@@ -78,6 +79,8 @@ pub struct Shown {
     pub state: QuickState,
     pub sound: SoundState,
     pub page: Page,
+    /// The place in the list of the page.
+    pub scroll: Scroll,
 }
 
 /// A small tile: a switch, or something to do.
@@ -122,12 +125,14 @@ impl Shown {
         self.state.brightness.is_some() || self.state.is_waiting
     }
 
-    pub fn draw(&self, ui: &mut QuickUi<'_, '_>) -> Result<()> {
+    pub fn draw(&mut self, ui: &mut QuickUi<'_, '_>) -> Result<()> {
         let area = self.size().area().inset(PADDING);
         match self.page {
             Page::Home => self.draw_home(ui, area),
             Page::Sound => pages::draw_sound(ui, area, self),
             Page::Power => pages::draw_power(ui, area, self),
+            Page::Wifi => radio_pages::draw_wifi(ui, area, self),
+            Page::Bluetooth => radio_pages::draw_bluetooth(ui, area, self),
         }
     }
 
