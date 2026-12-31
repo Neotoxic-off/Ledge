@@ -1,5 +1,7 @@
 //! The shares of a layout that the user changed.
 
+use super::{strip::Strip, tree::Node};
+
 /// Windows or groups of windows that follow each other between two sides of the screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Line {
@@ -17,12 +19,16 @@ pub(super) enum Line {
 /// hold on another screen, with another gap or without a window that closed. They belong to the places:
 /// windows that swap take each other's size.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Splits(Vec<(Line, Vec<i32>)>);
+pub struct Splits {
+    lines: Vec<(Line, Vec<i32>)>,
+    pub(super) tree: Node,
+    pub(super) strip: Strip,
+}
 
 impl Splits {
     /// The weights of `count` parts, or `None` when the layout decides. A new part gets an average share.
     pub(super) fn weights(&self, line: Line, count: usize) -> Option<Vec<i32>> {
-        let (_, known) = self.0.iter().find(|(other, _)| *other == line)?;
+        let (_, known) = self.lines.iter().find(|(other, _)| *other == line)?;
         let parts = i32::try_from(known.len()).unwrap_or(i32::MAX);
         let average = known.iter().sum::<i32>().checked_div(parts).unwrap_or(1);
         let weight = |index| known.get(index).copied().unwrap_or(average).max(1);
@@ -30,29 +36,28 @@ impl Splits {
     }
 
     pub(super) fn set(&mut self, line: Line, lengths: Vec<i32>) {
-        self.0.retain(|(other, _)| *other != line);
-        self.0.push((line, lengths));
-    }
-
-    /// Forgets the border of one cut of the spiral. The next ones take its place.
-    pub(super) fn remove_cut(&mut self, cut: usize) {
-        self.0.retain(|(line, _)| *line != Line::Stack(cut));
-        for (line, _) in &mut self.0 {
-            if let Line::Stack(level) = line
-                && *level > cut
-            {
-                *level -= 1;
-            }
-        }
+        self.lines.retain(|(other, _)| *other != line);
+        self.lines.push((line, lengths));
     }
 
     /// Forgets one part: the others share its room in proportion.
     pub(super) fn remove(&mut self, line: Line, part: usize) {
-        let known = self.0.iter_mut().find(|(other, _)| *other == line);
+        let known = self.lines.iter_mut().find(|(other, _)| *other == line);
         if let Some((_, lengths)) = known
             && part < lengths.len()
         {
             lengths.remove(part);
+        }
+    }
+
+    /// Gives an average share to a new part between two others.
+    pub(super) fn insert(&mut self, line: Line, part: usize) {
+        let known = self.lines.iter_mut().find(|(other, _)| *other == line);
+        if let Some((_, lengths)) = known
+            && part < lengths.len()
+        {
+            let parts = i32::try_from(lengths.len()).unwrap_or(i32::MAX);
+            lengths.insert(part, lengths.iter().sum::<i32>() / parts);
         }
     }
 }

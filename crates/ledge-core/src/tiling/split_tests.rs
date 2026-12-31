@@ -12,7 +12,8 @@ fn room(layout: Layout, count: usize, area: Rect) -> Room {
         layout,
         count,
         area,
-        gap: Gap(10),
+        mains: 1,
+        gaps: Gaps::even(Gap(10)),
     }
 }
 
@@ -260,16 +261,53 @@ fn overlap(windows: &[Rect]) -> bool {
     windows.iter().enumerate().any(meets)
 }
 
+#[test]
+fn the_main_area_takes_more_windows() {
+    let heights = |layout, mains| -> Vec<i32> {
+        let room = Room {
+            mains,
+            ..room(layout, 4, WIDE)
+        };
+        let windows = room.windows(&Splits::default());
+        windows.iter().map(|window| window.height).collect()
+    };
+    assert_eq!(heights(Layout::MainStack, 2), [235; 4]);
+    assert_eq!(heights(Layout::MainStack, 1), [480, 153, 153, 154]);
+    assert_eq!(heights(Layout::Centre, 2), [235, 235, 480, 480]);
+    assert_eq!(heights(Layout::WideMain, 9), [112, 113, 112, 113]);
+}
+
+#[test]
+fn a_main_window_that_leaves_is_replaced_by_the_stack() {
+    let four = Room {
+        mains: 2,
+        ..room(Layout::MainStack, 4, WIDE)
+    };
+    let mut splits = Splits::default();
+    splits.set(splits::Line::Stack(0), vec![300, 100]);
+    splits.set(splits::Line::Stack(1), vec![300, 100]);
+    four.close(&mut splits, 0);
+    let windows = Room { count: 3, ..four }.windows(&splits);
+    assert_eq!(windows[2].height, 480);
+    assert!(windows[0].height > 2 * windows[1].height);
+}
+
+/// The layouts that show every window.
+fn apart() -> Vec<Layout> {
+    let all = Layout::ALL.iter().copied();
+    all.filter(|layout| layout.keeps_apart()).collect()
+}
+
 proptest! {
     #[test]
     fn a_pull_keeps_the_layout_whole(
-        layout in prop::sample::select(Layout::ALL),
+        layout in prop::sample::select(apart()),
         (count, tile) in (1_usize..=6).prop_flat_map(|count| (Just(count), 0..count)),
         area in prop::sample::select(vec![Rect::new(0, 0, 1920, 1040), Rect::new(-1080, -300, 1080, 1880)]),
         gap in prop::sample::select(vec![0, 8, 48]),
         (sides, distance) in (any::<(bool, bool)>(), (-3000..3000, -3000..3000)),
     ) {
-        let room = Room { layout, count, area, gap: Gap(gap) };
+        let room = Room { layout, count, mains: 1, area, gaps: Gaps::even(Gap(gap)) };
         let start = room.windows(&Splits::default());
         let pull = Pull { window: tile, before: start[tile], now: pulled(start[tile], sides, distance) };
         let least = vec![LEAST; count];
@@ -294,6 +332,31 @@ proptest! {
         if layout != Layout::Dwindle {
             let same = room.pull(&Splits::default(), &again, &least).unwrap_or_default();
             prop_assert_eq!(room.windows(&same), windows);
+        }
+    }
+
+    #[test]
+    fn any_tree_keeps_the_windows_apart(steps in prop::collection::vec((0_usize..4, 0_usize..7), 0..20)) {
+        let mut room = room(Layout::Dwindle, 1, WIDE);
+        let mut splits = Splits::default();
+        for (step, window) in steps {
+            let window = window % room.count;
+            match step {
+                0 if room.count < 7 => {
+                    room.open(&mut splits, window, Direction::Up);
+                    room.count += 1;
+                }
+                1 if room.count > 1 => {
+                    room.close(&mut splits, window);
+                    room.count -= 1;
+                }
+                2 => splits = room.turn(&splits, window).unwrap_or(splits),
+                _ => splits = room.nudge(&splits, window, (Direction::Left, 90), &[]).unwrap_or(splits),
+            }
+            let windows = room.windows(&splits);
+            prop_assert_eq!(windows.len(), room.count);
+            prop_assert!(windows.iter().all(|place| WIDE.contains(*place)));
+            prop_assert!(!overlap(&windows));
         }
     }
 }

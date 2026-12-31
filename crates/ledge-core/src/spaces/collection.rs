@@ -3,7 +3,7 @@
 use super::{Placement, SavedWindow, Space, SpaceNotifications, SpaceNumber, Target, WindowState};
 use crate::geometry::Rect;
 use crate::identity::MonitorId;
-use crate::tiling::{Gap, Layout};
+use crate::tiling::{Gaps, Layout};
 
 /// Empty until the user picks their apps.
 const READY_MADE: [(&str, u8); 8] = [
@@ -70,7 +70,7 @@ pub fn add_window(windows: &mut Vec<SavedWindow>, target: Target, title: String,
 
 fn shared(count: usize, screen: &Screen) -> Vec<Placement> {
     Layout::START
-        .arrange(count, screen.work_area, Gap::default())
+        .arrange(count, screen.work_area, Gaps::default())
         .into_iter()
         .map(|window| place(window, screen))
         .collect()

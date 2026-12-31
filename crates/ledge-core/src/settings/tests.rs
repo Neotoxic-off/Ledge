@@ -141,6 +141,19 @@ fn invalid_fields_fall_back_alone() {
 }
 
 #[test]
+fn one_gap_becomes_two() {
+    let read = |text: &str| Settings::from_json(text).settings.tiling_gaps;
+    assert_eq!(read(r#"{"tiling_gap": 12}"#), Gaps::even(Gap(12)));
+    let both = r#"{"tiling_gap": 12, "tiling_gaps": {"outer": 0}}"#;
+    let expected = Gaps {
+        inner: Gap(12),
+        outer: Gap(0),
+    };
+    assert_eq!(read(both), expected);
+    assert_eq!(Settings::from_json(both).warnings, []);
+}
+
+#[test]
 fn a_bar_without_a_visible_module_falls_back() {
     let loaded = Settings::from_json(r#"{"modules": ["timer"]}"#);
     assert_eq!(warned(&loaded), ["modules"]);

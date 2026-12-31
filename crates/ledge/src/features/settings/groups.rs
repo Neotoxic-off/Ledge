@@ -99,7 +99,7 @@ impl Group {
             Row::Module(_) => Self::Parts,
             Row::Tool(_) => Self::Tools,
             Row::Choice(Choice::AltTab) => Self::Switching,
-            Row::Choice(Choice::TilingGap) => Self::Tiling,
+            Row::Choice(Choice::TilingGap | Choice::OuterGap) => Self::Tiling,
             Row::Choice(Choice::Clipboard) => Self::Accounts,
             Row::Feature(feature) => Self::of_feature(feature),
             Row::Shortcut(_) => Self::Shortcuts,
@@ -111,7 +111,9 @@ impl Group {
             Feature::Updates => Self::Ledge,
             Feature::AutoHide | Feature::FullScreen => Self::Placement,
             Feature::WindowAnimations => Self::Switching,
-            Feature::Tiling | Feature::AutoTiling | Feature::ActiveBorder => Self::Tiling,
+            Feature::Tiling | Feature::AutoTiling | Feature::SmartGaps | Feature::ActiveBorder => {
+                Self::Tiling
+            }
             Feature::Search
             | Feature::Notifications
             | Feature::Notes
@@ -152,6 +154,7 @@ const fn detail_of_choice(choice: Choice) -> &'static str {
         Choice::Session => "The windows of the last session, each in its place",
         Choice::Clipboard => "What you copy goes to the phone, and back",
         Choice::TilingGap => "Between two windows that share the screen",
+        Choice::OuterGap => "Between them and the sides of the screen",
     }
 }
 
@@ -183,6 +186,7 @@ const fn detail_of_feature(feature: Feature) -> &'static str {
         Feature::Spaces => "Apps that open together, each in its place",
         Feature::Tiling => "Arrange the open windows with a shortcut",
         Feature::AutoTiling => "Windows share the screen as they open and close",
+        Feature::SmartGaps => "It fills the screen up to its sides",
         Feature::ActiveBorder => "In the accent colour",
         Feature::ContextMenu => "On the desktop, files and folders",
         Feature::WindowAnimations => "Windows open from their icon and close into it",

@@ -5,7 +5,7 @@ use std::rc::Rc;
 use ledge_core::{
     geometry,
     identity::AppId,
-    tiling::{Gap, Layout},
+    tiling::{Gap, Gaps, Layout},
 };
 use ledge_win::{
     Result,
@@ -52,7 +52,10 @@ pub enum TilingAction {
     /// The position of the screen in the list.
     Screen(usize),
     Layout(Layout),
+    /// Between the windows.
     Gap,
+    /// Around them.
+    OuterGap,
     Undo,
     Arrange,
 }
@@ -115,17 +118,17 @@ impl TilingView {
         }
     }
 
-    fn change_gap(&self, gesture: Gesture) -> Response {
+    fn change_gap(&self, gap: fn(&mut Gaps) -> &mut Gap, gesture: Gesture) -> Response {
         let limit = small(Gap::MAX.0);
-        let current = small(self.preferences.get().tiling_gap.0);
+        let current = small(gap(&mut self.preferences.get().tiling_gaps.clone()).0);
         let wanted = match gesture {
             Gesture::Slide(value) => value * limit,
             Gesture::Step(steps) => current + steps,
             _ => return Response::Ignored,
         };
-        let gap = i32::try_from(whole_pixels(wanted.min(limit))).unwrap_or(0);
+        let pixels = i32::try_from(whole_pixels(wanted.min(limit))).unwrap_or(0);
         self.preferences
-            .change(|settings| settings.tiling_gap = Gap(gap));
+            .change(|settings| *gap(&mut settings.tiling_gaps) = Gap(pixels));
         Response::Redraw
     }
 
@@ -187,7 +190,7 @@ impl TilingView {
     /// The layout in use may look like another one, which is then shown instead of it.
     fn looks_chosen(&self, layout: Layout) -> bool {
         let area = self.display().screen.work_area;
-        let zones = |one: Layout| one.arrange(self.window_count(), area, Gap::default());
+        let zones = |one: Layout| one.arrange(self.window_count(), area, Gaps::default());
         zones(layout) == zones(self.chosen)
     }
 
@@ -195,12 +198,21 @@ impl TilingView {
         let real = self.display().screen.work_area;
         // Real pixels per unit of the picture.
         let ratio = to_dip(real.width, area.width.max(1.0));
-        let gap = scaled(self.preferences.get().tiling_gap, self.display().scale);
+        let gaps = self.preferences.get().tiling_gaps;
         let visible = i32::try_from(whole_pixels(ratio * PICTURE_GAP)).unwrap_or(0);
         let apps = &self.overview.apps;
         let whole = geometry::Rect::new(0, 0, real.width, real.height);
-        let zones = layout.arrange(self.window_count(), whole, Gap(gap.0.max(visible)));
-        for (index, zone) in zones.into_iter().enumerate() {
+        let seen = |gap: Gap| Gap(scaled(gap, self.display().scale).0.max(visible));
+        let gaps = Gaps {
+            inner: seen(gaps.inner),
+            outer: seen(gaps.outer),
+        };
+        let zones = layout.arrange(self.window_count(), whole, gaps);
+        for (index, zone) in zones.iter().enumerate() {
+            // Behind the window before it.
+            if zones[..index].contains(zone) {
+                continue;
+            }
             let place = Rect::new(
                 area.x + to_dip(zone.x, ratio),
                 area.y + to_dip(zone.y, ratio),
@@ -275,8 +287,8 @@ impl View for TilingView {
                 + ROW_GAP
                 + layouts
                 + notes
-                + SLIDER
-                + 2.0 * ROW_GAP
+                + 2.0 * SLIDER
+                + 3.0 * ROW_GAP
                 + KEYS
                 + BUTTON,
         }
@@ -288,13 +300,15 @@ impl View for TilingView {
         for layouts in self.layouts().chunks(LAYOUTS_PER_ROW) {
             self.draw_layouts(ui, rows.row(self.picture().1 + NAME), layouts)?;
         }
-        let gap = self.preferences.get().tiling_gap.0;
-        let slot = Slot {
-            area: rows.row(SLIDER),
-            name: "Gap",
-            action: TilingAction::Gap,
-        };
-        ui.slider(slot, small(gap) / small(Gap::MAX.0), &format!("{gap} px"))?;
+        let gaps = self.preferences.get().tiling_gaps;
+        for (name, Gap(gap), action) in [
+            ("Between", gaps.inner, TilingAction::Gap),
+            ("Around", gaps.outer, TilingAction::OuterGap),
+        ] {
+            let area = rows.row(SLIDER);
+            let slot = Slot { area, name, action };
+            ui.slider(slot, small(gap) / small(Gap::MAX.0), &format!("{gap} px"))?;
+        }
         if let Some(notes) = self.notes() {
             ui.paragraph(&notes, rows.row(NOTES))?;
         }
@@ -307,8 +321,10 @@ impl View for TilingView {
     }
 
     fn act(&mut self, action: TilingAction, gesture: Gesture) -> Response {
-        if action == TilingAction::Gap {
-            return self.change_gap(gesture);
+        match action {
+            TilingAction::Gap => return self.change_gap(|gaps| &mut gaps.inner, gesture),
+            TilingAction::OuterGap => return self.change_gap(|gaps| &mut gaps.outer, gesture),
+            _ => {}
         }
         if gesture != Gesture::Click {
             return Response::Ignored;
@@ -328,7 +344,7 @@ impl View for TilingView {
                 self.tiling.share(&monitor, Some(self.chosen));
                 self.show_screen(self.screen);
             }
-            TilingAction::Gap => return Response::Ignored,
+            TilingAction::Gap | TilingAction::OuterGap => return Response::Ignored,
         }
         Response::Redraw
     }

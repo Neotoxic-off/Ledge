@@ -1,7 +1,7 @@
 //! How a layout cuts a work area: groups that follow each other, then windows inside each group.
 
 use super::{
-    Gap, Layout,
+    Direction, Gaps, Layout,
     segment::Segment,
     splits::{Line, Splits},
 };
@@ -49,17 +49,25 @@ impl Axis {
 pub struct Room {
     pub layout: Layout,
     pub count: usize,
+    /// How many windows are in the main area, in the layouts that have one.
+    pub mains: usize,
     pub area: Rect,
-    pub gap: Gap,
+    pub gaps: Gaps,
 }
 
 impl Room {
     /// One rectangle per window, inside the area.
     #[must_use]
     pub fn windows(&self, splits: &Splits) -> Vec<Rect> {
-        if self.is_spiral() {
-            return self.spiral(splits);
+        match self.layout {
+            Layout::Monocle => vec![self.inside(); self.count],
+            Layout::Scroller => self.strip(splits),
+            _ if self.is_spiral() => self.spiral(splits),
+            _ => self.grouped(splits),
         }
+    }
+
+    fn grouped(&self, splits: &Splits) -> Vec<Rect> {
         let plan = self.plan();
         let mut parts = self.groups(&plan, splits);
         parts.rotate_left(plan.leading);
@@ -75,34 +83,64 @@ impl Room {
             .collect()
     }
 
+    /// The area without the gap around the windows.
+    pub(super) fn inside(&self) -> Rect {
+        let side = |axis: Axis| axis.of(self.area).inside(self.count, self.gaps.outer);
+        Axis::Across.rect(side(Axis::Across), side(Axis::Down))
+    }
+
     /// Keeps the sizes of the other windows in proportion when one leaves. To call before it is counted out.
     pub fn close(&self, splits: &mut Splits, window: usize) {
         match self.layout {
             Layout::Columns | Layout::Rows => splits.remove(Line::Groups, window),
-            Layout::Dwindle if self.is_spiral() => {
-                splits.remove_cut(window.min(self.count.saturating_sub(2)));
+            Layout::Dwindle => {
+                splits.tree.resize(self.count);
+                splits.tree.remove(window);
             }
-            // Its rows are filled again from the first one: their columns stay.
-            Layout::Grid | Layout::Dwindle => {}
+            Layout::Scroller => splits.strip.remove(window),
+            // The rows of a grid are filled again from the first one: their columns stay.
+            Layout::Grid | Layout::Monocle => {}
             Layout::MainStack | Layout::WideMain | Layout::Centre => {
-                // The first window of the stack takes the place of the main one.
-                if let Some((group, place)) = self.plan().locate(window.max(1)) {
+                // The first window of the stack takes the place of a main one.
+                let has_stack = self.count > self.mains;
+                let left = if has_stack {
+                    window.max(self.mains)
+                } else {
+                    window
+                };
+                if let Some((group, place)) = self.plan().locate(left) {
                     splits.remove(Line::Stack(group), place);
                 }
             }
         }
     }
 
+    /// Makes a place on one side of a window, and returns its position in the order. To call before the new window is
+    /// counted. The spiral cuts the place of the window in two; the other layouts only follow the order.
+    pub fn open(&self, splits: &mut Splits, window: usize, side: Direction) -> usize {
+        let place = window + usize::from(side.sign() > 0);
+        match self.layout {
+            Layout::Columns | Layout::Rows => splits.insert(Line::Groups, place),
+            Layout::Dwindle => {
+                splits.tree.resize(self.count);
+                splits.tree.split(window, Some(side.axis()));
+            }
+            Layout::Scroller => splits.strip.insert(place),
+            _ => {}
+        }
+        place
+    }
+
     /// The groups in their order on the screen.
     pub(super) fn groups(&self, plan: &Plan, splits: &Splits) -> Vec<Segment> {
-        let side = plan.axis.of(self.area);
+        let side = plan.axis.of(self.inside());
         if let Some(mut weights) = splits.weights(Line::Groups, plan.groups.len()) {
             weights.rotate_right(plan.leading);
-            return side.share(&weights, self.gap);
+            return side.share(&weights, self.gaps.inner);
         }
         let mut units = plan.units.clone();
         units.rotate_right(plan.leading);
-        let parts = side.split(units.iter().sum(), self.gap);
+        let parts = side.split(units.iter().sum(), self.gaps.inner);
         let mut rest = parts.as_slice();
         units
             .into_iter()
@@ -121,35 +159,40 @@ impl Room {
         (line, count): (Line, usize),
         splits: &Splits,
     ) -> Vec<Segment> {
-        let side = plan.axis.other().of(self.area);
+        let side = plan.axis.other().of(self.inside());
         match splits.weights(line, count) {
-            Some(weights) => side.share(&weights, self.gap),
-            None => side.split(count, self.gap),
+            Some(weights) => side.share(&weights, self.gaps.inner),
+            None => side.split(count, self.gaps.inner),
         }
     }
 
     pub(super) fn plan(&self) -> Plan {
         let (count, long_side) = (self.count, Axis::long_side(self.area));
+        let mains = self.mains.max(1);
+        let stack = count.saturating_sub(mains);
         match self.layout {
             Layout::Rows => Plan::equal(Axis::Down, vec![1; count]),
             Layout::Grid | Layout::Dwindle => Plan {
                 is_grid: true,
                 ..Plan::equal(Axis::Down, grid_rows(count, long_side))
             },
-            Layout::Centre if count > 2 => {
-                let after = (count - 1).div_ceil(2);
+            Layout::MainStack | Layout::WideMain | Layout::Centre if stack == 0 && count > 0 => {
+                Plan::equal(long_side, vec![count])
+            }
+            Layout::Centre if stack > 1 => {
+                let after = stack.div_ceil(2);
                 Plan {
                     units: vec![2, 1, 1],
                     leading: 1,
-                    ..Plan::equal(long_side, vec![1, after, count - 1 - after])
+                    ..Plan::equal(long_side, vec![mains, after, stack - after])
                 }
             }
-            Layout::MainStack | Layout::Centre if count > 1 => {
-                Plan::equal(long_side, vec![1, count - 1])
+            Layout::MainStack | Layout::Centre if stack > 0 => {
+                Plan::equal(long_side, vec![mains, stack])
             }
-            Layout::WideMain if count > 1 => Plan {
+            Layout::WideMain if stack > 0 => Plan {
                 units: vec![2, 1],
-                ..Plan::equal(long_side, vec![1, count - 1])
+                ..Plan::equal(long_side, vec![mains, stack])
             },
             _ => Plan::equal(Axis::Across, vec![1; count]),
         }

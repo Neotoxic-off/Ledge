@@ -5,8 +5,9 @@ use std::collections::HashMap;
 use ledge_win::windows_list::{self, WindowId};
 
 use super::{
-    board::{Board, Tile, pixels},
+    board::{Board, Place, Tile, pixels},
     mover::Limit,
+    tab_strips::strip_height,
 };
 
 /// The smallest width and height a shared window gets, unless its program asks for more.
@@ -24,22 +25,24 @@ impl Limits {
     }
 
     /// Asks the programs that were not asked yet.
-    pub fn ask(&mut self, tiles: &[Tile]) {
+    pub fn ask<'a>(&mut self, tiles: impl Iterator<Item = &'a Tile>) {
         for tile in tiles {
             let ask = || windows_list::least_size(tile.window).unwrap_or_default();
             self.0.entry(tile.window).or_insert_with(ask);
         }
     }
 
-    /// The smallest size of each window of a board.
+    /// The smallest size of each zone of a board, with the tabs of the groups.
     pub fn of(&self, board: &Board) -> Vec<(i32, i32)> {
         let scale = board.display.scale;
         let usual = (pixels(LEAST_SIZE.0, scale), pixels(LEAST_SIZE.1, scale));
         let least = |window: &WindowId| self.0.get(window).copied().unwrap_or_default();
-        let tiles = board.tiles.iter();
-        tiles
-            .map(|tile| larger(usual, least(&tile.window)))
-            .collect()
+        let place = |place: &Place| {
+            let windows = place.items().iter().map(|tile| least(&tile.window));
+            let (width, height) = windows.fold(usual, larger);
+            (width, height + strip_height(place, scale))
+        };
+        board.places.iter().map(place).collect()
     }
 
     pub fn forget_closed(&mut self) {
