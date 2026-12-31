@@ -3,7 +3,7 @@
 use ledge_win::{
     Result,
     audio::Mute,
-    canvas::{Align, Color, Rect, TextStyle},
+    canvas::{Align, Color, Rect},
     color_theme::ColorTheme,
     radios::Wireless,
 };
@@ -37,7 +37,6 @@ const TEXT_LEFT: f32 = 58.0;
 const LINE: f32 = 18.0;
 const LABEL: Rect = Rect::new(4.0, 40.0, 0.0, 18.0);
 const SMALL_SIGN: Rect = Rect::new(0.0, 12.0, 0.0, 24.0);
-const LABEL_SIZE: f32 = 11.5;
 const CHEVRON: char = '\u{E76C}';
 const SUN: char = '\u{E706}';
 const LOUD: char = '\u{E767}';
@@ -217,10 +216,7 @@ impl Shown {
             area.width - 2.0 * LABEL.x,
             LABEL.height,
         );
-        let style = TextStyle {
-            size: LABEL_SIZE,
-            ..TextRole::Caption.style(ink, Align::Center)
-        };
+        let style = TextRole::Caption.style(ink, Align::Center);
         ui.canvas.text(name, label, &style)
     }
 

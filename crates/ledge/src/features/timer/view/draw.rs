@@ -5,14 +5,17 @@ use std::time::{Duration, Instant};
 use ledge_core::agenda::{Item, ItemId};
 use ledge_core::timer::{Timer, format_remaining};
 use ledge_win::Result;
-use ledge_win::canvas::{Align, Rect};
+use ledge_win::canvas::{Align, Rect, TextStyle};
 
 use super::super::alarms;
 use super::{GAP, Tab, TimerAction, TimerView};
 use crate::ui::{Rows, Slot, TextRole, Ui};
 
+const DIAL: f32 = 212.0;
+const DIAL_WIDTH: f32 = 10.0;
+/// Three groups of figures fit inside the dial at this size.
+const DIAL_FIGURE: f32 = 40.0;
 const FIGURE: f32 = 88.0;
-const FLOOR: f32 = 4.0;
 const PRESET: f32 = 40.0;
 const MAIN: f32 = 44.0;
 const SIDE_BUTTON: f32 = 112.0;
@@ -50,18 +53,19 @@ impl TimerView {
     ) -> Result<()> {
         let timer = self.timers.timer();
         let mut rows = Rows::new(area, GAP);
-        let figure = rows.row(FIGURE);
+        let dial = rows.row(DIAL);
         if let Some(timer) = timer {
             // A control as well: the keyboard stays in the same place when the timer starts.
             ui.region(Slot {
-                area: figure,
+                area: dial,
                 name: "Pause or go on",
                 action: TimerAction::Main,
             });
-            draw_countdown(ui, figure, timer)?;
+            draw_countdown(ui, dial, timer)?;
         } else {
+            let top = dial.y + (DIAL - FIGURE) / 2.0;
             let slot = Slot {
-                area: figure,
+                area: Rect::new(dial.x, top, dial.width, FIGURE),
                 name: "Time of the timer",
                 action: TimerAction::Time,
             };
@@ -192,14 +196,35 @@ fn draw_alarm(ui: &mut Ui<'_, '_, TimerAction>, row: Rect, id: ItemId, alarm: &I
     ui.icon_button(delete, DELETE_ICON)
 }
 
-/// The figure stands on a line that shortens.
+/// The figure stands in a ring that empties.
 fn draw_countdown(ui: &Ui<'_, '_, TimerAction>, area: Rect, timer: Timer) -> Result<()> {
     let left = timer.remaining(Instant::now());
-    ui.text(&format_remaining(left), area, TextRole::LargeFigure)?;
-    let floor = Rect::new(area.x, area.bottom() - FLOOR, area.width, FLOOR);
-    ui.canvas.fill(floor, 0.0, ui.theme.track);
     let share = left.div_duration_f32(timer.total().max(Duration::from_secs(1)));
-    let rest = Rect::new(floor.x, floor.y, floor.width * share, FLOOR);
-    ui.canvas.fill(rest, 0.0, ui.theme.accent);
-    Ok(())
+    ui.canvas.arc(area, 1.0, DIAL_WIDTH, ui.theme.track)?;
+    ui.canvas.arc(area, share, DIAL_WIDTH, ui.theme.accent)?;
+    let style = TextStyle {
+        size: DIAL_FIGURE,
+        ..TextRole::LargeFigure.style(ui.theme.text, Align::Center)
+    };
+    ui.canvas.text(&format_remaining(left), area, &style)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pictures::{Outcome, quiet_ui, save, theme};
+
+    #[test]
+    #[ignore = "writes pictures to look at"]
+    fn picture_of_the_countdown() -> Outcome {
+        let area = Rect::new(0.0, 0.0, 360.0, 280.0);
+        let started = Instant::now()
+            .checked_sub(Duration::from_mins(20))
+            .ok_or("this PC just started")?;
+        let timer = Timer::start(Duration::from_mins(65), started);
+        save("panel-timer", (area.width, area.height), |canvas| {
+            theme().draw_ground(canvas, area, theme().body_radius)?;
+            draw_countdown(&quiet_ui(canvas, theme()), area.inset(34.0), timer)
+        })
+    }
 }
