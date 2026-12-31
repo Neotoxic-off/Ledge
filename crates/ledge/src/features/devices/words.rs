@@ -1,20 +1,10 @@
-//! Sizes and speeds, short enough for a pill.
+//! Speeds, short enough for a pill.
 
 const KIBIBYTE: u64 = 1 << 10;
 const MEBIBYTE: u64 = 1 << 20;
 const GIBIBYTE: u64 = 1 << 30;
-const TEBIBYTE: u64 = 1 << 40;
 /// A number has three digits at most: the next unit takes over from here.
 const FULL: u64 = 1000;
-
-/// The room on a drive, like Explorer tells it.
-pub fn space_in_words(bytes: u64) -> String {
-    if bytes < FULL * GIBIBYTE {
-        format!("{} GB", bytes / GIBIBYTE)
-    } else {
-        format!("{} TB", short(bytes, TEBIBYTE))
-    }
-}
 
 pub fn speed_in_words(bytes: u64) -> String {
     if bytes < FULL * KIBIBYTE {
@@ -55,12 +45,5 @@ mod tests {
         for (bytes, words) in cases {
             assert_eq!(speed_in_words(bytes), words);
         }
-    }
-
-    #[test]
-    fn room_is_told_in_gigabytes_then_in_terabytes() {
-        assert_eq!(space_in_words(212 * GIBIBYTE), "212 GB");
-        assert_eq!(space_in_words(FULL * GIBIBYTE - 1), "999 GB");
-        assert_eq!(space_in_words(TEBIBYTE * 3 / 2), "1.5 TB");
     }
 }

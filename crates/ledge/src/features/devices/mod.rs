@@ -8,7 +8,10 @@ mod words;
 
 use std::cell::{Cell, Ref, RefCell};
 
-use ledge_core::settings::{BarModules, Module};
+use ledge_core::{
+    downloads::ByteCount,
+    settings::{BarModules, Module},
+};
 use ledge_win::{
     drives::{DriveLetter, FixedDrive},
     shell::Waker,
@@ -26,7 +29,7 @@ use crate::{
 };
 use reader::{Finding, Request, work};
 pub use view::DevicesView;
-use words::{space_in_words, speed_in_words};
+use words::speed_in_words;
 
 /// A part of the PC that a pill shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,7 +105,7 @@ impl Known {
         let system = self.drives.iter().find(|drive| drive.is_system);
         system.map_or_else(
             || "Reading".to_owned(),
-            |drive| format!("{} free", space_in_words(drive.free)),
+            |drive| format!("{} free", ByteCount(drive.free)),
         )
     }
 }

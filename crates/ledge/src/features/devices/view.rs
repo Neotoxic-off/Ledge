@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use ledge_core::downloads::ByteCount;
 use ledge_win::{
     Result,
     canvas::{Align, Rect},
@@ -9,7 +10,7 @@ use ledge_win::{
     traffic::Link,
 };
 
-use super::{Device, Devices, Known, Speeds, fullness, space_in_words, speed_in_words, used};
+use super::{Device, Devices, Known, Speeds, fullness, speed_in_words, used};
 use crate::{
     bar::{Percent, color_of, draw_curve},
     features::{
@@ -197,7 +198,9 @@ fn draw_card(ui: &Ui<'_, '_, DevicesAction>, place: Rect, card: &Card<'_>) -> Re
 
 fn draw_drive(ui: &mut Ui<'_, '_, DevicesAction>, area: Rect, drive: &FixedDrive) -> Result<()> {
     let name = format!("Drive {}", drive.letter);
-    let sizes = [used(drive), drive.total].map(space_in_words).join(" of ");
+    let sizes = [used(drive), drive.total]
+        .map(|bytes| ByteCount(bytes).to_string())
+        .join(" of ");
     // First, so that its light lies under the words.
     ui.region(Slot {
         area,
