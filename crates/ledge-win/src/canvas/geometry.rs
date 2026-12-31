@@ -99,6 +99,18 @@ impl Color {
         Self { alpha, ..self }
     }
 
+    /// The colour on the way to another one, from 0, this one, to 1, the other one.
+    #[must_use]
+    pub fn towards(self, other: Self, part: f32) -> Self {
+        let mix = |from: f32, to: f32| (to - from).mul_add(part, from).clamp(0.0, 1.0);
+        Self::new(
+            mix(self.red, other.red),
+            mix(self.green, other.green),
+            mix(self.blue, other.blue),
+            mix(self.alpha, other.alpha),
+        )
+    }
+
     pub(super) fn to_d2d(self) -> D2D1_COLOR_F {
         D2D1_COLOR_F {
             r: self.red,

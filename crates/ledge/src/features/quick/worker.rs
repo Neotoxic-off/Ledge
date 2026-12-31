@@ -42,7 +42,6 @@ pub enum Command {
     SwitchTheme,
     Snip,
     ShowDesktop,
-    OpenTaskManager,
 }
 
 pub fn run(requests: &Receiver<Request>, reporter: &Reporter<QuickState>, airplane: &Airplane) {
@@ -158,7 +157,6 @@ fn execute(command: Command, airplane: &Airplane) -> Result<()> {
             desktop::start_snip()
         }
         Command::ShowDesktop => desktop::toggle(),
-        Command::OpenTaskManager => desktop::open_task_manager(),
     }
 }
 

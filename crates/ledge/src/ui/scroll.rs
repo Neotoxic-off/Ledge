@@ -1,19 +1,42 @@
 //! The position of a list that is taller than its place.
 
+use std::cell::RefCell;
+
+use ledge_core::spring::Spring;
+
+use super::Motions;
+
 /// Distance of one notch of the wheel.
 const STEP: f32 = 56.0;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Scroll {
     offset: f32,
     /// Heights of the last drawing.
     visible: f32,
     content: f32,
+    /// Where the list is seen, on its way to the offset. `None` until it is drawn.
+    shown: Option<Spring>,
+}
+
+/// Two lists at the same offset are the same, even while one still slides.
+impl PartialEq for Scroll {
+    fn eq(&self, other: &Self) -> bool {
+        (self.offset, self.visible, self.content) == (other.offset, other.visible, other.content)
+    }
 }
 
 impl Scroll {
     pub const fn offset(self) -> f32 {
         self.offset
+    }
+
+    /// Where the list is seen in this drawing.
+    pub fn slide(&mut self, motions: Option<&RefCell<Motions>>) -> f32 {
+        let Some(motions) = motions else {
+            return self.offset;
+        };
+        motions.borrow_mut().scrolled(&mut self.shown, self.offset)
     }
 
     /// Takes the heights of the drawing in progress and keeps the offset inside them.
@@ -44,8 +67,8 @@ impl Scroll {
     }
 
     /// The top and height of the thumb, from 0 to 1. `None` when everything is visible.
-    pub fn thumb(self) -> Option<(f32, f32)> {
-        (self.limit() > 0.0).then(|| (self.offset / self.content, self.visible / self.content))
+    pub fn thumb(self, shown: f32) -> Option<(f32, f32)> {
+        (self.limit() > 0.0).then(|| (shown / self.content, self.visible / self.content))
     }
 
     fn limit(self) -> f32 {
@@ -91,6 +114,6 @@ mod tests {
         scroll.fit(100.0, 150.0);
         assert_eq!(scroll.offset(), 50.0);
         scroll.fit(100.0, 80.0);
-        assert_eq!((scroll.offset(), scroll.thumb()), (0.0, None));
+        assert_eq!((scroll.offset(), scroll.thumb(0.0)), (0.0, None));
     }
 }

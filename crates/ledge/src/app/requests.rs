@@ -6,9 +6,10 @@ use ledge_win::windows_list::{self, WindowId};
 
 use super::{App, on_screen};
 use crate::{
-    bar::{BarRequest, position_of},
+    bar::{Bar, BarRequest, PillKind, position_of},
     desktop::{self, BarApp, Step},
     features::PanelKind,
+    panel::{Host, Origin},
 };
 
 impl App {
@@ -17,6 +18,7 @@ impl App {
         match request {
             BarRequest::Activate(app) => return self.activate(&app),
             BarRequest::OpenMenu(app) => return self.open_app_menu(app),
+            BarRequest::OpenPillMenu(pill) => return self.open_pill_menu(pill),
             BarRequest::ShowWindow(window) => return self.perform(Step::Show(window)),
             BarRequest::CloseWindow(window) => return close(window),
             BarRequest::TogglePanel(panel, pill) => return self.toggle_panel(panel, pill),
@@ -66,20 +68,38 @@ impl App {
         if !is_other && self.panels.toggle(PanelKind::AppMenu) {
             return Ok(());
         }
-        // The menu of another app leaves while this one opens.
-        self.panels.close_all();
-        let origin = self.bar.as_ref().and_then(|bar| bar.icon_origin(&key));
-        let view = self.features.view(PanelKind::AppMenu);
-        let (Some(origin), Some(view)) = (origin, view) else {
+        let Some(view) = self.features.view(PanelKind::AppMenu) else {
             return Ok(());
         };
-        let appearance = self.appearance(PanelKind::AppMenu);
-        let shown = (PanelKind::AppMenu, view);
-        let origin = on_screen(self.screen.as_ref(), origin);
+        self.open_menu((PanelKind::AppMenu, view), |bar| bar.icon_origin(&key))
+    }
+
+    fn open_pill_menu(&mut self, pill: PillKind) -> anyhow::Result<()> {
+        let is_other = self.menu_pill.replace(pill) != Some(pill);
+        if !is_other && self.panels.toggle(PanelKind::PillMenu) {
+            return Ok(());
+        }
+        let shown = (PanelKind::PillMenu, self.features.pill_menu(pill));
+        self.open_menu(shown, |bar| bar.origin(PanelKind::PillMenu, pill))
+    }
+
+    /// The menu of something else leaves while this one opens.
+    fn open_menu(
+        &mut self,
+        shown: (PanelKind, Box<dyn Host>),
+        find: impl FnOnce(&Bar) -> Option<Origin<'_>>,
+    ) -> anyhow::Result<()> {
+        self.panels.close_all();
+        let kind = shown.0;
+        let appearance = self.appearance(kind);
+        let Some(origin) = self.bar.as_ref().and_then(find) else {
+            return Ok(());
+        };
+        let place = on_screen(self.screen.as_ref(), origin);
         self.panels
-            .open(&self.compositor, &origin, shown, appearance)?;
+            .open(&self.compositor, &place, shown, appearance)?;
         // Windows may refuse the keyboard; the mouse still works.
-        let _has_focus = self.panels.focus(PanelKind::AppMenu);
+        let _has_focus = self.panels.focus(kind);
         Ok(())
     }
 

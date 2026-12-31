@@ -38,9 +38,12 @@ choices! {
         Look => "Look",
         Settings => "Settings",
         Updates => "Updates",
+        Processor => "Processor",
+        Memory => "Memory",
         ContextMenu => "Right-click menu",
         AltTab => "Alt+Tab",
         AppMenu => "App menu",
+        PillMenu => "Pill menu",
     }
 }
 

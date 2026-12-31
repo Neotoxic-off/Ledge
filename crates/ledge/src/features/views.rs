@@ -6,6 +6,7 @@ use jiff::ZonedDateTime;
 
 use super::{
     AppMenuView, Features, PanelKind,
+    activity::{ActivityView, Part},
     ai_usage::AiUsageView,
     calculator::CalculatorView,
     calendar::CalendarView,
@@ -18,6 +19,7 @@ use super::{
     notes::NotesView,
     notifications::NotificationsView,
     phone::PhoneView,
+    pill_menu::PillMenuView,
     power::PowerView,
     quick::QuickView,
     session::SessionView,
@@ -30,7 +32,10 @@ use super::{
     tools::is_available,
     updates::UpdatesView,
 };
-use crate::panel::{Host, Hosted};
+use crate::{
+    bar::PillKind,
+    panel::{Host, Hosted},
+};
 
 impl Features {
     /// `None` for a panel that has no view, or that is switched off.
@@ -41,6 +46,12 @@ impl Features {
         self.own_view(kind)
             .or_else(|| self.connected_view(kind))
             .or_else(|| self.windows_view(kind))
+    }
+
+    /// The menu of a pill, which must be known to open it.
+    pub fn pill_menu(&self, pill: PillKind) -> Box<dyn Host> {
+        let shared = (Rc::clone(&self.preferences), Rc::clone(&self.outbox));
+        Hosted::boxed(PillMenuView::new(pill, Rc::clone(&self.activity), shared))
     }
 
     /// The tools of Ledge itself.
@@ -97,6 +108,8 @@ impl Features {
             PanelKind::Notifications => {
                 Hosted::boxed(NotificationsView::new(Rc::clone(&self.notifications)))
             }
+            PanelKind::Processor => self.activity_view(Part::Processor),
+            PanelKind::Memory => self.activity_view(Part::Memory),
             PanelKind::Power => Hosted::boxed(PowerView::new(Rc::clone(&self.power))),
             PanelKind::QuickSettings => Hosted::boxed(QuickView::new(Rc::clone(&self.quick))),
             PanelKind::Sound => Hosted::boxed(SoundView::new(Rc::clone(&self.sound))),
@@ -117,6 +130,11 @@ impl Features {
             _ => return None,
         };
         Some(view)
+    }
+
+    fn activity_view(&self, part: Part) -> Box<dyn Host> {
+        let (activity, icons) = (Rc::clone(&self.activity), Rc::clone(&self.icons));
+        Hosted::boxed(ActivityView::new(activity, icons, part))
     }
 
     fn day_sources(&self) -> DaySources {

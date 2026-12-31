@@ -66,7 +66,7 @@ pub use layout::to_pixels;
 use layout::{BAR_HEIGHT, EDGE_GAP, beside, row, width_of_row};
 use leaving::brink_of;
 pub use live::{LivePill, Percent, Picture};
-pub use meter::{Form, HISTORY, Meter};
+pub use meter::{Form, HISTORY, Meter, draw_history};
 use pill::Pill;
 pub use pill::PillKind;
 use preview::{Card, Preview, Shown, fitting, size_of};

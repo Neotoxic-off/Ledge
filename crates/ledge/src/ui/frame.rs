@@ -3,6 +3,8 @@
 mod editing;
 mod editor;
 
+use std::cell::RefCell;
+
 use ledge_core::style::Style;
 use ledge_win::{
     Result,
@@ -11,7 +13,8 @@ use ledge_win::{
 };
 
 use super::{
-    Attention, Control, Point, Role, Scroll, Slot, TextRole, Theme, draw_hover, draw_icon,
+    Attention, Control, Motions, Moving, Point, Role, Scroll, Slot, TextRole, Theme, draw_hover,
+    draw_icon,
     skin::{
         ValueLabel, button_radius, draw_button, draw_row, draw_signed_slider, draw_slider,
         draw_switch, draw_toggle, slider_shape,
@@ -38,6 +41,8 @@ pub struct Ui<'frame, 'painter, A> {
     must_repeat: bool,
     /// The strength of the light under the pointer: 1 is the usual one.
     glow: f32,
+    /// `None` for a drawing where nothing slides.
+    motions: Option<&'frame RefCell<Motions>>,
 }
 
 impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
@@ -49,12 +54,19 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
             controls: Vec::new(),
             must_repeat: false,
             glow: 1.0,
+            motions: None,
         }
     }
 
     /// For a light that grows, or that answers to a press.
     pub const fn with_glow(mut self, glow: f32) -> Self {
         self.glow = glow;
+        self
+    }
+
+    /// What changed since the last drawing slides to its new state.
+    pub const fn with_motions(mut self, motions: &'frame RefCell<Motions>) -> Self {
+        self.motions = Some(motions);
         self
     }
 
@@ -200,7 +212,8 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
 
     /// A label with its state, on or off.
     pub fn toggle(&mut self, slot: Slot<'_, A>, is_on: bool) -> Result<()> {
-        draw_toggle(self.canvas, self.theme, slot.area, (slot.name, is_on))?;
+        let part = self.switched(slot.area, is_on);
+        draw_toggle(self.canvas, self.theme, slot.area, (slot.name, is_on, part))?;
         self.record(slot, Role::Toggle { is_on });
         Ok(())
     }
@@ -213,7 +226,8 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
 
     /// A track with a knob on the right of `place`. The caller draws the words of the row.
     pub fn switch(&mut self, slot: Slot<'_, A>, place: Rect, is_on: bool) {
-        draw_switch(self.canvas, self.theme, place, is_on);
+        let part = self.switched(slot.area, is_on);
+        draw_switch(self.canvas, self.theme, place, part);
         self.record(slot, Role::Toggle { is_on });
     }
 
@@ -247,25 +261,20 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
 
     /// A large tile, which takes a little of the accent when it is on. The caller draws its content after this call.
     pub fn tinted(&mut self, slot: Slot<'_, A>, is_on: bool) {
-        let fill = if is_on {
-            self.theme.accent.with_alpha(TINT_ALPHA)
-        } else {
-            self.theme.raised
-        };
+        let tint = self.theme.accent.with_alpha(TINT_ALPHA);
+        let part = self.switched(slot.area, is_on);
+        let fill = self.theme.raised.towards(tint, part);
         self.canvas.fill(slot.area, self.theme.control_radius, fill);
         self.record(slot, Role::Choice { is_selected: is_on });
     }
 
     /// A small tile, which the accent fills when it is on. Returns the colour of what the caller draws on it.
     pub fn filled_tile(&mut self, slot: Slot<'_, A>, is_on: bool) -> Color {
-        let (fill, ink) = if is_on {
-            (self.theme.accent, self.theme.on_accent)
-        } else {
-            (self.theme.raised, self.theme.text)
-        };
+        let part = self.switched(slot.area, is_on);
+        let fill = self.theme.raised.towards(self.theme.accent, part);
         self.canvas.fill(slot.area, self.theme.control_radius, fill);
         self.record(slot, Role::Choice { is_selected: is_on });
-        ink
+        self.theme.text.towards(self.theme.on_accent, part)
     }
 
     /// Draws a list of the given height in an area, scrolled.
@@ -277,7 +286,8 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
         draw: impl FnOnce(&mut Self, Rect) -> Result<()>,
     ) -> Result<()> {
         scroll.fit(area.height, content_height);
-        let content = Rect::new(area.x, area.y - scroll.offset(), area.width, content_height);
+        let shown = scroll.slide(self.motions);
+        let content = Rect::new(area.x, area.y - shown, area.width, content_height);
         let first = self.controls.len();
         let pointer = self.attention.pointer;
         // A control hidden behind the edge of the list must not light up.
@@ -288,7 +298,7 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
         drawn?;
         self.reveal_focus(first, content.y, scroll);
         self.clip_controls(first, area);
-        self.draw_thumb(area, *scroll);
+        self.draw_thumb(area, scroll.thumb(shown));
         Ok(())
     }
 
@@ -322,8 +332,8 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
         }
     }
 
-    fn draw_thumb(&self, area: Rect, scroll: Scroll) {
-        if let Some((top, height)) = scroll.thumb() {
+    fn draw_thumb(&self, area: Rect, shown: Option<(f32, f32)>) {
+        if let Some((top, height)) = shown {
             let thumb = Rect::new(
                 area.right() + THUMB_GAP,
                 area.y + area.height * top,
@@ -332,6 +342,30 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
             );
             self.canvas.fill(thumb, THUMB_WIDTH / 2.0, self.theme.faint);
         }
+    }
+
+    /// The light of a control that the pointer has left. Called once everything is drawn.
+    pub fn fade_light(&self) {
+        let left = self.motions.and_then(|one| one.borrow().leaving_light());
+        if let Some((area, radius)) = left {
+            draw_hover(self.canvas, self.theme, area, (radius, self.glow));
+        }
+    }
+
+    /// A length from 0 to 1 in a row of a list, on its way to `length`.
+    pub fn eased(&self, row: usize, area: Rect, length: f32) -> f32 {
+        self.slide(Moving::Length(row), area, length)
+    }
+
+    /// How far the next control is from off, 0, to on, 1.
+    fn switched(&self, area: Rect, is_on: bool) -> f32 {
+        let goal = if is_on { 1.0 } else { 0.0 };
+        self.slide(Moving::Switch(self.controls.len()), area, goal)
+    }
+
+    fn slide(&self, moving: Moving, area: Rect, goal: f32) -> f32 {
+        self.motions
+            .map_or(goal, |one| one.borrow_mut().eased(moving, area, goal))
     }
 
     /// Completes the last control for a screen reader, when one listens.
@@ -353,7 +387,10 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
     fn record_shaped(&mut self, slot: Slot<'_, A>, role: Role, (shape, radius): (Rect, f32)) {
         let is_pointed = |point: Point| point.is_in(slot.area);
         if self.attention.pointer.is_some_and(is_pointed) {
-            draw_hover(self.canvas, self.theme, shape, (radius, self.glow));
+            let (area, corners) = self.motions.map_or((shape, radius), |motions| {
+                motions.borrow_mut().light_to((shape, radius))
+            });
+            draw_hover(self.canvas, self.theme, area, (corners, self.glow));
         }
         let has_focus = self.attention.focus == Some(self.controls.len());
         if has_focus && self.attention.shows_focus {

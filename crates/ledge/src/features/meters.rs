@@ -1,42 +1,46 @@
 //! The load of the PC, read again at each beat of the guardian while the bar shows it.
 
 use std::{
-    cell::Cell,
+    cell::RefCell,
     time::{Duration, Instant},
 };
 
 use ledge_win::load::{self, ProcessorTimes};
 
+use super::{PanelKind, activity::Load};
 use crate::bar::{Form, HISTORY, Meter, Percent};
 
 /// A little less than the time between two beats, so that none is skipped.
 const PERIOD: Duration = Duration::from_millis(1500);
+const MEBIBYTE: u64 = 1 << 20;
 const GIBIBYTE: u64 = 1 << 30;
 
 #[derive(Default)]
 pub struct Meters {
-    latest: Cell<Option<Reading>>,
+    latest: RefCell<Option<Reading>>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Reading {
     taken: Instant,
     /// `None` when Windows does not say.
     times: Option<ProcessorTimes>,
-    memory: Percent,
     /// In bytes.
     memory_used: u64,
-    /// The latest one is the last.
-    processor: [Percent; HISTORY],
+    memory_total: u64,
+    /// The latest one is the last, as for the processor.
+    memory: Vec<Percent>,
+    processor: Vec<Percent>,
 }
 
 impl Meters {
     pub fn memory(&self) -> Meter {
         let reading = self.read();
         Meter {
+            panel: PanelKind::Memory,
             name: "Memory",
             sign: '\u{EEA0}',
-            load: reading.memory,
+            load: latest(&reading.memory),
             form: Form::Ring(gigabytes(reading.memory_used)),
         }
     }
@@ -44,43 +48,88 @@ impl Meters {
     pub fn processor(&self) -> Meter {
         let history = self.read().processor;
         Meter {
+            panel: PanelKind::Processor,
             name: "Processor",
             sign: '\u{E950}',
-            load: history[HISTORY - 1],
+            load: latest(&history),
             form: Form::Trace(history),
+        }
+    }
+
+    pub fn memory_load(&self) -> Load {
+        let reading = self.read();
+        let words = [reading.memory_used, reading.memory_total].map(bytes_in_words);
+        Load {
+            history: reading.memory,
+            detail: Some(words.join(" of ")),
+        }
+    }
+
+    pub fn processor_load(&self) -> Load {
+        Load {
+            history: self.read().processor,
+            detail: None,
         }
     }
 
     /// Both meters share a reading, so they change together.
     fn read(&self) -> Reading {
         let now = Instant::now();
-        let known = self.latest.get();
-        let reading = known
-            .filter(|reading| now < reading.taken + PERIOD)
-            .unwrap_or_else(|| take(known, now));
-        self.latest.set(Some(reading));
-        reading
+        let mut known = self.latest.borrow_mut();
+        let is_old = |reading: &Reading| now >= reading.taken + PERIOD;
+        if known.as_ref().is_none_or(is_old) {
+            *known = Some(take(known.take(), now));
+        }
+        known.clone().unwrap_or_else(|| take(None, now))
     }
 }
 
 fn take(earlier: Option<Reading>, now: Instant) -> Reading {
     let times = load::processor_times().ok();
     let spent = earlier
-        .and_then(|earlier| earlier.times)
+        .as_ref()
+        .and_then(|reading| reading.times)
         .zip(times)
-        .map(|(earlier, latest)| latest.since(earlier));
-    let memory = load::memory().map(|memory| (memory.used, memory.total));
-    let (used, total) = memory.unwrap_or_default();
-    let (busy, all) = spent.unwrap_or_default();
-    let mut processor = earlier.map_or_else(|| [Percent::of(0.0); HISTORY], |one| one.processor);
-    processor.rotate_left(1);
-    processor[HISTORY - 1] = Percent::of_total(busy, all);
+        .map(|(before, after)| after.since(before));
+    let sizes = load::memory().map(|memory| (memory.used, memory.total));
+    let (used, total) = sizes.unwrap_or_default();
+    let (memory, processor) = earlier
+        .map(|reading| (reading.memory, reading.processor))
+        .unwrap_or_default();
     Reading {
         taken: now,
         times,
-        memory: Percent::of_total(used, total),
         memory_used: used,
-        processor,
+        memory_total: total,
+        memory: pushed(memory, Some(Percent::of_total(used, total))),
+        // The first reading has nothing to compare with.
+        processor: pushed(
+            processor,
+            spent.map(|(busy, all)| Percent::of_total(busy, all)),
+        ),
+    }
+}
+
+/// The oldest one leaves once the graph is full.
+fn pushed(history: Vec<Percent>, latest: Option<Percent>) -> Vec<Percent> {
+    let mut next = history;
+    next.extend(latest);
+    let excess = next.len().saturating_sub(HISTORY);
+    next.drain(..excess);
+    next
+}
+
+/// Nothing is busy before the first reading.
+fn latest(history: &[Percent]) -> Percent {
+    history.last().copied().unwrap_or(Percent::of(0.0))
+}
+
+/// In megabytes below one gigabyte.
+pub fn bytes_in_words(bytes: u64) -> String {
+    if bytes < GIBIBYTE {
+        format!("{} MB", bytes / MEBIBYTE)
+    } else {
+        gigabytes(bytes)
     }
 }
 
@@ -101,14 +150,25 @@ mod tests {
     }
 
     #[test]
-    fn a_new_reading_pushes_the_others_to_the_left() {
-        let now = Instant::now();
-        let first = take(None, now);
-        let marked = Reading {
-            processor: [Percent::of(0.4); HISTORY],
-            ..first
-        };
-        let next = take(Some(marked), now);
-        assert_eq!(next.processor[..HISTORY - 1], marked.processor[1..]);
+    fn small_sizes_are_told_in_megabytes() {
+        assert_eq!(bytes_in_words(GIBIBYTE - 1), "1023 MB");
+        assert_eq!(bytes_in_words(GIBIBYTE), "1.0 GB");
+    }
+
+    #[test]
+    fn a_new_reading_pushes_the_oldest_one_out() {
+        let few = pushed(vec![Percent::of(0.1)], Some(Percent::of(0.2)));
+        assert_eq!(few, [Percent::of(0.1), Percent::of(0.2)]);
+        let full = pushed(vec![Percent::of(0.4); HISTORY], Some(Percent::of(0.9)));
+        assert_eq!((full.len(), latest(&full)), (HISTORY, Percent::of(0.9)));
+        assert_eq!(pushed(Vec::new(), None), []);
+    }
+
+    #[test]
+    fn the_processor_is_known_from_the_second_reading_on() {
+        let first = take(None, Instant::now());
+        assert_eq!((first.memory.len(), first.processor.len()), (1, 0));
+        let second = take(Some(first), Instant::now());
+        assert_eq!((second.memory.len(), second.processor.len()), (2, 1));
     }
 }

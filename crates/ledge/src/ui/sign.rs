@@ -19,6 +19,12 @@ pub const fn sign_of(panel: Panel) -> char {
         Panel::Call => '\u{E717}',
         Panel::Downloads => '\u{E896}',
         Panel::Updates => '\u{E895}',
+        Panel::Sound => '\u{E767}',
+        Panel::Power => '\u{E7E8}',
+        Panel::Notifications => '\u{EA8F}',
+        Panel::QuickSettings => '\u{E9E9}',
+        Panel::Processor => '\u{E950}',
+        Panel::Memory => '\u{EEA0}',
         Panel::Look => '\u{E790}',
         _ => '\u{E713}',
     }

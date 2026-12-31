@@ -3,6 +3,7 @@
 //! Each folder holds a state fed by a worker, and the view that shows it. The state is shared
 //! through an `Rc`: the interface runs on one thread.
 
+mod activity;
 mod ai_usage;
 mod app_signs;
 mod apps;
@@ -25,6 +26,7 @@ mod notes;
 mod notifications;
 mod outbox;
 mod phone;
+mod pill_menu;
 mod placement;
 mod pointers;
 mod power;
@@ -70,6 +72,7 @@ use crate::{
     panel::{Appearance, allowed_motion},
     preferences::Preferences,
 };
+use activity::Activity;
 use ai_usage::AiUsage;
 pub use app_signs::{AppSigns, Badge, WindowSign};
 pub use apps::Readout;
@@ -84,7 +87,6 @@ use downloads::Downloads;
 use input_language::InputLanguages;
 use look::Looks;
 use mail::Mail;
-use meters::Meters;
 use music::Music;
 use notes::Notes;
 pub use notifications::{Banner, Notice, Notifications, Unseen};
@@ -141,7 +143,7 @@ pub struct Features {
     start: Rc<Start>,
     planner: Rc<Planner>,
     timers: Rc<Timers>,
-    meters: Meters,
+    activity: Rc<Activity>,
     languages: InputLanguages,
     notes: Rc<Notes>,
     calculator: Rc<Calculator>,
@@ -186,7 +188,7 @@ impl Features {
             start: Rc::new(Start::open(folder, waker, &preferences)),
             planner: Rc::new(Planner::open(folder, waker)),
             timers: Rc::new(Timers::new(Rc::clone(&outbox), Rc::clone(&alarm))),
-            meters: Meters::default(),
+            activity: Rc::new(Activity::start(waker)),
             languages: InputLanguages::default(),
             alarm,
             notes: Rc::new(Notes::start(folder, waker)),
@@ -228,6 +230,7 @@ impl Features {
         self.start.poll();
         self.timers.poll();
         self.notes.poll();
+        self.activity.poll();
         self.ai_usage.poll();
         self.startup.poll();
         self.apps.poll();

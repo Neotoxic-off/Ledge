@@ -7,7 +7,7 @@ use ledge_win::Result;
 
 use super::{
     Features, PanelKind, TrayItem, input_language, mail::MAIL_ICON, phone::PHONE_ICON,
-    quick::Command, sound::Channel, tools::is_available, updates::UPDATE_ICON,
+    sound::Channel, tools::is_available, updates::UPDATE_ICON,
 };
 use crate::bar::{LivePill, Meter, PanelSign, PillKind, Status, StatusAction, ToolSign};
 
@@ -36,10 +36,6 @@ impl Features {
         match action {
             StatusAction::ClickTray(key, button) => self.tray.click(key, button),
             StatusAction::NextLanguage => input_language::use_next(),
-            StatusAction::OpenTaskManager => {
-                self.quick.run(Command::OpenTaskManager);
-                Ok(())
-            }
         }
     }
 
@@ -50,8 +46,8 @@ impl Features {
     /// The load of the PC, for the two pills that show it.
     pub fn meter(&self, pill: PillKind) -> Option<Meter> {
         match pill {
-            PillKind::Memory => Some(self.meters.memory()),
-            PillKind::Processor => Some(self.meters.processor()),
+            PillKind::Memory => Some(self.activity.meters.memory()),
+            PillKind::Processor => Some(self.activity.meters.processor()),
             _ => None,
         }
     }

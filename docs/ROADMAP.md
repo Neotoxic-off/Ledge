@@ -53,8 +53,9 @@ run. A status above `todo` says nothing more until they have.
 | Running apps, focused app, window count | 1 | done (focus mark never seen) |
 | Parts of the bar can be moved by hand, or from the keyboard | 2 | built |
 | Bar at the top or at the bottom | 2 | built |
+| + A click on the memory or the processor opens its panel: load, history, busiest programs, end one, open the Task Manager | 2 | built |
 | Temporary pills: call, timer, downloads, message, login code, session to restore | 2 | built |
-| Right-click on the bar opens the settings | 2 | built |
+| Right-click on a pill opens its menu: what goes with it, hide it, settings | 2 | built |
 | Steps aside for a full-screen game or video | 2 | built |
 | + Hides when it is not used, and comes back at the edge of the screen | 2 | built |
 | + Light or dark colours for Windows, from the quick settings | 2 | built |

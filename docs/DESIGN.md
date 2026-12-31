@@ -94,6 +94,7 @@ Ledger state colours: danger `#C9302C`, ok = light Moss, warn = light Amber. The
 | Calm open | 520 | 45.6 (critical) | 90% at 171 ms, no overshoot |
 | Close, both modes | 700 | 52.9 (critical) | about 10% of the height left at 150 ms |
 | Quick (press, marker, toggle, reordered neighbours) | 900 | 54 | 90% at 114 ms |
+- **Changes in a panel.** Nothing jumps: switches and tiles slide from one state to the other, a list slides to where the wheel sends it, the light of the pointer glides from one control to the next and fades when it leaves. All on the quick spring, for every panel (`ui/motions.rs`).
 - **Opening.** The panel grows from 0.92 to 1 around the top of its pill and fades in, both on one spring.
 - **Hiding.** The bar slides out of the screen 2.5 s after its last use and slides back when the pointer touches the edge. It stays while a panel is open. Without the setting it keeps a strip of the screen for itself.
 - **Pointer.** The light of the pointer has the shape of the control: a circle for an icon, a capsule for a button and a slider, the radius of the row for a row.
@@ -116,6 +117,7 @@ All: title 20/600 top left where listed, optional Back 32 at its left, no logo, 
 | Clock, timer, alarm | 400x440 | Three text tabs; figure 56; timer: figure is editable in place, presets 1 5 10 25; remaining = ring of 212 that empties around the figure; alarm rows 56 + toggle. MA: Start or Pause |
 | Calculator | 322x412 | Figure 32 right, expression 14 over it (104 high); keys 4x5 of 68x48, gap 6; digits `s2`, operators `s1`, equals accent. History by scrolling the display. MA: = |
 | Music | 420x276, 420x640 with lyrics | Cover 132 r 8 left, title 20/600 two lines, artist 14; seek row 32 with both times; controls 44 / 56 / 44; output device line. Cover colour is not used on the panel. MA: Play/Pause. Lyrics 20/30, current line `text1`, others `text3` |
+| Processor, memory | 380x526 | Name 20 left, percent 32 right. Card 84 with the last 24 readings. Detail line. Six rows of 44: icon 26, name, value, end 32; the ground of a row is as long as its part of the busiest one. Ending asks in the row, with Keep where the first click was; a program of Windows has no end button. Button: Open Task Manager. Read each second, only while open |
 | Downloads | 400x var | Row 72: name (middle ellipsis), "414 MB of 1.2 GB, 17 s left"; ring 40 around the icon; pause and cancel 32 right. Finished: Open folder. MA: Pause all |
 | Sound | 400x var | Output list (radio rows 44), master slider 56, app rows 56: icon 24, slider, mute; input list with a live level line 4. MA: none |
 | Discord call | 360x var | Time 32, members rows 44: speaking = 3 px `ok` bar left + "speaking"; mic, deafen 44 with state words; volume per member on hover or focus. MA: Hang up, `danger` with Ink text |

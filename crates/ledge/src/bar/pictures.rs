@@ -35,16 +35,18 @@ fn meters() -> [Content; 2] {
     });
     [
         Content::Meter(Meter {
+            panel: PanelKind::Memory,
             name: "Memory",
             sign: '\u{EEA0}',
             load: Percent::of(0.84),
             form: Form::Ring("27.0 GB".to_owned()),
         }),
         Content::Meter(Meter {
+            panel: PanelKind::Processor,
             name: "Processor",
             sign: '\u{E950}',
             load: Percent::of(0.41),
-            form: Form::Trace(loads.map(Percent::of)),
+            form: Form::Trace(loads.map(Percent::of).to_vec()),
         }),
     ]
 }

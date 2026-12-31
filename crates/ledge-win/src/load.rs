@@ -69,7 +69,7 @@ pub fn memory() -> Result<MemoryUse> {
     })
 }
 
-fn ticks(time: FILETIME) -> u64 {
+pub(crate) fn ticks(time: FILETIME) -> u64 {
     (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime)
 }
 

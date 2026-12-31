@@ -5,7 +5,8 @@ use ledge_win::{
     canvas::{Align, Color, Rect, TextStyle},
 };
 
-use super::{content::PillAction, layout::BAR_HEIGHT, live::Percent, status::StatusAction};
+use super::{content::PillAction, layout::BAR_HEIGHT, live::Percent};
+use crate::features::PanelKind;
 use crate::ui::{Slot, TextRole, Theme, Ui};
 
 /// How many readings a trace shows.
@@ -32,6 +33,8 @@ const FULL: u8 = 95;
 /// Two equal meters look the same, so nothing is redrawn.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Meter {
+    /// What a click opens.
+    pub panel: PanelKind,
     /// What screen readers and the name bubble say.
     pub name: &'static str,
     pub sign: char,
@@ -44,7 +47,7 @@ pub enum Form {
     /// A ring that fills, for what is used up, with the amount in words.
     Ring(String),
     /// The last readings, the latest on the right, for what changes all the time.
-    Trace([Percent; HISTORY]),
+    Trace(Vec<Percent>),
 }
 
 impl Meter {
@@ -61,7 +64,7 @@ impl Meter {
         ui.region(Slot {
             area: Rect::new(0.0, 0.0, self.width(), BAR_HEIGHT).inset(INSET),
             name: &format!("{}: {value}", self.name),
-            action: PillAction::Status(StatusAction::OpenTaskManager),
+            action: PillAction::TogglePanel(self.panel),
         });
         let left = match &self.form {
             Form::Ring(detail) => {
@@ -89,10 +92,7 @@ impl Meter {
     }
 
     fn draw_trace(&self, ui: &Ui<'_, '_, PillAction>, history: &[Percent]) -> Result<()> {
-        let (canvas, points) = (ui.canvas, points_of(history));
-        let color = color_of(self.load, ui.theme);
-        canvas.fill_under(&points, TRACE, color.with_alpha(TRACE_GROUND))?;
-        canvas.trace(&points, TRACE_WIDTH, color)?;
+        draw_history(ui, history, TRACE)?;
         self.draw_sign(ui, SIGN, SIGN_SIZE)
     }
 
@@ -107,15 +107,28 @@ impl Meter {
     }
 }
 
-/// Where each reading stands, from left to right.
-fn points_of(history: &[Percent]) -> Vec<(f32, f32)> {
-    let count = u16::try_from(history.len().saturating_sub(1)).unwrap_or(1);
-    let step = TRACE.width / f32::from(count.max(1));
-    let lefts = std::iter::successors(Some(TRACE.x), |left| Some(left + step));
-    lefts
-        .zip(history)
-        .map(|(left, load)| (left, TRACE.height.mul_add(-load.part(), TRACE.bottom())))
-        .collect()
+/// The last readings as a line, coloured after the latest one.
+pub fn draw_history<A>(ui: &Ui<'_, '_, A>, history: &[Percent], area: Rect) -> Result<()> {
+    let points = points_of(history, area);
+    let latest = history.last().copied().unwrap_or(Percent::of(0.0));
+    let color = color_of(latest, ui.theme);
+    let ground = color.with_alpha(TRACE_GROUND);
+    ui.canvas.fill_under(&points, area, ground)?;
+    ui.canvas.trace(&points, TRACE_WIDTH, color)
+}
+
+/// Where each reading stands. The latest one is at the right, and a short history leaves room for
+/// what is not known at the left.
+fn points_of(history: &[Percent], area: Rect) -> Vec<(f32, f32)> {
+    let last = u16::try_from(HISTORY - 1).unwrap_or(1);
+    let step = area.width / f32::from(last);
+    let rights = std::iter::successors(Some(area.right()), |right| Some(right - step));
+    let mut points: Vec<_> = rights
+        .zip(history.iter().rev())
+        .map(|(x, load)| (x, area.height.mul_add(-load.part(), area.bottom())))
+        .collect();
+    points.reverse();
+    points
 }
 
 fn color_of(load: Percent, theme: Theme) -> Color {
@@ -131,12 +144,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_trace_goes_from_side_to_side_and_up_with_the_load() {
-        let points = points_of(&[Percent::of(0.0), Percent::of(0.5), Percent::of(1.0)]);
-        let middle = TRACE.y + TRACE.height / 2.0;
-        assert_eq!(points[0], (TRACE.x, TRACE.bottom()));
-        assert_eq!(points[1], (TRACE.x + TRACE.width / 2.0, middle));
-        assert_eq!(points[2], (TRACE.right(), TRACE.y));
-        assert_eq!(points_of(&[]), []);
+    fn a_trace_ends_at_the_right_and_goes_up_with_the_load() {
+        let area = Rect::new(20.0, 100.0, 230.0, 60.0);
+        let known = [0.0, 0.5, 1.0].map(Percent::of);
+        let points = [(230.0, 160.0), (240.0, 130.0), (250.0, 100.0)];
+        assert_eq!(points_of(&known, area), points);
+        assert_eq!(points_of(&[], area), []);
     }
 }

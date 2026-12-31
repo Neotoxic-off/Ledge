@@ -53,6 +53,8 @@ pub enum PillAction {
     ActivateApp(usize),
     NewInstance(usize),
     OpenMenu(usize),
+    /// The menu of the pill itself.
+    OpenPillMenu,
     /// The wheel turned; positive steps go up.
     TurnVolume(f32),
     /// The wheel turned over an application with Ctrl.

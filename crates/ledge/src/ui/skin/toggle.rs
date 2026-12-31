@@ -26,7 +26,7 @@ pub fn draw_toggle(
     canvas: &Canvas,
     theme: Theme,
     area: Rect,
-    (name, is_on): (&str, bool),
+    (name, is_on, part): (&str, bool, f32),
 ) -> Result<()> {
     let is_pressed_key = theme.style == Style::Keybed && is_on;
     draw_row(canvas, theme, area, is_pressed_key);
@@ -40,7 +40,7 @@ pub fn draw_toggle(
     );
     canvas.text(name, label, &TextRole::Label.style(theme.text, Align::Left))?;
     if theme.style == Style::Glass {
-        draw_switch(canvas, theme, texts, is_on);
+        draw_switch(canvas, theme, texts, part);
         return Ok(());
     }
     let (word, color) = if is_on {
@@ -51,19 +51,16 @@ pub fn draw_toggle(
     canvas.text(word, texts, &TextRole::Caption.style(color, Align::Right))
 }
 
-/// A track with a knob, on the right: the side of the knob tells the state without the colour.
-pub fn draw_switch(canvas: &Canvas, theme: Theme, area: Rect, is_on: bool) {
+/// A track with a knob, on the right. `part` goes from 0, off, to 1, on: the side of the knob tells the state without the colour.
+pub fn draw_switch(canvas: &Canvas, theme: Theme, area: Rect, part: f32) {
     let track = Rect::new(
         area.right() - TRACK.0,
         area.y + (area.height - TRACK.1) / 2.0,
         TRACK.0,
         TRACK.1,
     );
-    let (color, shift) = if is_on {
-        (theme.accent, TRACK.0 - TRACK.1)
-    } else {
-        (theme.track, 0.0)
-    };
+    let color = theme.track.towards(theme.accent, part);
+    let shift = (TRACK.0 - TRACK.1) * part;
     canvas.fill(track, TRACK.1 / 2.0, color);
     let knob = Rect::new(track.x + shift, track.y, TRACK.1, TRACK.1).inset(KNOB_INSET);
     let shadow = Rect::new(knob.x, knob.y + 1.0, knob.width, knob.height);

@@ -41,6 +41,7 @@ pub mod pointer_hook;
 pub mod pointers;
 pub mod power;
 pub mod process;
+pub mod programs;
 pub mod question;
 pub mod radios;
 mod registry;

@@ -10,10 +10,7 @@ use std::{
 use windows::{
     Win32::{
         Foundation::{FARPROC, HMODULE, HWND, LPARAM, WPARAM},
-        System::{
-            LibraryLoader::{GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW},
-            SystemInformation::GetWindowsDirectoryW,
-        },
+        System::LibraryLoader::{GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW},
         UI::WindowsAndMessaging::{
             EnumChildWindows, EnumWindows, GetClassNameW, GetWindowThreadProcessId, HHOOK,
             HOOKPROC, PostThreadMessageW, SetWindowsHookExW, WH_GETMESSAGE, WM_NULL,
@@ -26,7 +23,7 @@ use ledge_hook::protocol::HOOK_PROCEDURE;
 
 use crate::{
     Error, Result,
-    process::{Elevation, Process, ProcessId},
+    process::{Elevation, Process, ProcessId, windows_folder},
     taskbar::explorer_process,
     windows_list::WindowId,
 };
@@ -38,7 +35,6 @@ const VIEW_CLASS: &str = "SHELLDLL_DefView";
 /// Folder windows, and the two windows that can hold the icons of the desktop.
 const HOST_CLASSES: [&str; 3] = ["CabinetWClass", "Progman", "WorkerW"];
 const CLASS_NAME_CAPACITY: usize = 64;
-const PATH_CAPACITY: usize = 260;
 
 /// The process that owns the desktop, or `None` while Explorer is not running.
 #[must_use]
@@ -209,14 +205,6 @@ pub(super) fn is_explorer(process: ProcessId) -> bool {
                 .eq_ignore_ascii_case(folder.join(PROGRAM).as_os_str())
         });
     is_genuine && matches!(process.elevation(), Ok(Elevation::Standard))
-}
-
-fn windows_folder() -> Option<PathBuf> {
-    let mut buffer = [0_u16; PATH_CAPACITY];
-    // SAFETY: the buffer outlives the call, which receives its length.
-    let length = unsafe { GetWindowsDirectoryW(Some(&mut buffer)) };
-    let name = buffer.get(..usize::try_from(length).ok()?)?;
-    (!name.is_empty()).then(|| PathBuf::from(String::from_utf16_lossy(name)))
 }
 
 /// The process and the thread of a window. Both are zero when it is gone.

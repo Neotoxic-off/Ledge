@@ -26,7 +26,6 @@ use super::{
 };
 use crate::{
     desktop::AppKey,
-    features::PanelKind,
     ui::{Attention, Control, Place, Point, Theme, Ui, control_at, control_with_id, tree},
 };
 pub use kind::PillKind;
@@ -417,7 +416,7 @@ fn on_click(action: Option<PillAction>, button: Button) -> Option<PillAction> {
         (Some(PillAction::Desktops(_)), Button::Right) => {
             Some(PillAction::Desktops(DesktopAction::OpenTaskView))
         }
-        (_, Button::Right) => Some(PillAction::TogglePanel(PanelKind::Settings)),
+        (_, Button::Right) => Some(PillAction::OpenPillMenu),
         (_, Button::Middle) => None,
     }
 }
@@ -432,16 +431,13 @@ mod tests {
         assert_eq!(on_app(Button::Left), Some(PillAction::ActivateApp(2)));
         assert_eq!(on_app(Button::Middle), Some(PillAction::NewInstance(2)));
         assert_eq!(on_app(Button::Right), Some(PillAction::OpenMenu(2)));
-        let settings = Some(PillAction::TogglePanel(PanelKind::Settings));
-        assert_eq!(
-            on_click(Some(PillAction::ToggleTray), Button::Right),
-            settings
-        );
+        let menu = Some(PillAction::OpenPillMenu);
+        assert_eq!(on_click(Some(PillAction::ToggleTray), Button::Right), menu);
         let on_desktop = |button| on_click(Some(PillAction::Desktops(DesktopAction::Add)), button);
         let task_view = PillAction::Desktops(DesktopAction::OpenTaskView);
         assert_eq!(on_desktop(Button::Right), Some(task_view));
         assert_eq!(on_desktop(Button::Middle), None);
-        assert_eq!(on_click(None, Button::Right), settings);
+        assert_eq!(on_click(None, Button::Right), menu);
         assert_eq!(on_click(None, Button::Middle), None);
     }
 }

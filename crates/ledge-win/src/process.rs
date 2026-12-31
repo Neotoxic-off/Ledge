@@ -4,16 +4,22 @@ use std::{ffi::c_void, path::PathBuf};
 
 use windows::{
     Win32::{
-        Foundation::{ERROR_ACCESS_DENIED, ERROR_SUCCESS, HANDLE},
+        Foundation::{ERROR_ACCESS_DENIED, ERROR_SUCCESS, FILETIME, HANDLE},
         Security::{
             GetTokenInformation, TOKEN_ELEVATION, TOKEN_INFORMATION_CLASS, TOKEN_QUERY,
             TOKEN_STATISTICS, TokenElevation, TokenStatistics,
         },
         Storage::Packaging::Appx::GetApplicationUserModelId,
-        System::Threading::{
-            GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
-            PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, QueryFullProcessImageNameW,
-            TerminateProcess,
+        System::{
+            ProcessStatus::{
+                K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2,
+            },
+            SystemInformation::GetWindowsDirectoryW,
+            Threading::{
+                GetCurrentProcess, GetProcessTimes, OpenProcess, OpenProcessToken,
+                PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+                QueryFullProcessImageNameW, TerminateProcess,
+            },
         },
     },
     core::{Owned, PWSTR},
@@ -23,10 +29,13 @@ use crate::{
     Result,
     apps::AppId,
     interop::{struct_size, text_until_zero},
+    load::ticks,
 };
 
 /// The longest path Windows can return, in UTF-16 units.
 const PATH_CAPACITY: usize = 32_768;
+/// Enough for the folder of Windows.
+const FOLDER_CAPACITY: usize = 260;
 /// `APPLICATION_USER_MODEL_ID_MAX_LENGTH`, with its terminating zero.
 const APP_ID_CAPACITY: usize = 130;
 
@@ -91,6 +100,39 @@ impl Process {
         (status == ERROR_SUCCESS).then(|| AppId(text_until_zero(&buffer)))
     }
 
+    /// The time that the processors spent on it, in units of 100 nanoseconds.
+    pub(crate) fn time(&self) -> Option<u64> {
+        let [mut created, mut ended, mut kernel, mut user] = [FILETIME::default(); 4];
+        // SAFETY: the handle is live and the four times outlive the call.
+        unsafe {
+            GetProcessTimes(
+                *self.0,
+                &raw mut created,
+                &raw mut ended,
+                &raw mut kernel,
+                &raw mut user,
+            )
+        }
+        .ok()?;
+        Some(ticks(kernel).saturating_add(ticks(user)))
+    }
+
+    /// The memory that it does not share with others, in bytes.
+    pub(crate) fn memory(&self) -> Option<u64> {
+        let size = struct_size::<PROCESS_MEMORY_COUNTERS_EX2>();
+        let mut counters = PROCESS_MEMORY_COUNTERS_EX2 {
+            cb: size,
+            ..PROCESS_MEMORY_COUNTERS_EX2::default()
+        };
+        let destination = (&raw mut counters).cast::<PROCESS_MEMORY_COUNTERS>();
+        // SAFETY: the handle is live; the structure knows its size, starts like the one that is
+        // expected and outlives the call.
+        unsafe { K32GetProcessMemoryInfo(*self.0, destination, size) }
+            .ok()
+            .ok()?;
+        u64::try_from(counters.PrivateWorkingSetSize).ok()
+    }
+
     pub(crate) fn elevation(&self) -> Result<Elevation> {
         let mut token = HANDLE::default();
         // SAFETY: `token` outlives the call, which only writes to it.
@@ -117,6 +159,15 @@ impl Process {
             _ => Elevation::Elevated,
         })
     }
+}
+
+/// The folder of Windows, such as `C:\Windows`.
+pub(crate) fn windows_folder() -> Option<PathBuf> {
+    let mut buffer = [0_u16; FOLDER_CAPACITY];
+    // SAFETY: the buffer outlives the call, which receives its length.
+    let length = unsafe { GetWindowsDirectoryW(Some(&mut buffer)) };
+    let name = buffer.get(..usize::try_from(length).ok()?)?;
+    (!name.is_empty()).then(|| PathBuf::from(String::from_utf16_lossy(name)))
 }
 
 /// Names one sign-in of the user: it changes each time they sign in, even after a fast startup.

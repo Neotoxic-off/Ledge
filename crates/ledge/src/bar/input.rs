@@ -27,6 +27,7 @@ pub enum BarRequest {
     Activate(BarApp),
     NewInstance(BarApp),
     OpenMenu(BarApp),
+    OpenPillMenu(PillKind),
     /// The wheel turned; positive steps go up.
     TurnVolume(f32),
     /// The wheel turned over an app with Ctrl.
@@ -142,6 +143,7 @@ impl Bar {
                 Some(BarRequest::Activate(app))
             }
             PillAction::NewInstance(index) => self.app_number(index).map(BarRequest::NewInstance),
+            PillAction::OpenPillMenu => Some(BarRequest::OpenPillMenu(pill)),
             PillAction::OpenMenu(index) => self.app_number(index).map(BarRequest::OpenMenu),
             PillAction::ChangeVolume(index, steps) => self
                 .app_number(index)

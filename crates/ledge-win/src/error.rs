@@ -36,6 +36,8 @@ pub enum Error {
     TargetRefused(String),
     #[error("{0} takes no arguments: Windows would pass them to a shell")]
     ScriptArguments(PathBuf),
+    #[error("{0} belongs to Windows: Ledge does not end it")]
+    PartOfWindows(PathBuf),
     #[error("there is no icon for this window or file")]
     NoIcon,
     #[error("the picture is too large")]

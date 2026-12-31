@@ -1,5 +1,7 @@
 //! How the pointer uses the controls of a view.
 
+use std::time::Instant;
+
 use ledge_win::surface::Button;
 
 use super::{Hosted, Response, View};
@@ -8,10 +10,12 @@ use crate::ui::{Gesture, Point, Role, control_at};
 impl<V: View> Hosted<V> {
     pub(super) fn point_at(&mut self, point: Option<Point>) -> Response {
         let control = |place: Option<Point>| place.and_then(|at| control_at(&self.controls, at));
-        let has_moved = control(self.attention.pointer) != control(point);
+        let pointed = control(point);
+        let has_moved = control(self.attention.pointer) != pointed;
         self.attention.pointer = point;
         if has_moved {
-            self.light_up();
+            let motions = self.motions.get_mut();
+            motions.point(pointed.is_some(), Instant::now());
         }
         if let (Some(point), Some(index)) = (point, self.pressed) {
             match self.role(Some(index)) {

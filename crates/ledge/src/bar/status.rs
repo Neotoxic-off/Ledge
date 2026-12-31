@@ -29,7 +29,6 @@ const QUIET_BELL: char = '\u{E7ED}';
 pub enum StatusAction {
     ClickTray(TrayKey, TrayButton),
     NextLanguage,
-    OpenTaskManager,
 }
 
 /// A sign that opens the panel of a feature.

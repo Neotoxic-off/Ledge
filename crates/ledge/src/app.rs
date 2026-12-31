@@ -67,6 +67,8 @@ pub struct App {
     needs_refresh: bool,
     /// The screens changed: every window of Ledge hears it, but the bar opens again only once.
     needs_bar: bool,
+    /// The pill whose menu opened last.
+    menu_pill: Option<PillKind>,
     /// How many refreshes failed one after the other.
     failures: u32,
 }
@@ -102,6 +104,7 @@ impl App {
             ease: ease_of_access::read()?,
             needs_refresh: false,
             needs_bar: false,
+            menu_pill: None,
             failures: 0,
         };
         app.open_bar()?;
