@@ -22,21 +22,24 @@ use super::{
 use crate::{
     desktop::{AppState, BarApp},
     features::{PanelKind, Readout},
-    ui::{Slot, TextRole, Theme, Ui, draw_icon, draw_tile},
+    ui::{Slot, TextRole, Theme, Ui, draw_icon},
 };
 
-const PADDING: f32 = 4.0;
-const SLOT: f32 = 46.0;
-/// The size that most programs draw their icon at.
-const ICON: f32 = 32.0;
+const PADDING: f32 = 6.0;
+const SLOT: f32 = 42.0;
+const ICON: f32 = 28.0;
 /// The icon sits a little high, to leave room for the running mark.
-const ICON_TOP: f32 = 8.0;
-const MARK_TOP: f32 = 44.0;
+const ICON_TOP: f32 = 6.0;
+/// The sign of Start.
+const LAUNCHER_TILE: f32 = 8.0;
+const LAUNCHER_GAP: f32 = 3.0;
+const LAUNCHER_RADIUS: f32 = 2.5;
+const MARK_TOP: f32 = 37.0;
 const MARK_HEIGHT: f32 = 3.0;
 const MARK_WIDTH: f32 = 4.0;
 const LARGE_MARK_WIDTH: f32 = 16.0;
 const MARK_GAP: f32 = 3.0;
-const BADGE: Rect = Rect::new(28.0, 4.0, 14.0, 14.0);
+const BADGE: Rect = Rect::new(26.0, 3.0, 14.0, 14.0);
 /// Shown for a program without an icon.
 const UNKNOWN_APP: char = '\u{ECAA}';
 const NO_SOUND: char = '\u{E74F}';
@@ -76,7 +79,7 @@ impl AppsPill {
                 action: PillAction::TogglePanel(PanelKind::Start),
             });
             let icon = foot_of(slot, moment, 0.0);
-            draw_tile(ui.canvas, PanelKind::Start, icon)?;
+            draw_launcher(ui.canvas, ui.theme, icon);
         }
         for ((index, app), slot) in self.apps.iter().enumerate().zip(slots) {
             let icon = foot_of(slot, moment, moment.hops.height(&app.key, moment.now));
@@ -122,6 +125,20 @@ impl AppsPill {
         }
         draw_marks(canvas, theme, app, slot);
         Ok(())
+    }
+}
+
+/// Four tiles, of which one has the accent.
+fn draw_launcher(canvas: &Canvas, theme: Theme, area: Rect) {
+    let unit = area.width / ICON;
+    let side = LAUNCHER_TILE * unit;
+    let far = side + LAUNCHER_GAP * unit;
+    let start = (area.width - far - side) / 2.0;
+    let places = [(0.0, 0.0), (far, 0.0), (0.0, far), (far, far)];
+    for (index, (x, y)) in places.into_iter().enumerate() {
+        let tile = Rect::new(area.x + start + x, area.y + start + y, side, side);
+        let color = if index == 1 { theme.accent } else { theme.text };
+        canvas.fill(tile, LAUNCHER_RADIUS * unit, color);
     }
 }
 
@@ -217,6 +234,6 @@ mod tests {
     #[test]
     fn a_pill_is_as_wide_as_its_slots() {
         assert_eq!(slots_width(1), 54.0);
-        assert_eq!(slots_width(4), 192.0);
+        assert_eq!(slots_width(4), 180.0);
     }
 }

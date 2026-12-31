@@ -12,7 +12,7 @@ use crate::{
     ui::{TextRole, Theme},
 };
 
-const LINE_TOP: f32 = 37.0;
+const LINE_TOP: f32 = 32.0;
 const LINE_HEIGHT: f32 = 2.0;
 /// A paused line is cut into dashes of this length.
 const DASH: f32 = 3.0;
@@ -20,11 +20,11 @@ const DASH_GAP: f32 = 2.0;
 /// Work without a known end is three dots.
 const DOT: f32 = 3.0;
 const DOT_GAP: f32 = 4.0;
-const BADGE: Rect = Rect::new(28.0, 24.0, 14.0, 14.0);
+const BADGE: Rect = Rect::new(26.0, 20.0, 14.0, 14.0);
 /// The badge stands out from the icon by a ring in the colour of the bar.
 const RING: f32 = 1.0;
 const RING_RADIUS: f32 = 4.0;
-const FAILURE: Rect = Rect::new(4.0, 5.0, 14.0, 14.0);
+const FAILURE: Rect = Rect::new(3.0, 3.0, 14.0, 14.0);
 
 /// What a screen reader adds to the name of the app.
 pub fn describe(app: &BarApp) -> String {

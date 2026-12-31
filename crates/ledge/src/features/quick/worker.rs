@@ -123,6 +123,7 @@ fn read(brightness: Option<Brightness>, airplane: &Airplane) -> QuickState {
         mode: power::mode().ok().flatten(),
         power_choice: power::choice().ok(),
         battery: power::battery().ok().flatten(),
+        theme: ColorTheme::current().ok(),
         ..QuickState::default()
     }
 }

@@ -13,8 +13,8 @@ use ledge_win::{
 use super::{
     Attention, Control, Point, Role, Scroll, Slot, TextRole, Theme, draw_hover, draw_icon,
     skin::{
-        ValueLabel, button_radius, draw_button, draw_row, draw_slider, draw_switch, draw_toggle,
-        slider_shape,
+        ValueLabel, button_radius, draw_button, draw_row, draw_signed_slider, draw_slider,
+        draw_switch, draw_toggle, slider_shape,
     },
 };
 
@@ -22,6 +22,7 @@ const FOCUS_WIDTH: f32 = 2.0;
 const LARGEST_CIRCLE: f32 = 36.0;
 const PADDING: f32 = 12.0;
 const CARD_ALPHA: f32 = 0.055;
+const TINT_ALPHA: f32 = 0.28;
 const BUTTON_GAP: f32 = 6.0;
 const THUMB_WIDTH: f32 = 4.0;
 /// Beside the rows, in the margin of the panel.
@@ -165,6 +166,12 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
         self.record(slot, Role::Button);
     }
 
+    /// A round area on something that has its own light.
+    pub fn quiet_region(&mut self, slot: Slot<'_, A>) {
+        let shape = round_shape(slot.area);
+        self.record_shaped(slot, Role::Button, shape);
+    }
+
     /// Like [`Ui::choice`], on a ground that the caller has drawn.
     pub fn record_choice(&mut self, slot: Slot<'_, A>, is_selected: bool) {
         self.record(slot, Role::Choice { is_selected });
@@ -222,6 +229,43 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
         self.record_shaped(slot, Role::Slider { value }, shape);
         self.tell(|| FieldText::Line(shown.to_owned()));
         Ok(())
+    }
+
+    /// A thick slider with its sign and its value inside.
+    pub fn signed_slider(
+        &mut self,
+        slot: Slot<'_, A>,
+        glyph: char,
+        (value, shown): (f32, &str),
+    ) -> Result<()> {
+        let value = value.clamp(0.0, 1.0);
+        let shape = draw_signed_slider(self.canvas, self.theme, slot.area, (value, glyph, shown))?;
+        self.record_shaped(slot, Role::Slider { value }, shape);
+        self.tell(|| FieldText::Line(shown.to_owned()));
+        Ok(())
+    }
+
+    /// A large tile, which takes a little of the accent when it is on. The caller draws its content after this call.
+    pub fn tinted(&mut self, slot: Slot<'_, A>, is_on: bool) {
+        let fill = if is_on {
+            self.theme.accent.with_alpha(TINT_ALPHA)
+        } else {
+            self.theme.raised
+        };
+        self.canvas.fill(slot.area, self.theme.control_radius, fill);
+        self.record(slot, Role::Choice { is_selected: is_on });
+    }
+
+    /// A small tile, which the accent fills when it is on. Returns the colour of what the caller draws on it.
+    pub fn filled_tile(&mut self, slot: Slot<'_, A>, is_on: bool) -> Color {
+        let (fill, ink) = if is_on {
+            (self.theme.accent, self.theme.on_accent)
+        } else {
+            (self.theme.raised, self.theme.text)
+        };
+        self.canvas.fill(slot.area, self.theme.control_radius, fill);
+        self.record(slot, Role::Choice { is_selected: is_on });
+        ink
     }
 
     /// Draws a list of the given height in an area, scrolled.

@@ -1,6 +1,10 @@
 //! The settings used every day: radios, light, power mode, battery.
 
 mod airplane;
+mod draw;
+mod pages;
+#[cfg(test)]
+mod pictures;
 mod tile;
 mod view;
 mod worker;
@@ -10,6 +14,7 @@ use std::{cell::RefCell, path::Path, rc::Rc};
 use ledge_core::switch::Switch;
 use ledge_win::{
     brightness::Brightness,
+    color_theme::ColorTheme,
     power::{Battery, PowerChoice, PowerMode, PowerSource},
     radios::{RadioPower, Wireless},
     shell::Waker,
@@ -43,6 +48,8 @@ pub struct QuickState {
     /// The mode that the user chose.
     pub power_choice: Option<PowerChoice>,
     pub battery: Option<Battery>,
+    /// The colours of Windows and of the apps.
+    pub theme: Option<ColorTheme>,
     /// The "Do not disturb" of Ledge.
     pub is_quiet: bool,
     /// Until Windows answers for the first time.
@@ -116,8 +123,8 @@ impl Quick {
         }
     }
 
-    pub fn open_power(&self) {
-        self.outbox.push(outbox::Request::Open(PanelKind::Power));
+    pub fn open_panel(&self, panel: PanelKind) {
+        self.outbox.push(outbox::Request::Open(panel));
     }
 
     pub fn toggle_quiet(&self) {

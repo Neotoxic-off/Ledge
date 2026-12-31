@@ -3,14 +3,14 @@
 use ledge_win::{appbar::Edge, canvas::whole_pixels, monitors::Monitor, surface::Bounds};
 
 /// Height of every pill, in device-independent pixels.
-pub const BAR_HEIGHT: f32 = 52.0;
-/// The corners of the sheet that carries the pills.
-pub const RADIUS: f32 = 20.0;
+pub const BAR_HEIGHT: f32 = 44.0;
+/// The ends of a pill are round.
+pub const RADIUS: f32 = BAR_HEIGHT / 2.0;
 /// Between the bar and what answers to a click in it.
-pub const SLOT_INSET: f32 = 5.0;
+pub const SLOT_INSET: f32 = 4.0;
 /// Space between the bar and the edge of the screen.
 pub const EDGE_GAP: f32 = 8.0;
-const PILL_GAP: f32 = 4.0;
+const PILL_GAP: f32 = 8.0;
 
 /// The room that pills of these widths need, with the gaps around them.
 pub fn width_of_row(widths: &[f32]) -> f32 {
@@ -108,8 +108,8 @@ mod tests {
     fn row_is_centred_and_keeps_the_gaps() {
         let places = row(&[100.0, 200.0], &portrait_screen(), Edge::Bottom);
         let left: Vec<i32> = places.iter().map(|place| place.x).collect();
-        assert_eq!(left, [-1080 + 388, -1080 + 388 + 104]);
-        assert!(places.iter().all(|place| place.y == -418 + 1920 - 60));
+        assert_eq!(left, [-1080 + 386, -1080 + 386 + 108]);
+        assert!(places.iter().all(|place| place.y == -418 + 1920 - 52));
     }
 
     #[test]

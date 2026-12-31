@@ -10,7 +10,7 @@ use std::{
 };
 
 use ledge_win::{
-    audio::{AudioChange, AudioDevice, AudioDeviceId, Direction, Level, Mute, Volume},
+    audio::{AudioChange, AudioDevice, AudioDeviceId, DeviceRole, Direction, Level, Mute, Volume},
     process::ProcessId,
     shell::Waker,
 };
@@ -205,6 +205,13 @@ fn volume_icon(volume: Volume) -> char {
 }
 
 impl SoundState {
+    /// Where the sound goes now.
+    pub fn output(&self) -> Option<&AudioDevice> {
+        self.outputs
+            .iter()
+            .find(|device| device.role == DeviceRole::Default)
+    }
+
     pub fn devices(&self, direction: Direction) -> &[AudioDevice] {
         match direction {
             Direction::Output => &self.outputs,

@@ -1,4 +1,4 @@
-//! The bar of the primary screen: a row of pills, each in its own window, on one sheet of glass.
+//! The bar of the primary screen: a row of pills, each in its own window, above its own island of glass.
 
 mod apps;
 mod banner;
@@ -16,6 +16,8 @@ mod layout;
 mod leaving;
 mod live;
 mod meter;
+#[cfg(test)]
+mod pictures;
 mod pill;
 mod places;
 mod preview;
@@ -64,7 +66,7 @@ pub use layout::to_pixels;
 use layout::{BAR_HEIGHT, EDGE_GAP, beside, row, width_of_row};
 use leaving::brink_of;
 pub use live::{LivePill, Percent, Picture};
-pub use meter::Meter;
+pub use meter::{Form, HISTORY, Meter};
 use pill::Pill;
 pub use pill::PillKind;
 use preview::{Card, Preview, Shown, fitting, size_of};
@@ -235,7 +237,7 @@ impl Bar {
         self.refresh_preview(scene, now)
     }
 
-    /// Keeps the sheet under the pills, while they slide too.
+    /// Keeps the islands under the pills, while they slide too.
     fn carry_pills(&mut self) -> Result<()> {
         let Some(theme) = self.theme else {
             return Ok(());
@@ -371,8 +373,8 @@ fn content_of(kind: PillKind, scene: &Scene<'_>, is_tray_open: bool) -> Option<C
             readout: features.apps.readout(),
         })),
         PillKind::Tools => {
-            let (tools, today) = (features.tools(), scene.now.date());
-            (!tools.is_empty()).then_some(Content::Tools(ToolsPill { tools, today }))
+            let tools = features.tools();
+            (!tools.is_empty()).then_some(Content::Tools(ToolsPill { tools }))
         }
         PillKind::Memory | PillKind::Processor => features.meter(kind).map(Content::Meter),
         PillKind::Greeting => greeting(scene).map(|pill| news_or(features, pill)),
