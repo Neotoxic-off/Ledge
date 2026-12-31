@@ -1,4 +1,4 @@
-//! One floating pill of the bar.
+//! One pill of the bar, in a clear window above the sheet that carries them all.
 
 mod kind;
 mod touch;
@@ -20,7 +20,7 @@ use super::{
     apps::{Hops, Moment},
     content::{Content, PillAction},
     desktops::{Capsule, DesktopAction},
-    layout::{BAR_HEIGHT, EDGE_GAP, to_pixels},
+    layout::{self, BAR_HEIGHT, EDGE_GAP, SLOT_INSET, to_pixels},
     status::StatusAction,
     tooltip::Hint,
 };
@@ -34,8 +34,8 @@ pub use touch::Feel;
 use touch::Touch;
 use travel::Travel;
 
-const RADIUS: f32 = BAR_HEIGHT / 2.0;
-const LIGHT_INSET: f32 = 6.0;
+/// Same centre as the corners of the bar.
+const RADIUS: f32 = layout::RADIUS - SLOT_INSET;
 const LIGHT_ALPHA: f32 = 0.14;
 
 pub struct Pill {
@@ -352,11 +352,9 @@ impl Pill {
         let area = Rect::new(0.0, 0.0, width, BAR_HEIGHT);
         self.surface.draw(|canvas| {
             canvas.shifted(0.0, EDGE_GAP, |canvas| {
-                theme.draw_ground(canvas, area, RADIUS)?;
                 if has_light {
-                    draw_light(canvas, theme, moment.feel.light(area, LIGHT_INSET));
+                    draw_light(canvas, theme, moment.feel.light(area, SLOT_INSET));
                 }
-                // The slots of a pill are as round as the pill.
                 let round = Theme {
                     control_radius: RADIUS,
                     ..theme
@@ -368,8 +366,6 @@ impl Pill {
                 Ok(())
             })
         })?;
-        let sheet = Rect::new(0.0, EDGE_GAP, width, BAR_HEIGHT);
-        self.surface.set_glass(theme.glass(sheet), RADIUS)?;
         Ok(heard)
     }
 
@@ -389,7 +385,7 @@ impl Pill {
 
 /// A point of the window, from the corner of the pill. Above and below the pill, it is still on the pill.
 fn on_pill(at: Point) -> Point {
-    let (first, last) = (LIGHT_INSET + 1.0, BAR_HEIGHT - LIGHT_INSET - 1.0);
+    let (first, last) = (SLOT_INSET + 1.0, BAR_HEIGHT - SLOT_INSET - 1.0);
     Point {
         y: (at.y - EDGE_GAP).clamp(first, last),
         ..at
@@ -398,8 +394,7 @@ fn on_pill(at: Point) -> Point {
 
 fn draw_light(canvas: &Canvas<'_>, theme: Theme, (area, strength): (Rect, f32)) {
     let color = theme.text.with_alpha(LIGHT_ALPHA * strength);
-    // Same centre as the corners of the pill.
-    canvas.fill(area, area.height / 2.0, color);
+    canvas.fill(area, RADIUS, color);
 }
 
 /// What a click on a part of the pill asks for.

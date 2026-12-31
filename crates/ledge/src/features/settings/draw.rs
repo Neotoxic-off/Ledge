@@ -1,33 +1,41 @@
-//! One row of the settings: its name on the left, its control on the right.
+//! How the rows of the settings are drawn: groups of rows on cards, each with its control.
 
-use ledge_core::{
-    settings::{Module, Settings},
-    shortcuts::Action,
-};
+use ledge_core::{settings::Settings, shortcuts::Action};
 use ledge_win::{
     Result,
     canvas::{Align, Rect},
 };
 
 use super::{
+    groups::{Group, detail_of},
     leaving::Leaving,
     rows::{Choice, Direction, Row, conflict},
     startup::StartupEntry,
     view::{SettingsAction, ShortcutEditor},
 };
-use crate::ui::{Slot, TextRole, Ui};
+use crate::ui::{Slot, TextRole, Ui, draw_tile};
 
-const INSET: f32 = 12.0;
-const BUTTON: f32 = 36.0;
-const VALUE: f32 = 128.0;
-const SHORTCUT: f32 = 200.0;
-const MARGIN: f32 = 8.0;
+const ROW: f32 = 56.0;
+/// The name of a group, above its card.
+const NAME: f32 = 32.0;
+const GROUP_GAP: f32 = 12.0;
+const CARD_RADIUS: f32 = 16.0;
+const HAIRLINE: f32 = 1.0;
+/// Between the card and the light on one of its rows, so that both corners share a centre.
+const ROW_INSET: f32 = 4.0;
+const INSET: f32 = 16.0;
+const LINE: f32 = 19.0;
+const BUTTON: f32 = 32.0;
+const VALUE: f32 = 112.0;
+const SHORTCUT: f32 = 184.0;
+const MARGIN: f32 = 12.0;
+const TILE: f32 = 32.0;
 const PREVIOUS_ICON: char = '\u{E76B}';
 const NEXT_ICON: char = '\u{E76C}';
 const UP_ICON: char = '\u{E70E}';
 const DOWN_ICON: char = '\u{E70D}';
 
-type SettingsUi<'a, 'b> = Ui<'a, 'b, SettingsAction>;
+type SettingsUi<'frame, 'painter> = Ui<'frame, 'painter, SettingsAction>;
 
 /// What the rows show.
 pub struct Shown<'a> {
@@ -36,68 +44,114 @@ pub struct Shown<'a> {
     pub leaving: &'a Leaving,
 }
 
-pub fn draw_row(
+/// The rows of a card.
+pub struct Card<'a> {
+    group: Group,
+    rows: &'a [Row],
+}
+
+impl Card<'_> {
+    fn height(&self) -> f32 {
+        NAME + self.rows.iter().map(|_| ROW).sum::<f32>()
+    }
+}
+
+/// Splits rows that are already in order.
+pub fn cards(rows: &[Row]) -> Vec<Card<'_>> {
+    rows.chunk_by(|one, other| Group::of(*one) == Group::of(*other))
+        .filter_map(|rows| {
+            let group = Group::of(*rows.first()?);
+            Some(Card { group, rows })
+        })
+        .collect()
+}
+
+pub fn height_of(cards: &[Card<'_>]) -> f32 {
+    cards.iter().map(|card| card.height() + GROUP_GAP).sum()
+}
+
+pub fn draw_cards(
+    ui: &mut SettingsUi<'_, '_>,
+    area: Rect,
+    cards: &[Card<'_>],
+    (shown, editor): (&Shown<'_>, &mut Option<ShortcutEditor>),
+) -> Result<()> {
+    let mut top = area.y;
+    for card in cards {
+        let name = Rect::new(area.x + INSET, top, area.width - 2.0 * INSET, NAME);
+        ui.note(card.group.label(), name, Align::Left)?;
+        let sheet = Rect::new(area.x, name.bottom(), area.width, card.height() - NAME);
+        ui.card(sheet, CARD_RADIUS);
+        let mut line = Rect::new(sheet.x, sheet.y, sheet.width, ROW);
+        for (index, row) in card.rows.iter().enumerate() {
+            if index > 0 {
+                let left = line.x + INSET;
+                let border = Rect::new(left, line.y, line.right() - INSET - left, HAIRLINE);
+                ui.canvas.fill(border, 0.0, ui.theme.track.with_alpha(0.08));
+            }
+            draw_row(ui, line, *row, shown, editor)?;
+            line.y += ROW;
+        }
+        top += card.height() + GROUP_GAP;
+    }
+    Ok(())
+}
+
+fn draw_row(
     ui: &mut SettingsUi<'_, '_>,
     area: Rect,
     row: Row,
     shown: &Shown<'_>,
-    editor: Option<&mut ShortcutEditor>,
+    editor: &mut Option<ShortcutEditor>,
 ) -> Result<()> {
     let settings = shown.settings;
     match row {
-        Row::Startup => {
-            let name = if shown.startup.is_blocked() {
-                "Start with Windows: switched off in Task Manager"
-            } else {
-                row.label()
-            };
-            draw_switch(ui, area, (row, name), shown.startup.switch().is_on())
-        }
-        Row::Quiet => {
-            let is_on = settings.do_not_disturb.is_on();
-            draw_switch(ui, area, (row, row.label()), is_on)
-        }
-        Row::Banners => {
-            let is_on = settings.hold_windows_banners.is_on();
-            draw_switch(ui, area, (row, row.label()), is_on)
-        }
         Row::Uninstall => shown.leaving.draw(ui, area),
         Row::Look => {
-            draw_name(ui, area, row.label(), "")?;
+            draw_name(ui, area, row.label(), detail_of(row))?;
             ui.button(Slot {
                 area: control(area, VALUE),
                 name: "Open",
                 action: SettingsAction::OpenLook,
             })
         }
-        Row::Choice(choice) => draw_choice(ui, area, (choice, row.label()), settings),
-        Row::Module(module) => draw_module(ui, area, module, settings),
-        Row::Feature(feature) => draw_switch(
-            ui,
-            area,
-            (row, row.label()),
-            settings.feature(feature).is_on(),
-        ),
-        Row::Shortcut(action) => match editor {
-            Some(editor) => draw_editor(ui, area, row, editor),
-            None => draw_shortcut(ui, area, action, settings),
-        },
+        Row::Choice(choice) => draw_choice(ui, area, (choice, row), settings),
+        Row::Shortcut(action) => {
+            let edited = editor.as_mut().filter(|editor| editor.action == action);
+            match edited {
+                Some(typed) => draw_editor(ui, area, row, typed),
+                None => draw_shortcut(ui, area, action, settings),
+            }
+        }
+        Row::Module(_) | Row::Tool(_) => draw_part(ui, area, row, settings),
+        Row::Startup => {
+            let detail = if shown.startup.is_blocked() {
+                "Switched off in the Task Manager"
+            } else {
+                detail_of(row)
+            };
+            draw_switch(ui, area, (row, detail), shown.startup.switch().is_on())
+        }
+        Row::Quiet | Row::Banners | Row::Feature(_) => {
+            draw_switch(ui, area, (row, detail_of(row)), row.is_on(settings))
+        }
     }
 }
 
+/// The name of a row over what it does.
 pub fn draw_name(ui: &SettingsUi<'_, '_>, area: Rect, name: &str, detail: &str) -> Result<()> {
     let left = area.x + INSET;
     let width = area.width - SHORTCUT - 2.0 * INSET;
+    let line = |top| Rect::new(left, top, width, LINE);
+    let middle = area.y + area.height / 2.0;
     if detail.is_empty() {
-        let line = Rect::new(left, area.y, width, area.height);
-        return ui.text(name, line, TextRole::Label);
+        return ui.text(name, line(middle - LINE / 2.0), TextRole::Body);
     }
-    let half = area.height / 2.0;
-    ui.text(name, Rect::new(left, area.y, width, half), TextRole::Label)?;
-    let below = Rect::new(left, area.y + half, width, half);
-    ui.note(detail, below, Align::Left)
+    ui.text(name, line(middle - LINE), TextRole::Body)?;
+    ui.note(detail, line(middle), Align::Left)
 }
 
+/// The place of a control of this width, on the right of a row.
 pub fn control(area: Rect, width: f32) -> Rect {
     Rect::new(
         area.right() - width - INSET,
@@ -110,64 +164,68 @@ pub fn control(area: Rect, width: f32) -> Rect {
 fn draw_switch(
     ui: &mut SettingsUi<'_, '_>,
     area: Rect,
-    (row, name): (Row, &str),
+    (row, detail): (Row, &str),
     is_on: bool,
 ) -> Result<()> {
     let slot = Slot {
-        area,
-        name,
+        area: area.inset(ROW_INSET),
+        name: row.label(),
         action: SettingsAction::Switch(row),
     };
-    ui.toggle(slot, is_on)
+    ui.switch(slot, control(area, VALUE), is_on);
+    draw_name(ui, area, row.label(), detail)
 }
 
 fn draw_choice(
     ui: &mut SettingsUi<'_, '_>,
     area: Rect,
-    (choice, name): (Choice, &str),
+    (choice, row): (Choice, Row),
     settings: &Settings,
 ) -> Result<()> {
-    draw_name(ui, area, name, "")?;
+    let name = row.label();
+    draw_name(ui, area, name, detail_of(row))?;
     let place = control(area, VALUE + 2.0 * BUTTON);
+    ui.card(place, place.height / 2.0);
     let value = Rect::new(place.x + BUTTON, place.y, VALUE, place.height);
     let style = TextRole::Strong.style(ui.theme.text, Align::Center);
     ui.canvas.text(&choice.value(settings), value, &style)?;
-    let previous = Slot {
-        area: Rect::new(place.x, place.y, BUTTON, place.height),
-        name: &format!("{name}: previous"),
-        action: SettingsAction::Step(choice, Direction::Previous),
-    };
-    ui.icon_button(previous, PREVIOUS_ICON)?;
-    let next = Slot {
-        area: Rect::new(value.right(), place.y, BUTTON, place.height),
-        name: &format!("{name}: next"),
-        action: SettingsAction::Step(choice, Direction::Next),
-    };
-    ui.icon_button(next, NEXT_ICON)
+    for (word, glyph, left, direction) in [
+        ("previous", PREVIOUS_ICON, place.x, Direction::Previous),
+        ("next", NEXT_ICON, value.right(), Direction::Next),
+    ] {
+        let slot = Slot {
+            area: Rect::new(left, place.y, BUTTON, place.height),
+            name: &format!("{name}: {word}"),
+            action: SettingsAction::Step(choice, direction),
+        };
+        ui.icon_button(slot, glyph)?;
+    }
+    Ok(())
 }
 
-fn draw_module(
-    ui: &mut SettingsUi<'_, '_>,
-    area: Rect,
-    module: Module,
-    settings: &Settings,
-) -> Result<()> {
-    let switch = Rect::new(area.x, area.y, area.width - 2.0 * BUTTON, area.height);
-    let is_on = settings.modules.switch(module).is_on();
-    let row = Row::Module(module);
-    draw_switch(ui, switch, (row, row.label()), is_on)?;
+/// A part of the bar: a switch, and two buttons that move it while it is there.
+fn draw_part(ui: &mut SettingsUi<'_, '_>, area: Rect, row: Row, settings: &Settings) -> Result<()> {
+    let is_on = row.is_on(settings);
+    let mut line = area;
+    if let Row::Tool(panel) = row {
+        let top = area.y + (area.height - TILE) / 2.0;
+        draw_tile(ui.canvas, panel, Rect::new(area.x + INSET, top, TILE, TILE))?;
+        line.x += TILE;
+        line.width -= TILE;
+    }
+    draw_switch(ui, line, (row, detail_of(row)), is_on)?;
     if !is_on {
         return Ok(());
     }
-    let mut left = switch.right();
+    let mut left = control(area, VALUE).x;
     for (word, glyph, direction) in [
         ("earlier", UP_ICON, Direction::Previous),
         ("later", DOWN_ICON, Direction::Next),
     ] {
         let slot = Slot {
             area: Rect::new(left, area.y, BUTTON, area.height),
-            name: &format!("{} {word}", module.label()),
-            action: SettingsAction::Move(module, direction),
+            name: &format!("{} {word}", row.label()),
+            action: SettingsAction::Move(row, direction),
         };
         ui.icon_button(slot, glyph)?;
         left += BUTTON;

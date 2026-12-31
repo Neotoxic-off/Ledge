@@ -1,11 +1,14 @@
-//! The panels that Start offers, and the switches that hide them.
+//! The panels that the bar can offer in its tools, and the switches that hide them.
 
-use ledge_core::settings::{Feature, Settings};
+use ledge_core::{
+    settings::{Feature, Settings},
+    switch::Switch,
+};
 
 use super::PanelKind;
 
-/// The panels that Start offers.
-const TOOLS: [PanelKind; 16] = [
+/// The panels that can be one of the tools of the bar.
+pub const TOOLS: [PanelKind; 16] = [
     PanelKind::Notes,
     PanelKind::Calendar,
     PanelKind::YourDay,
@@ -46,20 +49,19 @@ const fn feature_of(panel: PanelKind) -> Option<Feature> {
     }
 }
 
+/// Switches on the feature that a panel belongs to.
+pub fn turn_on(panel: PanelKind, settings: &mut Settings) {
+    if let Some(feature) = feature_of(panel) {
+        settings.set_feature(feature, Switch::On);
+    }
+}
+
 pub fn is_available(panel: PanelKind, settings: &Settings) -> bool {
     feature_of(panel).is_none_or(|feature| settings.feature(feature).is_on())
 }
 
-pub fn available_tools(settings: &Settings) -> impl Iterator<Item = PanelKind> {
-    TOOLS
-        .into_iter()
-        .filter(|panel| is_available(*panel, settings))
-}
-
 #[cfg(test)]
 mod tests {
-    use ledge_core::switch::Switch;
-
     use super::*;
 
     #[test]
@@ -67,8 +69,7 @@ mod tests {
         let mut settings = Settings::default();
         assert!(!is_available(PanelKind::AiUsage, &settings));
         settings.set_feature(Feature::Notes, Switch::Off);
-        let tools: Vec<PanelKind> = available_tools(&settings).collect();
-        assert!(!tools.contains(&PanelKind::Notes));
-        assert!(tools.contains(&PanelKind::Settings));
+        assert!(!is_available(PanelKind::Notes, &settings));
+        assert!(is_available(PanelKind::Settings, &settings));
     }
 }

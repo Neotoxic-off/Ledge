@@ -1,6 +1,6 @@
 //! One name, and how well it matches a query.
 
-use super::{Category, Query, UseCount};
+use super::{Query, UseCount};
 use crate::text::fold_char;
 
 /// Longer names are cut for the search.
@@ -30,12 +30,11 @@ pub(super) struct Candidate {
     name: Box<str>,
     /// Byte offsets in `name` where a word starts, camel case included.
     word_starts: Box<[u16]>,
-    category: Category,
     uses: UseCount,
 }
 
 impl Candidate {
-    pub(super) fn new(name: &str, category: Category, uses: UseCount) -> Self {
+    pub(super) fn new(name: &str, uses: UseCount) -> Self {
         let mut folded = String::with_capacity(name.len());
         let mut word_starts = Vec::new();
         let mut previous = ' ';
@@ -51,7 +50,6 @@ impl Candidate {
         Self {
             name: folded.into(),
             word_starts: word_starts.into(),
-            category,
             uses,
         }
     }
@@ -64,22 +62,12 @@ impl Candidate {
         let quality = self.quality(query)?;
         let extra_length = self.name.len().saturating_sub(query.text.len());
         let penalty = i32::try_from(extra_length.min(MAX_LENGTH_PENALTY)).unwrap_or_default();
-        Some(Score(
-            quality - penalty + self.habit() + self.category_bonus(),
-        ))
+        Some(Score(quality - penalty + self.habit()))
     }
 
     fn habit(&self) -> i32 {
         let doublings = self.uses.0.saturating_add(1).ilog2().min(MAX_USE_DOUBLINGS);
         i32::try_from(doublings).unwrap_or_default() * USE_DOUBLING
-    }
-
-    const fn category_bonus(&self) -> i32 {
-        match self.category {
-            Category::App => 50,
-            Category::Setting => 25,
-            Category::File => 0,
-        }
     }
 
     fn quality(&self, query: &Query) -> Option<i32> {

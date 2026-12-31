@@ -10,6 +10,7 @@ pub enum PillKind {
     Tray,
     Desktops,
     Apps,
+    Tools,
     Status,
     Clock,
     Music,
@@ -21,7 +22,7 @@ pub enum PillKind {
 }
 
 impl PillKind {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Memory,
         Self::Processor,
         Self::Greeting,
@@ -34,6 +35,7 @@ impl PillKind {
         Self::Tray,
         Self::Desktops,
         Self::Apps,
+        Self::Tools,
         Self::Status,
         Self::Clock,
     ];
@@ -47,6 +49,7 @@ impl PillKind {
             Self::Tray => Module::Tray,
             Self::Desktops => Module::Desktops,
             Self::Apps => Module::Apps,
+            Self::Tools => Module::Tools,
             Self::Status => Module::SystemStatus,
             Self::Clock => Module::Clock,
             Self::Music => Module::Music,
@@ -72,6 +75,7 @@ impl PillKind {
             Self::Tray => "Ledge tray icons",
             Self::Desktops => "Ledge desktops",
             Self::Apps => "Ledge applications",
+            Self::Tools => "Ledge tools",
             Self::Status => "Ledge status",
             Self::Clock => "Ledge clock",
             Self::Music => "Ledge music",

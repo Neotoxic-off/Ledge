@@ -15,13 +15,13 @@ use crate::{
 };
 
 const INSET: f32 = 4.0;
-const PICTURE: Rect = Rect::new(8.0, 8.0, 32.0, 32.0);
+const PICTURE: Rect = Rect::new(8.0, 9.0, 34.0, 34.0);
 const PICTURE_RADIUS: f32 = 10.0;
-const TEXT_LEFT: f32 = 50.0;
+const TEXT_LEFT: f32 = 52.0;
 const TEXT_RIGHT: f32 = 16.0;
 /// The title leaves room for the progress below it.
-const TITLE_HEIGHT: f32 = 38.0;
-const PROGRESS_TOP: f32 = 35.0;
+const TITLE_HEIGHT: f32 = 42.0;
+const PROGRESS_TOP: f32 = 38.0;
 const PROGRESS_HEIGHT: f32 = 3.0;
 
 #[derive(Clone, PartialEq)]

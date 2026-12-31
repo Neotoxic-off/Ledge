@@ -10,10 +10,11 @@ use ledge_win::{
 use super::{
     apps::{AppsPill, Moment},
     desktops::{DesktopAction, DesktopsPill},
-    layout::BAR_HEIGHT,
+    layout::{BAR_HEIGHT, SLOT_INSET},
     live::LivePill,
     meter::{self, Meter},
     status::{Status, StatusAction},
+    tools::ToolsPill,
     tray::TrayPill,
 };
 use crate::{
@@ -24,12 +25,12 @@ use crate::{
 
 const TEXT_PADDING: f32 = 16.0;
 const TEXT_GAP: f32 = 8.0;
-const SLOT_INSET: f32 = 4.0;
 
 /// Two equal contents look the same, so nothing is redrawn.
 #[derive(Clone, PartialEq)]
 pub enum Content {
     Apps(AppsPill),
+    Tools(ToolsPill),
     Tray(TrayPill),
     Desktops(DesktopsPill),
     Status(Status),
@@ -76,6 +77,7 @@ impl Content {
     pub fn width(&self, surface: &Surface) -> Result<f32> {
         match self {
             Self::Apps(apps) => Ok(apps.width()),
+            Self::Tools(tools) => Ok(tools.width()),
             Self::Tray(tray) => Ok(tray.width()),
             Self::Desktops(desktops) => Ok(desktops.width()),
             Self::Status(status) => status.width(surface),
@@ -100,6 +102,7 @@ impl Content {
     ) -> Result<()> {
         match self {
             Self::Apps(apps) => apps.draw(ui, moment),
+            Self::Tools(tools) => tools.draw(ui, moment),
             Self::Tray(tray) => tray.draw(ui),
             Self::Desktops(desktops) => desktops.draw(ui, moment),
             Self::Status(status) => status.draw(ui, width),

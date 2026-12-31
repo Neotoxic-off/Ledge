@@ -11,7 +11,9 @@ use super::{
 };
 
 const STATE_WIDTH: f32 = 40.0;
-const TRACK: (f32, f32) = (36.0, 20.0);
+const TRACK: (f32, f32) = (40.0, 24.0);
+/// The shadow of the knob on its track.
+const KNOB_SHADOW: f32 = 0.22;
 const KNOB_INSET: f32 = 2.0;
 const BOX: f32 = 18.0;
 const NOTCH: f32 = 10.0;
@@ -50,7 +52,7 @@ pub fn draw_toggle(
 }
 
 /// A track with a knob, on the right: the side of the knob tells the state without the colour.
-fn draw_switch(canvas: &Canvas, theme: Theme, area: Rect, is_on: bool) {
+pub fn draw_switch(canvas: &Canvas, theme: Theme, area: Rect, is_on: bool) {
     let track = Rect::new(
         area.right() - TRACK.0,
         area.y + (area.height - TRACK.1) / 2.0,
@@ -64,6 +66,12 @@ fn draw_switch(canvas: &Canvas, theme: Theme, area: Rect, is_on: bool) {
     };
     canvas.fill(track, TRACK.1 / 2.0, color);
     let knob = Rect::new(track.x + shift, track.y, TRACK.1, TRACK.1).inset(KNOB_INSET);
+    let shadow = Rect::new(knob.x, knob.y + 1.0, knob.width, knob.height);
+    canvas.fill(
+        shadow,
+        knob.height / 2.0,
+        Color::BLACK.with_alpha(KNOB_SHADOW),
+    );
     canvas.fill(knob, knob.height / 2.0, Color::WHITE);
 }
 

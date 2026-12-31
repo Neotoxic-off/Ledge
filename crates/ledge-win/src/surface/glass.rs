@@ -2,9 +2,10 @@
 
 use windows::{
     System::DispatcherQueueController,
+    UI::Color as UiColor,
     UI::Composition::{
         CompositionRoundedRectangleGeometry, Compositor, ContainerVisual,
-        Desktop::DesktopWindowTarget, SpriteVisual,
+        Desktop::DesktopWindowTarget, DropShadow, LayerVisual, SpriteVisual,
     },
     Win32::{
         Foundation::HWND,
@@ -20,6 +21,11 @@ use windows_numerics::{Vector2, Vector3};
 
 use super::Pose;
 use crate::{Result, canvas::Rect};
+
+/// The shadow under a sheet, in device-independent pixels.
+const SHADOW_BLUR: f32 = 28.0;
+const SHADOW_DROP: f32 = 8.0;
+const SHADOW_OPACITY: f32 = 0.5;
 
 /// Makes the glass of every surface.
 pub(super) struct Glazier {
@@ -65,42 +71,86 @@ impl Glazier {
         let shape = self.compositor.CreateRoundedRectangleGeometry()?;
         let clip = self.compositor.CreateGeometricClipWithGeometry(&shape)?;
         sheet.SetClip(&clip)?;
+        let (layer, caster, shadow) = self.cast(&shape)?;
+        root.Children()?.InsertAtTop(&layer)?;
         root.Children()?.InsertAtTop(&sheet)?;
         Ok(Glass {
             cut: None,
             root,
             sheet,
             shape,
+            layer,
+            caster,
+            shadow,
             _target: target,
         })
     }
+
+    /// A black copy of the sheet, hidden under it: its shadow is what shows around the sheet.
+    fn cast(
+        &self,
+        shape: &CompositionRoundedRectangleGeometry,
+    ) -> Result<(LayerVisual, SpriteVisual, DropShadow)> {
+        let caster = self.compositor.CreateSpriteVisual()?;
+        let black = self.compositor.CreateColorBrushWithColor(BLACK)?;
+        caster.SetBrush(&black)?;
+        caster.SetClip(&self.compositor.CreateGeometricClipWithGeometry(shape)?)?;
+        let shadow = self.compositor.CreateDropShadow()?;
+        shadow.SetColor(BLACK)?;
+        shadow.SetOpacity(SHADOW_OPACITY)?;
+        let layer = self.compositor.CreateLayerVisual()?;
+        layer.SetShadow(&shadow)?;
+        layer.Children()?.InsertAtTop(&caster)?;
+        Ok((layer, caster, shadow))
+    }
 }
+
+const BLACK: UiColor = UiColor {
+    A: u8::MAX,
+    R: 0,
+    G: 0,
+    B: 0,
+};
 
 /// Everything is in real pixels.
 pub(super) struct Glass {
     /// As it was last cut.
-    cut: Option<(Rect, f32)>,
+    cut: Option<(Rect, f32, f32)>,
     root: ContainerVisual,
     sheet: SpriteVisual,
     shape: CompositionRoundedRectangleGeometry,
+    layer: LayerVisual,
+    caster: SpriteVisual,
+    shadow: DropShadow,
     _target: DesktopWindowTarget,
 }
 
 impl Glass {
-    pub fn cut(&mut self, area: Rect, radius: f32) -> Result<()> {
-        if self.cut.replace((area, radius)) == Some((area, radius)) {
+    /// `scale` is the size of a device-independent pixel, for the shadow.
+    pub fn cut(&mut self, area: Rect, radius: f32, scale: f32) -> Result<()> {
+        if self.cut.replace((area, radius, scale)) == Some((area, radius, scale)) {
             return Ok(());
         }
         let size = Vector2 {
             x: area.width.max(0.0),
             y: area.height.max(0.0),
         };
-        self.sheet.SetOffset(Vector3 {
+        let corner = Vector3 {
             x: area.x,
             y: area.y,
             z: 0.0,
-        })?;
+        };
+        self.sheet.SetOffset(corner)?;
         self.sheet.SetSize(size)?;
+        self.layer.SetOffset(corner)?;
+        self.layer.SetSize(size)?;
+        self.caster.SetSize(size)?;
+        self.shadow.SetBlurRadius(SHADOW_BLUR * scale)?;
+        self.shadow.SetOffset(Vector3 {
+            x: 0.0,
+            y: SHADOW_DROP * scale,
+            z: 0.0,
+        })?;
         self.shape.SetSize(size)?;
         Ok(self.shape.SetCornerRadius(Vector2 {
             x: radius,

@@ -75,6 +75,7 @@ pub struct Panel {
     progress: Spring,
     monitor: Monitor,
     pill: Bounds,
+    bar: WindowId,
     view: Box<dyn Host>,
     backdrop: Option<Rc<Backdrop>>,
     is_stale: bool,
@@ -106,6 +107,7 @@ impl Panel {
             progress,
             monitor: monitor.clone(),
             pill,
+            bar: origin.bar,
             view,
             backdrop,
             is_stale: true,
@@ -114,6 +116,7 @@ impl Panel {
         panel.view.set_motion(appearance.motion);
         // Screen readers ignore what a hidden window says. Nothing shows before the next commit.
         panel.body.set_visible(true);
+        panel.go_behind_bar();
         panel.animate(now)?;
         Ok(panel)
     }
@@ -128,7 +131,17 @@ impl Panel {
 
     /// Takes the keyboard. Windows may refuse; the panel still works with the mouse.
     pub fn take_focus(&self) -> bool {
-        self.body.focus()
+        let has_focus = self.body.focus();
+        self.go_behind_bar();
+        has_focus
+    }
+
+    /// The margin of the panel must not take the clicks meant for the bar.
+    fn go_behind_bar(&self) {
+        if let Err(error) = self.body.go_behind(self.bar) {
+            // The bar may have been opened again meanwhile.
+            eprintln!("ledge: a panel stays in front of the bar: {error}");
+        }
     }
 
     /// Turns back from the current position, whatever the panel was doing.
@@ -161,7 +174,7 @@ impl Panel {
     }
 
     pub fn handle(&mut self, input: Input) {
-        if input == Input::FocusLost {
+        if input == Input::FocusLost || self.is_on_margin(input) {
             return self.close();
         }
         if matches!(input, Input::Assist(Assist::Focus(_))) {
@@ -227,7 +240,18 @@ impl Panel {
             return Ok(());
         }
         self.placement = placement;
-        self.body.place(placement.body, screen.scale)
+        self.body.place(placement.body, screen.scale)?;
+        self.go_behind_bar();
+        Ok(())
+    }
+
+    /// A press on the shadow is a press beside the panel.
+    fn is_on_margin(&self, input: Input) -> bool {
+        let Input::Press { x, y } = input else {
+            return false;
+        };
+        let at = Point::from_pixels(x, y, self.body.scale());
+        !at.is_in(self.placement.area())
     }
 
     fn translate(&self, input: Input) -> Option<ViewInput> {

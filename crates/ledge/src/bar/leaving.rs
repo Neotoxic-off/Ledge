@@ -64,6 +64,7 @@ impl Bar {
             opacity: 1.0,
             shift: outwards * to_single(progress),
         };
+        self.dock.surface().set_pose(pose)?;
         for pill in &self.pills {
             pill.surface().set_pose(pose)?;
         }
@@ -76,6 +77,8 @@ impl Bar {
     /// Shows the pills, or the thin window that waits for the pointer when they are gone.
     pub(super) fn show_pills(&mut self, now: Instant) {
         let is_gone = self.retreat.is_gone(now);
+        // First, so that it stays under them.
+        self.dock.surface().set_visible(!self.is_aside && !is_gone);
         for pill in self.pills.iter().filter(|pill| pill.has_content()) {
             pill.surface().set_visible(!self.is_aside && !is_gone);
         }

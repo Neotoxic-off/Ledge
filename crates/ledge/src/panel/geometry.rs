@@ -12,8 +12,8 @@ use crate::{bar::to_pixels, ui::to_dip};
 
 /// Space between the pill and the panel.
 const GAP: f32 = 10.0;
-/// The window is larger than the panel, so that a bounce is not cut.
-pub const MARGIN: f32 = 8.0;
+/// The window is larger than the panel, for its shadow and its bounce.
+pub const MARGIN: f32 = 40.0;
 /// The size of a panel that starts to open.
 const SMALLEST: f32 = 0.92;
 /// The panel is solid long before it has its size.
@@ -193,11 +193,11 @@ mod tests {
     #[test]
     fn a_panel_comes_out_of_the_pill_whatever_the_side_of_the_bar() {
         let above = placement(Edge::Bottom, 1034);
-        assert_eq!((above.body.y, above.body.height), (816, 216));
-        assert_eq!(above.pose(0.0).anchor, (158.0, 208.0));
+        assert_eq!((above.body.y, above.body.height), (784, 280));
+        assert_eq!(above.pose(0.0).anchor, (190.0, 240.0));
         let below = placement(Edge::Top, 6);
-        assert_eq!((below.body.y, below.body.height), (48, 216));
-        assert_eq!(below.pose(0.0).anchor, (158.0, 8.0));
+        assert_eq!((below.body.y, below.body.height), (16, 280));
+        assert_eq!(below.pose(0.0).anchor, (190.0, 40.0));
     }
 
     #[test]

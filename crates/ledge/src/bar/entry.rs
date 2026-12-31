@@ -75,7 +75,7 @@ pub fn draw_entries(ui: &mut Ui<'_, '_, PillAction>, entries: &[Entry], start: f
     Ok(())
 }
 
-fn badge_text(count: usize) -> String {
+pub fn badge_text(count: usize) -> String {
     if count > MOST_COUNTED {
         format!("{MOST_COUNTED}+")
     } else {
@@ -110,7 +110,7 @@ fn draw_entry(ui: &mut Ui<'_, '_, PillAction>, entry: &Entry, left: f32) -> Resu
     }
 }
 
-fn draw_badge(ui: &Ui<'_, '_, PillAction>, count: &str, left: f32) -> Result<()> {
+pub fn draw_badge(ui: &Ui<'_, '_, PillAction>, count: &str, left: f32) -> Result<()> {
     let area = Rect::new(left + BADGE.x, BADGE.y, BADGE.width, BADGE.height);
     ui.canvas.fill(area, area.height / 2.0, ui.theme.accent);
     let style = TextRole::Caption.style(ui.theme.on_accent, Align::Center);

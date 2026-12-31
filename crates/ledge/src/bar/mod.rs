@@ -1,10 +1,10 @@
-//! The bar of the primary screen: a row of floating pills, each in its own window, so that clicks
-//! between two pills reach the desktop.
+//! The bar of the primary screen: a row of pills, each in its own window, on one sheet of glass.
 
 mod apps;
 mod banner;
 mod content;
 mod desktops;
+mod dock;
 mod dragging;
 mod entry;
 mod files;
@@ -23,6 +23,7 @@ mod reorder;
 mod retreat;
 mod slide;
 mod status;
+mod tools;
 mod tooltip;
 mod tray;
 
@@ -53,6 +54,7 @@ use apps::AppsPill;
 use banner::Banner;
 use content::Content;
 pub use desktops::{DesktopAction, DesktopDot, DesktopsPill};
+use dock::Dock;
 use dragging::Drag;
 use files::Files;
 use hover::Hover;
@@ -69,10 +71,13 @@ use preview::{Card, Preview, Shown, fitting, size_of};
 pub use reorder::position_of;
 use retreat::Retreat;
 pub use status::{PanelSign, Status, StatusAction};
+pub use tools::ToolSign;
+use tools::ToolsPill;
 use tooltip::{Hint, Tooltip};
 use tray::TrayPill;
 
-const PREVIEW_DELAY: Duration = Duration::from_millis(450);
+/// Long enough to cross the bar without opening anything.
+const PREVIEW_DELAY: Duration = Duration::from_millis(140);
 
 /// What the bar shows, and how.
 pub struct Scene<'a> {
@@ -90,6 +95,8 @@ pub struct Scene<'a> {
 pub struct Bar {
     monitor: Monitor,
     edge: Edge,
+    /// Under the pills, so it is made first.
+    dock: Dock,
     pills: Vec<Pill>,
     banner: Banner,
     preview: Preview,
@@ -102,6 +109,8 @@ pub struct Bar {
     drag: Option<Drag>,
     keyboard: Option<Keyboard>,
     has_panel: bool,
+    /// `None` before the first drawing.
+    theme: Option<Theme>,
     is_tray_open: bool,
     /// A full-screen app has the screen: nothing of the bar is visible.
     is_aside: bool,
@@ -121,6 +130,7 @@ impl Bar {
         edge: Edge,
         waker: Waker,
     ) -> Result<Self> {
+        let dock = Dock::open(compositor, &monitor, edge)?;
         let pills = PillKind::ALL
             .into_iter()
             .map(|kind| Pill::open(compositor, kind, &monitor))
@@ -135,6 +145,7 @@ impl Bar {
             tooltip: Tooltip::open(compositor, &monitor)?,
             monitor,
             edge,
+            dock,
             pills,
             hover: Hover::after(PREVIEW_DELAY),
             hint: Hover::after(PREVIEW_DELAY),
@@ -142,6 +153,7 @@ impl Bar {
             drag: None,
             keyboard: None,
             has_panel: false,
+            theme: None,
             is_tray_open: false,
             is_aside: false,
             full_screen,
@@ -165,6 +177,7 @@ impl Bar {
         }
         let brink = brink_of(&self.monitor, edge);
         self.brink.place(brink, self.monitor.scale)?;
+        self.dock.follow_edge(&self.monitor, edge)?;
         self.call_back();
         self.edge = edge;
         self.reserve_space();
@@ -216,8 +229,20 @@ impl Bar {
                 pill.show_at(place, self.monitor.scale, (scene.motion, now))?;
             }
         }
+        self.theme = Some(scene.theme);
+        self.carry_pills()?;
         self.refresh_banner(scene.features, scene.theme)?;
         self.refresh_preview(scene, now)
+    }
+
+    /// Keeps the sheet under the pills, while they slide too.
+    fn carry_pills(&mut self) -> Result<()> {
+        let Some(theme) = self.theme else {
+            return Ok(());
+        };
+        let shown = self.pills.iter().filter(|pill| pill.has_content());
+        let places = shown.map(|pill| pill.surface().bounds());
+        self.dock.carry(places, theme)
     }
 
     /// Hides what matters least while the row is wider than the screen.
@@ -245,6 +270,7 @@ impl Bar {
             is_moving |= pill.animate(now)?;
         }
         is_moving |= self.slide(now)?;
+        self.carry_pills()?;
         Ok(self.tooltip.animate(now)? || is_moving)
     }
 
@@ -344,6 +370,10 @@ fn content_of(kind: PillKind, scene: &Scene<'_>, is_tray_open: bool) -> Option<C
             apps: scene.desktop.apps().to_vec(),
             readout: features.apps.readout(),
         })),
+        PillKind::Tools => {
+            let (tools, today) = (features.tools(), scene.now.date());
+            (!tools.is_empty()).then_some(Content::Tools(ToolsPill { tools, today }))
+        }
         PillKind::Memory | PillKind::Processor => features.meter(kind).map(Content::Meter),
         PillKind::Greeting => greeting(scene).map(|pill| news_or(features, pill)),
         PillKind::Music => features.live(kind).map(|pill| news_or(features, pill)),

@@ -34,6 +34,8 @@ choices! {
         Desktops => "Desktops",
         /// Start, search, task view, pinned and running apps.
         Apps => "Apps",
+        /// Notes, calendar, timer and the other panels that the user keeps at hand.
+        Tools => "Tools",
         /// Network, sound, headphones and battery.
         SystemStatus => "System status",
         Clock => "Clock",
@@ -60,6 +62,7 @@ impl Module {
             Self::Memory
             | Self::Processor
             | Self::Apps
+            | Self::Tools
             | Self::SystemStatus
             | Self::Clock => false,
         }

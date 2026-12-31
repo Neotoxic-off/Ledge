@@ -26,6 +26,17 @@ use crate::switch::Switch;
 use crate::tiling::{Gap, Layout};
 use reader::Reader;
 
+/// The tools of a new bar.
+const START_TOOLS: [Panel; 7] = [
+    Panel::Notes,
+    Panel::Calendar,
+    Panel::YourDay,
+    Panel::Timer,
+    Panel::Calculator,
+    Panel::Mail,
+    Panel::Settings,
+];
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Settings {
     pub edge: Edge,
@@ -37,6 +48,8 @@ pub struct Settings {
     pub shortcuts: Shortcuts,
     /// In the order of the bar.
     pub pinned_apps: Vec<AppId>,
+    /// The panels that the bar offers in its tools, from left to right.
+    pub tools: Vec<Panel>,
     pub session_restore: SessionRestore,
     /// Between the windows that share a screen.
     pub tiling_gap: Gap,
@@ -64,6 +77,7 @@ impl Default for Settings {
             alt_tab: AltTabStyle::default(),
             shortcuts: Shortcuts::default(),
             pinned_apps: Vec::new(),
+            tools: START_TOOLS.to_vec(),
             session_restore: SessionRestore::default(),
             tiling_gap: Gap::default(),
             layouts: BTreeMap::new(),
@@ -146,6 +160,7 @@ impl Settings {
             settings.shortcuts.set(action, shortcut);
         }
         reader.list("pinned_apps", &mut settings.pinned_apps);
+        reader.list("tools", &mut settings.tools);
         reader.value("session_restore", &mut settings.session_restore);
         reader.value("tiling_gap", &mut settings.tiling_gap);
         reader.map("layouts", &mut settings.layouts);

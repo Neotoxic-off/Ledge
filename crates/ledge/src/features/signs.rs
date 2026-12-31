@@ -7,15 +7,13 @@ use ledge_win::Result;
 
 use super::{
     Features, PanelKind, TrayItem, input_language, mail::MAIL_ICON, phone::PHONE_ICON,
-    quick::Command, sound::Channel, updates::UPDATE_ICON,
+    quick::Command, sound::Channel, tools::is_available, updates::UPDATE_ICON,
 };
-use crate::bar::{LivePill, Meter, PanelSign, PillKind, Status, StatusAction};
+use crate::bar::{LivePill, Meter, PanelSign, PillKind, Status, StatusAction, ToolSign};
 
-/// The features whose sign is there while something waits for the user, from left to right.
-const PANELS: [(Feature, PanelKind, &str, char); 2] = [
-    (Feature::Mail, PanelKind::Mail, "Mail", MAIL_ICON),
-    (Feature::Phone, PanelKind::Phone, "Phone", PHONE_ICON),
-];
+/// The panels whose sign is there while something waits for the user, unless it is in the tools.
+const PANELS: [(PanelKind, char); 2] =
+    [(PanelKind::Mail, MAIL_ICON), (PanelKind::Phone, PHONE_ICON)];
 
 impl Features {
     /// Whether the bar offers Start.
@@ -87,7 +85,20 @@ impl Features {
         Some(shown)
     }
 
-    /// The signs of what waits for the user, then the news about updates. Start opens the other panels.
+    /// The tools of the bar whose feature is on, in the order of the user.
+    pub fn tools(&self) -> Vec<ToolSign> {
+        let settings = self.preferences.get();
+        let panels = settings.tools.iter().copied();
+        panels
+            .filter(|panel| is_available(*panel, &settings))
+            .map(|panel| ToolSign {
+                panel,
+                waiting: self.waiting(panel),
+            })
+            .collect()
+    }
+
+    /// The signs of what waits for the user, then the news about updates.
     fn panel_signs(&self) -> Vec<PanelSign> {
         let settings = self.preferences.get();
         let updates = self
@@ -96,10 +107,10 @@ impl Features {
             .map(|news| PanelSign::plain(PanelKind::Updates, news, UPDATE_ICON));
         PANELS
             .into_iter()
-            .filter(|(feature, ..)| settings.feature(*feature).is_on())
-            .map(|(_, panel, subject, symbol)| PanelSign {
+            .filter(|(panel, _)| is_available(*panel, &settings) && !settings.tools.contains(panel))
+            .map(|(panel, symbol)| PanelSign {
                 count: self.waiting(panel),
-                ..PanelSign::plain(panel, subject, symbol)
+                ..PanelSign::plain(panel, panel.label(), symbol)
             })
             .filter(|sign| sign.count > 0)
             .chain(updates)

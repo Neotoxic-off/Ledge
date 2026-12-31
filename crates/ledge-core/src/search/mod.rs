@@ -1,4 +1,4 @@
-//! Ranking of apps, files and settings for a typed query.
+//! Ranking of apps for a typed query.
 
 mod candidate;
 #[cfg(test)]
@@ -10,14 +10,6 @@ use crate::text::fold;
 use candidate::{Candidate, Score};
 
 const MAX_QUERY: usize = 128;
-
-/// What a candidate is. With equal names, apps come first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Category {
-    App,
-    Setting,
-    File,
-}
 
 /// How often the user opened something.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -40,8 +32,8 @@ pub struct SearchIndex {
 }
 
 impl SearchIndex {
-    pub fn push(&mut self, name: &str, category: Category, uses: UseCount) -> CandidateId {
-        self.candidates.push(Candidate::new(name, category, uses));
+    pub fn push(&mut self, name: &str, uses: UseCount) -> CandidateId {
+        self.candidates.push(Candidate::new(name, uses));
         CandidateId(self.candidates.len() - 1)
     }
 

@@ -16,22 +16,22 @@ use ledge_win::{
 use super::{
     content::PillAction,
     desktops::Stretch,
-    layout::{BAR_HEIGHT, EDGE_GAP},
+    layout::{BAR_HEIGHT, EDGE_GAP, SLOT_INSET},
     pill::Feel,
 };
 use crate::{
     desktop::{AppState, BarApp},
     features::{PanelKind, Readout},
-    ui::{Slot, TextRole, Theme, Ui, draw_icon},
+    ui::{Slot, TextRole, Theme, Ui, draw_icon, draw_tile},
 };
 
 const PADDING: f32 = 4.0;
-const SLOT: f32 = 44.0;
-const SLOT_INSET: f32 = 4.0;
-const ICON: f32 = 28.0;
+const SLOT: f32 = 46.0;
+/// The size that most programs draw their icon at.
+const ICON: f32 = 32.0;
 /// The icon sits a little high, to leave room for the running mark.
-const ICON_TOP: f32 = 9.0;
-const MARK_TOP: f32 = 41.0;
+const ICON_TOP: f32 = 8.0;
+const MARK_TOP: f32 = 44.0;
 const MARK_HEIGHT: f32 = 3.0;
 const MARK_WIDTH: f32 = 4.0;
 const LARGE_MARK_WIDTH: f32 = 16.0;
@@ -39,8 +39,6 @@ const MARK_GAP: f32 = 3.0;
 const BADGE: Rect = Rect::new(28.0, 4.0, 14.0, 14.0);
 /// Shown for a program without an icon.
 const UNKNOWN_APP: char = '\u{ECAA}';
-/// A grid of apps.
-const LAUNCHER: char = '\u{E71D}';
 const NO_SOUND: char = '\u{E74F}';
 
 /// How the icons stand at one instant.
@@ -77,10 +75,11 @@ impl AppsPill {
                 name: "Start",
                 action: PillAction::TogglePanel(PanelKind::Start),
             });
-            ui.icon(LAUNCHER, slot)?;
+            let icon = foot_of(slot, moment, 0.0);
+            draw_tile(ui.canvas, PanelKind::Start, icon)?;
         }
         for ((index, app), slot) in self.apps.iter().enumerate().zip(slots) {
-            let icon = icon_area(app, slot, moment);
+            let icon = foot_of(slot, moment, moment.hops.height(&app.key, moment.now));
             self.draw_app(ui, (index, app), (slot, icon))?;
         }
         Ok(())
@@ -139,12 +138,12 @@ fn name_of(app: &BarApp, readout: Option<&Readout>) -> String {
 }
 
 /// The places of the signs of a pill, from left to right.
-fn slots() -> impl Iterator<Item = Rect> {
+pub fn slots() -> impl Iterator<Item = Rect> {
     std::iter::successors(Some(PADDING), |left| Some(left + SLOT))
         .map(|left| Rect::new(left, 0.0, SLOT, BAR_HEIGHT))
 }
 
-fn slots_width(count: usize) -> f32 {
+pub fn slots_width(count: usize) -> f32 {
     let last = slots().take(count).last();
     last.map_or(0.0, |slot| slot.right() + PADDING)
 }
@@ -157,11 +156,10 @@ fn draw_readout(canvas: &Canvas, theme: Theme, readout: &Readout, area: Rect) ->
     canvas.text(&format!("{}%", volume.get()), area, &style)
 }
 
-/// The icon grows from its foot under the pointer, and leaves the ground while its app starts.
-fn icon_area(app: &BarApp, slot: Rect, moment: Moment<'_>) -> Rect {
+/// An icon grows from its foot under the pointer, and stands `height` above the ground.
+pub fn foot_of(slot: Rect, moment: Moment<'_>, height: f32) -> Rect {
     let centre = slot.x + SLOT / 2.0;
     let edge = ICON * moment.feel.scale_at(centre);
-    let height = moment.hops.height(&app.key, moment.now);
     // A large icon has less room above it.
     let top = (ICON_TOP + ICON - edge - height).max(-EDGE_GAP);
     Rect::new(centre - edge / 2.0, top, edge, edge)
@@ -218,7 +216,7 @@ mod tests {
 
     #[test]
     fn a_pill_is_as_wide_as_its_slots() {
-        assert_eq!(slots_width(1), 52.0);
-        assert_eq!(slots_width(4), 184.0);
+        assert_eq!(slots_width(1), 54.0);
+        assert_eq!(slots_width(4), 192.0);
     }
 }

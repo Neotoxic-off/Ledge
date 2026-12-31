@@ -13,13 +13,15 @@ use ledge_win::{
 use super::{
     Attention, Control, Point, Role, Scroll, Slot, TextRole, Theme, draw_hover, draw_icon,
     skin::{
-        ValueLabel, button_radius, draw_button, draw_row, draw_slider, draw_toggle, slider_shape,
+        ValueLabel, button_radius, draw_button, draw_row, draw_slider, draw_switch, draw_toggle,
+        slider_shape,
     },
 };
 
 const FOCUS_WIDTH: f32 = 2.0;
 const LARGEST_CIRCLE: f32 = 36.0;
 const PADDING: f32 = 12.0;
+const CARD_ALPHA: f32 = 0.055;
 const BUTTON_GAP: f32 = 6.0;
 const THUMB_WIDTH: f32 = 4.0;
 /// Beside the rows, in the margin of the panel.
@@ -194,6 +196,18 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
         draw_toggle(self.canvas, self.theme, slot.area, (slot.name, is_on))?;
         self.record(slot, Role::Toggle { is_on });
         Ok(())
+    }
+
+    /// A sheet that carries rows or a group of controls.
+    pub fn card(&self, area: Rect, radius: f32) {
+        self.canvas
+            .fill(area, radius, self.theme.text.with_alpha(CARD_ALPHA));
+    }
+
+    /// A track with a knob on the right of `place`. The caller draws the words of the row.
+    pub fn switch(&mut self, slot: Slot<'_, A>, place: Rect, is_on: bool) {
+        draw_switch(self.canvas, self.theme, place, is_on);
+        self.record(slot, Role::Toggle { is_on });
     }
 
     /// A value from 0 to 1, with its name and the value in words.

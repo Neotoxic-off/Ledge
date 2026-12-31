@@ -1,4 +1,4 @@
-//! The list of the settings: what each row changes, in which section, and how to find it by name.
+//! The list of the settings: what each row changes, and how to find it by name.
 
 use std::borrow::Cow;
 
@@ -10,37 +10,14 @@ use ledge_core::{
     tiling::Gap,
 };
 
+use super::groups::{Group, Section, detail_of};
+use crate::features::{
+    PanelKind,
+    tools::{TOOLS, is_available, turn_on},
+};
+
 /// From nothing to [`Gap::MAX`], in steps that can be seen.
 const GAPS: [i32; 8] = [0, 4, 8, 12, 16, 24, 32, Gap::MAX.0];
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Section {
-    General,
-    Bar,
-    Windows,
-    Features,
-    Shortcuts,
-}
-
-impl Section {
-    pub const ALL: [Self; 5] = [
-        Self::General,
-        Self::Bar,
-        Self::Windows,
-        Self::Features,
-        Self::Shortcuts,
-    ];
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::General => "General",
-            Self::Windows => "Windows",
-            Self::Bar => "Bar",
-            Self::Features => "Features",
-            Self::Shortcuts => "Shortcuts",
-        }
-    }
-}
 
 /// A setting with a few values, changed one step at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,6 +46,8 @@ pub enum Row {
     Look,
     Choice(Choice),
     Module(Module),
+    /// A panel in the tools of the bar.
+    Tool(PanelKind),
     Feature(Feature),
     Shortcut(Action),
     Uninstall,
@@ -91,6 +70,7 @@ impl Row {
         first
             .into_iter()
             .chain(Module::ALL.iter().copied().map(Self::Module))
+            .chain(TOOLS.into_iter().map(Self::Tool))
             .chain(Feature::ALL.iter().copied().map(Self::Feature))
             .chain(Action::ALL.iter().copied().map(Self::Shortcut))
     }
@@ -99,65 +79,63 @@ impl Row {
         match self {
             Self::Startup => "Start with Windows",
             Self::Quiet => "Do not disturb",
-            Self::Banners => {
-                "Only Ledge shows banners: Windows stays on do not disturb, without sound"
-            }
+            Self::Banners => "Only Ledge shows banners",
             Self::Uninstall => "Uninstall Ledge",
-            Self::Look => "Styles, colours and animations",
+            Self::Look => "Look",
             Self::Choice(Choice::Edge) => "Side of the screen",
             Self::Choice(Choice::AltTab) => "Alt+Tab",
-            Self::Choice(Choice::Session) => "Reopen the windows of the last session",
-            Self::Choice(Choice::Clipboard) => "Share the clipboard with the phone",
-            Self::Choice(Choice::TilingGap) => "Space between tiled windows",
+            Self::Choice(Choice::Session) => "Reopen windows",
+            Self::Choice(Choice::Clipboard) => "Shared clipboard",
+            Self::Choice(Choice::TilingGap) => "Space between windows",
             Self::Module(module) => module.label(),
+            Self::Tool(panel) => panel.label(),
             Self::Feature(feature) => feature.label(),
             Self::Shortcut(action) => action.label(),
         }
     }
 
-    pub const fn section(self) -> Section {
+    /// Whether the switch of the row is on. False for a row without a switch.
+    pub fn is_on(self, settings: &Settings) -> bool {
         match self {
-            Self::Choice(Choice::Edge) | Self::Module(_) => Section::Bar,
-            Self::Choice(Choice::AltTab | Choice::TilingGap)
-            | Self::Feature(
-                Feature::Tiling
-                | Feature::AutoTiling
-                | Feature::ActiveBorder
-                | Feature::WindowAnimations,
-            ) => Section::Windows,
-            Self::Startup
-            | Self::Quiet
-            | Self::Banners
-            | Self::Look
-            | Self::Choice(_)
-            | Self::Uninstall => Section::General,
-            Self::Feature(_) => Section::Features,
-            Self::Shortcut(_) => Section::Shortcuts,
+            Self::Quiet => settings.do_not_disturb.is_on(),
+            Self::Banners => settings.hold_windows_banners.is_on(),
+            Self::Module(module) => settings.modules.switch(module).is_on(),
+            Self::Tool(panel) => settings.tools.contains(&panel) && is_available(panel, settings),
+            Self::Feature(feature) => settings.feature(feature).is_on(),
+            Self::Startup | Self::Look | Self::Choice(_) | Self::Shortcut(_) | Self::Uninstall => {
+                false
+            }
         }
+    }
+
+    /// The parts of the bar are in the order of the bar; those that are off come last.
+    fn place(self, settings: &Settings) -> usize {
+        let place = match self {
+            Self::Module(module) => {
+                let shown = settings.modules.as_slice();
+                shown.iter().position(|other| *other == module)
+            }
+            Self::Tool(panel) => settings.tools.iter().position(|other| *other == panel),
+            _ => return 0,
+        };
+        place.unwrap_or(usize::MAX)
     }
 }
 
 /// The rows of a section, or of every section when something is typed in the filter.
 pub fn rows(section: Section, filter: &str, settings: &Settings) -> Vec<Row> {
     let filter = fold(filter.trim());
-    let mut found: Vec<Row> = Row::all()
-        .filter(|row| {
-            if filter.is_empty() {
-                row.section() == section
-            } else {
-                fold(row.label()).contains(&filter) || fold(row.section().label()).contains(&filter)
-            }
-        })
-        .collect();
-    // The parts of the bar are in the order of the bar; those that are off come last.
-    found.sort_by_key(|row| match row {
-        Row::Module(module) => {
-            let shown = settings.modules.as_slice();
-            let place = shown.iter().position(|other| other == module);
-            (Section::Bar as u8, place.unwrap_or(shown.len()) + 1)
+    let is_wanted = |row: &Row| {
+        let group = Group::of(*row);
+        if filter.is_empty() {
+            return group.section() == section;
         }
-        _ => (row.section() as u8, 0),
-    });
+        [row.label(), detail_of(*row), group.section().label()]
+            .into_iter()
+            .any(|words| fold(words).contains(&filter))
+    };
+    let mut found: Vec<Row> = Row::all().filter(is_wanted).collect();
+    found.sort_by_key(|row| (Group::of(*row), row.place(settings)));
     found
 }
 
@@ -224,15 +202,29 @@ pub fn toggled(switch: Switch) -> Switch {
     }
 }
 
-/// Moves a part of the bar one place.
-pub fn move_module(settings: &mut Settings, module: Module, direction: Direction) {
-    let shown = settings.modules.as_slice();
-    if let Some(place) = shown.iter().position(|other| *other == module) {
-        let target = match direction {
-            Direction::Previous => place.saturating_sub(1),
-            Direction::Next => place + 1,
-        };
-        settings.modules.move_to(module, target);
+/// Moves a part of the bar, or a tool, one place.
+pub fn move_part(settings: &mut Settings, row: Row, direction: Direction) {
+    let place = row.place(settings);
+    let target = match direction {
+        Direction::Previous => place.saturating_sub(1),
+        Direction::Next => place.saturating_add(1),
+    };
+    match row {
+        Row::Module(module) => settings.modules.move_to(module, target),
+        Row::Tool(_) if place.max(target) < settings.tools.len() => {
+            settings.tools.swap(place, target);
+        }
+        _ => {}
+    }
+}
+
+/// Puts a tool at the end of the bar, or takes it away.
+pub fn toggle_tool(settings: &mut Settings, panel: PanelKind) {
+    let was_on = Row::Tool(panel).is_on(settings);
+    settings.tools.retain(|other| *other != panel);
+    if !was_on {
+        settings.tools.push(panel);
+        turn_on(panel, settings);
     }
 }
 
@@ -260,6 +252,7 @@ mod tests {
         assert_eq!(
             found,
             [
+                Row::Tool(PanelKind::Calculator),
                 Row::Feature(Feature::Calculator),
                 Row::Shortcut(Action::Calculator)
             ]
@@ -290,7 +283,11 @@ mod tests {
     #[test]
     fn a_moved_part_changes_places() {
         let mut settings = Settings::default();
-        move_module(&mut settings, Module::Clock, Direction::Previous);
+        move_part(
+            &mut settings,
+            Row::Module(Module::Clock),
+            Direction::Previous,
+        );
         let shown = rows(Section::Bar, "", &settings);
         assert_eq!(shown.last(), Some(&Row::Module(Module::SystemStatus)));
     }
@@ -305,5 +302,21 @@ mod tests {
             conflict(&settings, Action::Notes).as_deref(),
             Some("Also used by Mail")
         );
+    }
+
+    #[test]
+    fn a_tool_comes_with_its_feature_and_moves() {
+        let mut settings = Settings::default();
+        let tool = PanelKind::AiUsage;
+        assert!(!Row::Tool(tool).is_on(&settings));
+        toggle_tool(&mut settings, tool);
+        assert!(settings.feature(Feature::AiUsage).is_on());
+        assert_eq!(settings.tools.last(), Some(&tool));
+        move_part(&mut settings, Row::Tool(tool), Direction::Next);
+        assert_eq!(settings.tools.last(), Some(&tool));
+        move_part(&mut settings, Row::Tool(tool), Direction::Previous);
+        assert_eq!(settings.tools.iter().rev().nth(1), Some(&tool));
+        toggle_tool(&mut settings, tool);
+        assert!(!settings.tools.contains(&tool));
     }
 }

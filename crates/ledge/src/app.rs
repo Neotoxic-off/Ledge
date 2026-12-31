@@ -183,7 +183,7 @@ impl App {
         if self.panels.toggle(kind) {
             return Ok(());
         }
-        let origin = self.bar.as_ref().and_then(|bar| bar.origin(pill));
+        let origin = self.bar.as_ref().and_then(|bar| bar.origin(kind, pill));
         let (Some(origin), Some(view)) = (origin, self.features.view(kind)) else {
             return Ok(());
         };

@@ -4,10 +4,10 @@ use super::*;
 
 const NEVER: UseCount = UseCount(0);
 
-fn ranked<'a>(names: &[(&'a str, Category, UseCount)], query: &str) -> Vec<&'a str> {
+fn ranked<'a>(names: &[(&'a str, UseCount)], query: &str) -> Vec<&'a str> {
     let mut index = SearchIndex::default();
-    for (name, category, uses) in names {
-        index.push(name, *category, *uses);
+    for (name, uses) in names {
+        index.push(name, *uses);
     }
     let found = index.search(query, names.len());
     found.iter().map(|id| names[id.0].0).collect()
@@ -24,7 +24,7 @@ fn better_kinds_of_match_come_first() {
         "nice old tune",
         "nothing",
     ]
-    .map(|name| (name, Category::File, NEVER));
+    .map(|name| (name, NEVER));
     let expected = ["note", "Notepad", "My Notes", "xxnote", "nice old tune"];
     assert_eq!(ranked(&names, "NOTE"), expected);
 }
@@ -41,7 +41,7 @@ fn initials_words_accents_and_camel_case_match() {
         ("10", "Windows10"),
     ];
     for (query, name) in cases {
-        let found = ranked(&[(name, Category::App, NEVER)], query);
+        let found = ranked(&[(name, NEVER)], query);
         assert_eq!(found, [name], "{query}");
     }
 }
@@ -49,17 +49,17 @@ fn initials_words_accents_and_camel_case_match() {
 #[test]
 fn unrelated_and_empty_queries_find_nothing() {
     for query in ["xyz", "", "  "] {
-        let found = ranked(&[("Notepad", Category::App, NEVER)], query);
+        let found = ranked(&[("Notepad", NEVER)], query);
         assert!(found.is_empty(), "{query:?}");
     }
 }
 
 #[test]
-fn category_and_habits_break_ties() {
+fn habits_break_ties() {
     let names = [
-        ("Paint.txt", Category::File, NEVER),
-        ("Paint 3D", Category::App, NEVER),
-        ("Paint.NET", Category::App, UseCount(30)),
+        ("Paint.txt", NEVER),
+        ("Paint 3D", NEVER),
+        ("Paint.NET", UseCount(30)),
     ];
     let expected = ["Paint.NET", "Paint 3D", "Paint.txt"];
     assert_eq!(ranked(&names, "pai"), expected);
@@ -69,8 +69,8 @@ fn category_and_habits_break_ties() {
 fn record_use_moves_a_candidate_up() {
     let mut index = SearchIndex::default();
     assert!(index.is_empty());
-    let first = index.push("aa", Category::App, NEVER);
-    let second = index.push("ab", Category::App, NEVER);
+    let first = index.push("aa", NEVER);
+    let second = index.push("ab", NEVER);
     assert_eq!(index.search("a", 1), [first]);
     index.record_use(second);
     index.record_use(CandidateId(99));
@@ -82,9 +82,9 @@ fn twenty_thousand_names_are_ranked_and_limited() {
     let mut index = SearchIndex::default();
     for number in 0..20_000 {
         let name = format!("Quarterly Report {number} final.docx");
-        index.push(&name, Category::File, NEVER);
+        index.push(&name, NEVER);
     }
-    let app = index.push("Reporter", Category::App, UseCount(3));
+    let app = index.push("Reporter", UseCount(3));
     let start = std::time::Instant::now();
     let found = index.search("report", 8);
     let fuzzy = index.search("qrpfnl", 8);

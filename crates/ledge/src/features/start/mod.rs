@@ -1,12 +1,12 @@
-//! Start: apps, files, pages of Windows Settings, panels of Ledge and sums from one field.
+//! Start: every app of the PC, found by its name.
 
-mod target;
+mod catalogue;
 mod view;
 mod worker;
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, hash_map::Entry},
     path::Path,
     rc::Rc,
 };
@@ -19,25 +19,17 @@ use ledge_core::{
 use ledge_win::{
     apps::{App, Icon},
     canvas::{Canvas, Image},
-    clipboard,
-    files::FoundFile,
     shell::Waker,
 };
 
-use super::{
-    PanelKind,
-    document::Document,
-    outbox::{Outbox, Request},
-};
+use super::document::Document;
 use crate::{preferences::Preferences, worker::Worker};
-use target::{Catalogue, Target, Uses};
-use view::COLUMNS;
+use catalogue::{Catalogue, Uses, key_of};
 pub use view::StartView;
-use worker::{FoundFiles, ShellRequest, ShellUpdate, serve_files, serve_shell};
+use worker::{FoundIcon, ShellRequest, serve_icons, serve_shell};
 
 const USES_FILE: &str = "start-uses.json";
 
-/// The icon of a target, from the first time it is drawn.
 enum IconState {
     Asked,
     Pixels(Icon),
@@ -47,16 +39,14 @@ enum IconState {
 
 pub struct Start {
     preferences: Rc<Preferences>,
-    outbox: Rc<Outbox>,
     apps: RefCell<Vec<App>>,
     catalogue: RefCell<Catalogue>,
-    /// The query of the last search on the disk, with its files.
-    found: RefCell<FoundFiles>,
+    /// By the key of the app. They are read ahead and kept, so that Start opens complete.
     icons: RefCell<HashMap<String, IconState>>,
     uses: RefCell<Uses>,
     saved_uses: Document<Uses>,
-    shell: Worker<ShellRequest, ShellUpdate>,
-    files: Worker<String, FoundFiles>,
+    shell: Worker<ShellRequest, Vec<App>>,
+    icon_reader: Worker<App, FoundIcon>,
     /// Changes when something new can be shown.
     revision: Cell<u32>,
     /// The switch of the settings, as last applied.
@@ -64,28 +54,18 @@ pub struct Start {
 }
 
 impl Start {
-    pub fn open(
-        folder: &Path,
-        waker: Waker,
-        preferences: &Rc<Preferences>,
-        outbox: &Rc<Outbox>,
-    ) -> Self {
+    pub fn open(folder: &Path, waker: Waker, preferences: &Rc<Preferences>) -> Self {
         let (uses, saved_uses) =
             Document::open(&folder.join(USES_FILE), waker, (load_json, save_json));
         Self {
             preferences: Rc::clone(preferences),
-            outbox: Rc::clone(outbox),
             apps: RefCell::default(),
             catalogue: RefCell::default(),
-            found: RefCell::new(FoundFiles {
-                query: String::new(),
-                files: Vec::new(),
-            }),
             icons: RefCell::default(),
             uses: RefCell::new(uses),
             saved_uses,
             shell: Worker::start("start", waker, serve_shell),
-            files: Worker::start("file search", waker, serve_files),
+            icon_reader: Worker::start("start icons", waker, serve_icons),
             revision: Cell::new(0),
             switch: Cell::new(Switch::Off),
         }
@@ -100,21 +80,21 @@ impl Start {
 
     /// Takes what the workers reported.
     pub fn poll(&self) {
-        for update in self.shell.updates() {
-            match update {
-                ShellUpdate::Apps(apps) => {
-                    self.apps.replace(apps);
-                    self.index();
-                }
-                ShellUpdate::Icon(key, icon) => {
-                    let state = icon.map_or(IconState::Missing, IconState::Pixels);
-                    self.icons.borrow_mut().insert(key, state);
-                }
-            }
-            self.revision.set(self.revision.get().wrapping_add(1));
+        let mut has_news = false;
+        if let Some(apps) = self.shell.updates().last()
+            && *self.apps.borrow() != apps
+        {
+            self.read_icons(&apps);
+            self.apps.replace(apps);
+            self.index();
+            has_news = true;
         }
-        if let Some(found) = self.files.updates().last() {
-            self.found.replace(found);
+        for found in self.icon_reader.updates() {
+            let state = found.icon.map_or(IconState::Missing, IconState::Pixels);
+            self.icons.borrow_mut().insert(found.key, state);
+            has_news = true;
+        }
+        if has_news {
             self.revision.set(self.revision.get().wrapping_add(1));
         }
     }
@@ -123,117 +103,77 @@ impl Start {
         self.revision.get()
     }
 
-    /// The panel opens: what may have changed since the last time is read again.
+    /// The panel opens on what is known; what changed since the last time comes right after.
     fn prepare(&self) {
         self.index();
         self.ask(ShellRequest::Apps);
     }
 
-    /// The panel has closed: the icons are the only heavy part.
-    fn rest(&self) {
-        self.icons.borrow_mut().clear();
-    }
-
     fn index(&self) {
-        let tools = self.tools();
-        let catalogue = Catalogue::new(&self.apps.borrow(), &tools, &self.uses.borrow());
+        let catalogue = Catalogue::new(&self.apps.borrow(), &self.uses.borrow());
         self.catalogue.replace(catalogue);
     }
 
-    /// The panels that are switched on.
-    fn tools(&self) -> Vec<PanelKind> {
-        super::tools::available_tools(&self.preferences.get()).collect()
-    }
-
-    /// The first tools, on one line: the others are found by their name.
-    fn main_tools(&self) -> Vec<PanelKind> {
-        let mut tools = self.tools();
-        tools.truncate(COLUMNS);
-        tools
-    }
-
-    fn search(&self, query: &str, limit: usize) -> Vec<Target> {
-        let found = self.found.borrow();
-        let files: &[FoundFile] = if found.query == query {
-            &found.files
-        } else {
-            &[]
-        };
-        self.catalogue
-            .borrow()
-            .search(query, files, &self.uses.borrow(), limit)
-    }
-
-    fn search_files(&self, query: &str) {
-        if !self.files.send(query.to_owned()) {
-            eprintln!("ledge: the search of files has stopped");
+    fn read_icons(&self, apps: &[App]) {
+        let mut icons = self.icons.borrow_mut();
+        for app in apps {
+            if let Entry::Vacant(place) = icons.entry(key_of(app))
+                && self.icon_reader.send(app.clone())
+            {
+                place.insert(IconState::Asked);
+            }
         }
     }
 
-    fn pinned(&self) -> Vec<Target> {
-        let apps = self.apps.borrow();
-        let preferences = self.preferences.get();
-        preferences
-            .pinned_apps
-            .iter()
-            .filter_map(|pinned| apps.iter().find(|app| pinned.is_same_app(&id_of(app))))
-            .cloned()
-            .map(Target::App)
-            .collect()
+    fn search(&self, query: &str, limit: usize) -> Vec<App> {
+        self.catalogue.borrow().search(query, limit)
     }
 
-    fn is_pinned(&self, app: &App) -> bool {
-        let id = id_of(app);
+    /// The pinned apps in the order of the user, then the others.
+    fn home(&self) -> (Vec<App>, Vec<App>) {
+        let catalogue = self.catalogue.borrow();
         let preferences = self.preferences.get();
-        preferences
+        let pinned: Vec<App> = preferences
             .pinned_apps
             .iter()
-            .any(|pinned| pinned.is_same_app(&id))
+            .filter_map(|pin| {
+                catalogue
+                    .all()
+                    .iter()
+                    .find(|app| pin.is_same_app(&id_of(app)))
+            })
+            .cloned()
+            .collect();
+        let others = catalogue.all().iter().filter(|app| !pinned.contains(app));
+        let others = others.cloned().collect();
+        (pinned, others)
     }
 
     fn toggle_pin(&self, app: &App) {
         let id = id_of(app);
-        let was_pinned = self.is_pinned(app);
         self.preferences.change(|settings| {
-            if was_pinned {
-                settings
-                    .pinned_apps
-                    .retain(|pinned| !pinned.is_same_app(&id));
-            } else {
-                settings.pinned_apps.push(id);
+            let pins = &mut settings.pinned_apps;
+            let count = pins.len();
+            pins.retain(|pinned| !pinned.is_same_app(&id));
+            if pins.len() == count {
+                pins.push(id);
             }
         });
     }
 
-    /// Opens a target; the result of a sum is copied.
-    fn launch(&self, target: &Target) {
-        match target {
-            Target::Sum(result) => copy(&result.to_plain()),
-            Target::Tool(panel) => self.outbox.push(Request::Open(*panel)),
-            Target::App(_) | Target::Page(_) | Target::File(_) => {
-                self.ask(ShellRequest::Launch(target.clone()));
-            }
-        }
-        if !matches!(target, Target::Sum(_)) {
-            *self.uses.borrow_mut().entry(target.key()).or_insert(0) += 1;
-            self.saved_uses.save(self.uses.borrow().clone());
-        }
+    fn launch(&self, app: &App) {
+        self.ask(ShellRequest::Launch(app.clone()));
+        *self.uses.borrow_mut().entry(key_of(app)).or_insert(0) += 1;
+        self.saved_uses.save(self.uses.borrow().clone());
     }
 
     /// The icon, or `None` while Windows prepares it and when there is none.
-    fn icon(&self, canvas: &Canvas<'_>, target: &Target) -> Option<Image> {
-        if !matches!(target, Target::App(_) | Target::File(_)) {
-            return None;
-        }
-        let key = target.key();
+    fn icon(&self, canvas: &Canvas<'_>, app: &App) -> Option<Image> {
         let mut icons = self.icons.borrow_mut();
-        let state = icons.entry(key).or_insert_with(|| {
-            self.ask(ShellRequest::Icon(target.clone()));
-            IconState::Asked
-        });
+        let state = icons.get_mut(&key_of(app))?;
         if let IconState::Pixels(icon) = state {
             *state = canvas
-                .load_image(&icon.pixels, icon.width, icon.height)
+                .load(icon)
                 .map_or(IconState::Missing, IconState::Ready);
         }
         match state {
@@ -251,10 +191,4 @@ impl Start {
 
 fn id_of(app: &App) -> identity::AppId {
     identity::AppId(app.id.0.clone())
-}
-
-fn copy(text: &str) {
-    if let Err(error) = clipboard::set_text(text) {
-        eprintln!("ledge: cannot copy: {error}");
-    }
 }

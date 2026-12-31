@@ -180,7 +180,7 @@ impl Features {
             music: Rc::new(Music::start(waker)),
             phone: Rc::new(Phone::start(waker, kept("phones.json"))),
             updates: Rc::new(Updates::start(waker)),
-            start: Rc::new(Start::open(folder, waker, &preferences, &outbox)),
+            start: Rc::new(Start::open(folder, waker, &preferences)),
             planner: Rc::new(Planner::open(folder, waker)),
             timers: Rc::new(Timers::new(Rc::clone(&outbox), Rc::clone(&alarm))),
             meters: Meters::default(),

@@ -6,7 +6,7 @@ use std::{
 };
 
 use ledge_core::{
-    settings::{Module, Settings},
+    settings::Settings,
     shortcuts::{Action, Shortcut},
 };
 use ledge_win::{
@@ -16,9 +16,10 @@ use ledge_win::{
 };
 
 use super::{
-    draw::{Shown, draw_row},
+    draw::{Shown, cards, draw_cards, height_of},
+    groups::Section,
     leaving::Leaving,
-    rows::{Choice, Direction, Row, Section, move_module, rows, toggled},
+    rows::{Choice, Direction, Row, move_part, rows, toggle_tool, toggled},
     startup::StartupEntry,
 };
 use crate::{
@@ -28,21 +29,26 @@ use crate::{
     },
     panel::{KeyHint, PanelSize, Response, View},
     preferences::Preferences,
-    ui::{Gesture, Point, Rows, Scroll, Slot, TextField, TextRole, Ui},
+    ui::{Gesture, Point, Rows, Scroll, Slot, TextField, TextRole, TileSign, Ui, draw_sign_tile},
 };
 
 const SIZE: PanelSize = PanelSize {
-    width: 840.0,
-    height: 600.0,
+    width: 880.0,
+    height: 640.0,
 };
-const PADDING: f32 = 16.0;
-const SECTIONS: f32 = 200.0;
-const GAP: f32 = 8.0;
-const COLUMN_GAP: f32 = 16.0;
-const TITLE: f32 = 40.0;
-const FIELD: f32 = 40.0;
-const SECTION: f32 = 40.0;
-const ROW: f32 = 56.0;
+const PADDING: f32 = 12.0;
+/// The column of the sections, on a sheet of its own.
+const SIDE: f32 = 216.0;
+const SIDE_PADDING: f32 = 10.0;
+const COLUMN_GAP: f32 = 20.0;
+/// Room for the thumb of the list.
+const RIGHT_MARGIN: f32 = 10.0;
+const TITLE: f32 = 44.0;
+const FIELD: f32 = 36.0;
+const FIELD_GAP: f32 = 12.0;
+const SECTION: f32 = 44.0;
+const SECTION_GAP: f32 = 2.0;
+const TILE: f32 = 26.0;
 const UNDO_TIME: Duration = Duration::from_secs(5);
 
 const KEYS: &[KeyHint] = &[
@@ -56,7 +62,8 @@ pub enum SettingsAction {
     Show(Section),
     Switch(Row),
     Step(Choice, Direction),
-    Move(Module, Direction),
+    /// Moves a part of the bar one place.
+    Move(Row, Direction),
     EditShortcut(Action),
     ShortcutText,
     OpenLook,
@@ -166,6 +173,7 @@ impl SettingsView {
                 let switch = toggled(settings.modules.switch(module));
                 settings.modules.set_switch(module, switch);
             }),
+            Row::Tool(panel) => self.change(|settings| toggle_tool(settings, panel)),
             Row::Feature(feature) => self.change(|settings| {
                 let switch = toggled(settings.feature(feature));
                 settings.set_feature(feature, switch);
@@ -225,28 +233,57 @@ impl SettingsView {
         }
     }
 
-    fn draw_sections(&self, ui: &mut Ui<'_, '_, SettingsAction>, area: Rect) -> Result<()> {
-        let mut lines = Rows::new(area, 2.0);
-        ui.text("Settings", lines.row(TITLE), TextRole::Title)?;
-        let is_filtered = !self.filter.text().trim().is_empty();
+    fn draw_side(&mut self, ui: &mut Ui<'_, '_, SettingsAction>, area: Rect) -> Result<()> {
+        ui.card(area, ui.theme.body_radius - PADDING);
+        let inner = area.inset(SIDE_PADDING);
+        // Drawn first: the first control has the keyboard when the panel opens.
+        ui.field(
+            Slot {
+                area: Rect::new(inner.x, inner.y, inner.width, FIELD),
+                name: "Find a setting",
+                action: SettingsAction::Filter,
+            },
+            &mut self.filter,
+            "Find a setting",
+        )?;
+        let top = inner.y + FIELD + FIELD_GAP;
+        let below = Rect::new(inner.x, top, inner.width, inner.bottom() - top);
+        let mut lines = Rows::new(below, SECTION_GAP);
         for section in Section::ALL {
-            let slot = Slot {
-                area: lines.row(SECTION),
-                name: section.label(),
-                action: SettingsAction::Show(section),
-            };
-            let label = slot.area.inset(GAP);
-            ui.choice(slot, section == self.section && !is_filtered);
-            ui.text(section.label(), label, TextRole::Label)?;
+            self.draw_section(ui, lines.row(SECTION), section)?;
         }
         if self.undo.is_none() {
             return Ok(());
         }
         ui.button(Slot {
-            area: Rect::new(area.x, area.bottom() - SECTION, area.width, SECTION),
+            area: Rect::new(inner.x, inner.bottom() - FIELD, inner.width, FIELD),
             name: "Undo",
             action: SettingsAction::Undo,
         })
+    }
+
+    fn draw_section(
+        &self,
+        ui: &mut Ui<'_, '_, SettingsAction>,
+        area: Rect,
+        section: Section,
+    ) -> Result<()> {
+        let slot = Slot {
+            area,
+            name: section.label(),
+            action: SettingsAction::Show(section),
+        };
+        ui.quiet_choice(slot, section == self.section && !self.is_filtered());
+        let margin = (area.height - TILE) / 2.0;
+        let tile = Rect::new(area.x + margin, area.y + margin, TILE, TILE);
+        draw_sign_tile(ui.canvas, sign_of(section), tile)?;
+        let left = tile.right() + margin;
+        let label = Rect::new(left, area.y, area.right() - left, area.height);
+        ui.text(section.label(), label, TextRole::Body)
+    }
+
+    fn is_filtered(&self) -> bool {
+        !self.filter.text().trim().is_empty()
     }
 
     fn draw_rows(&mut self, ui: &mut Ui<'_, '_, SettingsAction>, area: Rect) -> Result<()> {
@@ -260,16 +297,9 @@ impl SettingsView {
             startup: &self.startup,
             leaving: &self.leaving,
         };
-        let editor = &mut self.editor;
-        let content = found.iter().map(|_| ROW).sum();
-        ui.scrolled(area, content, &mut self.list, |ui, place| {
-            let mut lines = Rows::new(place, 0.0);
-            found.iter().try_for_each(|row| {
-                let edited = editor
-                    .as_mut()
-                    .filter(|editor| *row == Row::Shortcut(editor.action));
-                draw_row(ui, lines.row(ROW), *row, &shown, edited)
-            })
+        let (cards, editor) = (cards(&found), &mut self.editor);
+        ui.scrolled(area, height_of(&cards), &mut self.list, |ui, place| {
+            draw_cards(ui, place, &cards, (&shown, editor))
         })
     }
 
@@ -310,22 +340,17 @@ impl View for SettingsView {
 
     fn draw(&mut self, ui: &mut Ui<'_, '_, SettingsAction>) -> Result<()> {
         let area = SIZE.area().inset(PADDING);
-        let left = area.x + SECTIONS + COLUMN_GAP;
-        let mut content = Rows::new(
-            Rect::new(left, area.y, area.right() - left, area.height),
-            GAP,
-        );
-        ui.field(
-            Slot {
-                area: content.row(FIELD),
-                name: "Find a setting",
-                action: SettingsAction::Filter,
-            },
-            &mut self.filter,
-            "Find a setting",
-        )?;
-        self.draw_rows(ui, content.rest())?;
-        self.draw_sections(ui, Rect::new(area.x, area.y, SECTIONS, area.height))
+        self.draw_side(ui, Rect::new(area.x, area.y, SIDE, area.height))?;
+        let left = area.x + SIDE + COLUMN_GAP;
+        let title = Rect::new(left, area.y, area.right() - left - RIGHT_MARGIN, TITLE);
+        let name = if self.is_filtered() {
+            "Results"
+        } else {
+            self.section.label()
+        };
+        ui.text(name, title, TextRole::Title)?;
+        let height = area.bottom() - title.bottom();
+        self.draw_rows(ui, Rect::new(left, title.bottom(), title.width, height))
     }
 
     fn act(&mut self, action: SettingsAction, gesture: Gesture) -> Response {
@@ -379,8 +404,8 @@ impl SettingsView {
             SettingsAction::Step(choice, direction) => {
                 self.change(|settings| choice.step(settings, direction))
             }
-            SettingsAction::Move(module, direction) => {
-                self.change(|settings| move_module(settings, module, direction))
+            SettingsAction::Move(row, direction) => {
+                self.change(|settings| move_part(settings, row, direction))
             }
             SettingsAction::EditShortcut(action) => self.edit_shortcut(action),
             SettingsAction::OpenLook => {
@@ -400,5 +425,16 @@ impl SettingsView {
             SettingsAction::Undo => self.undo(),
             SettingsAction::Filter | SettingsAction::ShortcutText => Response::Ignored,
         }
+    }
+}
+
+const fn sign_of(section: Section) -> TileSign {
+    match section {
+        Section::General => TileSign::General,
+        Section::Bar => TileSign::Bar,
+        Section::Tools => TileSign::Tools,
+        Section::Windows => TileSign::Windows,
+        Section::Features => TileSign::Features,
+        Section::Shortcuts => TileSign::Shortcuts,
     }
 }

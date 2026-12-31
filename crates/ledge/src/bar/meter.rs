@@ -12,8 +12,8 @@ pub const WIDTH: f32 = 100.0;
 const INSET: f32 = 4.0;
 const LEFT: f32 = 16.0;
 const CONTENT: f32 = WIDTH - 2.0 * LEFT;
-const WORDS: Rect = Rect::new(LEFT, 10.0, CONTENT, 20.0);
-const LINE: Rect = Rect::new(LEFT, 34.0, CONTENT, 3.0);
+const WORDS: Rect = Rect::new(LEFT, 11.0, CONTENT, 20.0);
+const LINE: Rect = Rect::new(LEFT, 36.0, CONTENT, 4.0);
 /// From here the PC is busy, then full.
 const BUSY: u8 = 80;
 const FULL: u8 = 95;

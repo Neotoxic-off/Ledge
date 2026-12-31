@@ -9,7 +9,7 @@ use super::{
     content::{Content, PillAction},
     pill::Pill,
 };
-use crate::{desktop::AppKey, panel::Origin};
+use crate::{desktop::AppKey, features::PanelKind, panel::Origin};
 
 impl Bar {
     /// The part of the pill that belongs to an app, over the whole height of the bar.
@@ -35,8 +35,18 @@ impl Bar {
         wanted.or_else(|| shown.next_back())
     }
 
-    /// Where a pill is on the screen, for the panel that grows from it.
-    pub fn origin(&self, kind: PillKind) -> Option<Origin<'_>> {
+    /// Where a panel grows from: the button that opens it, in this pill if it has one, or the pill.
+    pub fn origin(&self, panel: PanelKind, kind: PillKind) -> Option<Origin<'_>> {
+        let mut buttons: Vec<(PillKind, Bounds)> = self
+            .pills
+            .iter()
+            .filter(|pill| pill.has_content())
+            .filter_map(|pill| Some((pill.kind, button_of(pill, panel)?)))
+            .collect();
+        buttons.sort_by_key(|(pill, _)| *pill != kind);
+        if let Some(&(pill, button)) = buttons.first() {
+            return Some(self.origin_at(Some(pill), button));
+        }
         let pill = self.visible_pill(kind)?;
         Some(self.origin_at(Some(pill.kind), pill.resting_place()))
     }
@@ -46,12 +56,13 @@ impl Bar {
         Some(self.origin_at(None, self.icon_of(app)?))
     }
 
-    const fn origin_at(&self, pill: Option<PillKind>, bounds: Bounds) -> Origin<'_> {
+    fn origin_at(&self, pill: Option<PillKind>, bounds: Bounds) -> Origin<'_> {
         Origin {
             monitor: &self.monitor,
             edge: self.edge,
             pill,
             bounds,
+            bar: self.dock.surface().window_id(),
         }
     }
 
@@ -72,4 +83,15 @@ impl Bar {
         }
         icons
     }
+}
+
+/// The button that opens a panel, over the whole height of the bar.
+fn button_of(pill: &Pill, panel: PanelKind) -> Option<Bounds> {
+    let wanted = PillAction::TogglePanel(panel);
+    let (_, button) = pill.places().find(|(action, _)| *action == wanted)?;
+    Some(Bounds {
+        x: button.x,
+        width: button.width,
+        ..pill.resting_place()
+    })
 }

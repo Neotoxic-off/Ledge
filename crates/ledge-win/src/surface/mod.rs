@@ -22,8 +22,9 @@ use windows::{
         System::LibraryLoader::GetModuleHandleW,
         UI::WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, GetCursorPos, HWND_TOPMOST, SW_HIDE, SW_SHOWNOACTIVATE,
-            SWP_NOACTIVATE, SWP_NOOWNERZORDER, SetWindowPos, ShowWindow, WS_EX_NOACTIVATE,
-            WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos, ShowWindow,
+            WINDOW_EX_STYLE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
+            WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
         },
     },
     core::{HSTRING, Interface},
@@ -110,13 +111,34 @@ impl Compositor {
     /// # Errors
     /// Fails when Windows cannot create the window.
     pub fn surface(&self, title: &str, bounds: Bounds, scale: f32) -> Result<Surface> {
+        self.create((title, WINDOW_EX_STYLE(0)), bounds, scale)
+    }
+
+    /// Creates a hidden surface that lets every click through to what is behind it.
+    ///
+    /// # Errors
+    /// Fails when Windows cannot create the window.
+    pub fn untouchable_surface(&self, bounds: Bounds, scale: f32) -> Result<Surface> {
+        self.create(("", WS_EX_LAYERED | WS_EX_TRANSPARENT), bounds, scale)
+    }
+
+    fn create(
+        &self,
+        (title, touch): (&str, WINDOW_EX_STYLE),
+        bounds: Bounds,
+        scale: f32,
+    ) -> Result<Surface> {
         // SAFETY: a null name returns this executable's module.
         let module = unsafe { GetModuleHandleW(None) }?;
         let title = HSTRING::from(title);
         // SAFETY: the class is registered and the title outlives the call.
         let window = unsafe {
             CreateWindowExW(
-                WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+                WS_EX_NOREDIRECTIONBITMAP
+                    | WS_EX_TOOLWINDOW
+                    | WS_EX_TOPMOST
+                    | WS_EX_NOACTIVATE
+                    | touch,
                 WINDOW_CLASS,
                 &title,
                 WS_POPUP,
@@ -302,7 +324,7 @@ impl Surface {
             area.width * scale,
             area.height * scale,
         );
-        glass.cut(pixels, radius * scale)
+        glass.cut(pixels, radius * scale, scale)
     }
 
     /// Enlarges, shrinks or fades the surface with its glass, without drawing it again.
@@ -365,6 +387,26 @@ impl Surface {
         }?;
         self.bounds = bounds;
         self.scale = scale;
+        Ok(())
+    }
+
+    /// Goes just behind another window.
+    ///
+    /// # Errors
+    /// Fails when the other window is gone.
+    pub fn go_behind(&self, front: WindowId) -> Result<()> {
+        // SAFETY: the window is live and owned by this thread; a stale `front` makes the call fail.
+        unsafe {
+            SetWindowPos(
+                self.window.0,
+                Some(front.handle()),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+            )
+        }?;
         Ok(())
     }
 

@@ -37,6 +37,8 @@ pub struct Origin<'a> {
     /// The pill that opens up; `None` when the panel grows from one of its icons.
     pub pill: Option<PillKind>,
     pub bounds: Bounds,
+    /// The window of the bar: panels come out from behind it.
+    pub bar: WindowId,
 }
 
 impl PanelStack {

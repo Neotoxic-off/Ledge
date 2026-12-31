@@ -1,97 +1,57 @@
 //! Everything Start asks Windows, away from the interface.
 
-use std::{path::PathBuf, sync::mpsc::Receiver};
+use std::sync::mpsc::Receiver;
 
-use ledge_win::{
-    apps::{self, App, Icon, IconSize, LaunchTarget},
-    files::{self, FoundFile},
-};
+use ledge_win::apps::{self, App, Icon, IconSize, LaunchTarget};
 
-use super::target::Target;
+use super::catalogue::key_of;
 use crate::worker::{Reporter, Wake, wait};
 
-/// Large enough for the 40 dip icon of a pinned app on a screen at 200%.
-const ICON_SIZE: IconSize = IconSize(80);
-const MAX_FILES: usize = 6;
+/// Large enough for the 48 dip icon of an app on a screen at 200%.
+const ICON_SIZE: IconSize = IconSize(96);
 
 pub enum ShellRequest {
+    /// Reads the list of the apps.
     Apps,
-    Icon(Target),
-    Launch(Target),
-    OpenFolder(PathBuf),
+    Launch(App),
 }
 
-pub enum ShellUpdate {
-    Apps(Vec<App>),
-    /// `None` when Windows has no icon for this key.
-    Icon(String, Option<Icon>),
-}
-
-pub fn serve_shell(requests: &Receiver<ShellRequest>, reporter: &Reporter<ShellUpdate>) {
+/// Reports the list of the apps each time it is asked.
+pub fn serve_shell(requests: &Receiver<ShellRequest>, reporter: &Reporter<Vec<App>>) {
     while let Wake::Request(request) = wait(requests, None) {
-        if let Some(update) = answer(request)
-            && !reporter.report(update)
-        {
-            return;
+        let answer = match request {
+            ShellRequest::Apps => apps::list().map(Some),
+            ShellRequest::Launch(app) => apps::launch(LaunchTarget::App {
+                id: &app.id,
+                arguments: &[],
+            })
+            .map(|()| None),
+        };
+        match answer {
+            Ok(Some(found)) => {
+                if !reporter.report(found) {
+                    return;
+                }
+            }
+            Ok(None) => {}
+            Err(error) => eprintln!("ledge: {error}"),
         }
     }
 }
 
-fn answer(request: ShellRequest) -> Option<ShellUpdate> {
-    let outcome = match request {
-        ShellRequest::Apps => apps::list().map(|found| Some(ShellUpdate::Apps(found))),
-        ShellRequest::Icon(target) => {
-            return Some(ShellUpdate::Icon(target.key(), icon_of(&target)));
-        }
-        ShellRequest::Launch(target) => launch(&target).map(|()| None),
-        ShellRequest::OpenFolder(path) => apps::launch(LaunchTarget::File {
-            path: &path,
-            arguments: &[],
-        })
-        .map(|()| None),
-    };
-    outcome.unwrap_or_else(|error| {
-        eprintln!("ledge: {error}");
-        None
-    })
+/// The icon of the app with this key, `None` when Windows has none.
+pub struct FoundIcon {
+    pub key: String,
+    pub icon: Option<Icon>,
 }
 
-fn icon_of(target: &Target) -> Option<Icon> {
-    match target {
-        Target::App(app) => apps::app_icon(&app.id, ICON_SIZE).ok(),
-        Target::File(file) => apps::file_icon(&file.path, ICON_SIZE).ok(),
-        Target::Page(_) | Target::Tool(_) | Target::Sum(_) => None,
-    }
-}
-
-fn launch(target: &Target) -> ledge_win::Result<()> {
-    match target {
-        Target::App(app) => apps::launch(LaunchTarget::App {
-            id: &app.id,
-            arguments: &[],
-        }),
-        Target::File(file) => apps::launch(LaunchTarget::File {
-            path: &file.path,
-            arguments: &[],
-        }),
-        Target::Page(page) => apps::launch(LaunchTarget::Link(page.address)),
-        // The interface opens a panel and copies a result by itself.
-        Target::Tool(_) | Target::Sum(_) => Ok(()),
-    }
-}
-
-/// The files found for a query.
-pub struct FoundFiles {
-    pub query: String,
-    pub files: Vec<FoundFile>,
-}
-
-/// Searches the last query typed; those typed during a search are skipped.
-pub fn serve_files(queries: &Receiver<String>, reporter: &Reporter<FoundFiles>) {
-    while let Wake::Request(first) = wait(queries, None) {
-        let query = queries.try_iter().last().unwrap_or(first);
-        let files = files::search(&query, MAX_FILES);
-        if !reporter.report(FoundFiles { query, files }) {
+pub fn serve_icons(wanted: &Receiver<App>, reporter: &Reporter<FoundIcon>) {
+    while let Wake::Request(app) = wait(wanted, None) {
+        let found = FoundIcon {
+            key: key_of(&app),
+            icon: apps::app_icon(&app.id, ICON_SIZE).ok(),
+        };
+        if !reporter.report(found) {
             return;
         }
     }

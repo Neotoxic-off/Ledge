@@ -4,6 +4,7 @@ use ledge_win::{Result, canvas::Rect};
 
 use super::{
     draw::{control, draw_name},
+    groups::detail_of,
     rows::Row,
     view::SettingsAction,
 };
@@ -49,7 +50,7 @@ impl Leaving {
 
     pub fn draw(&self, ui: &mut Ui<'_, '_, SettingsAction>, area: Rect) -> Result<()> {
         let detail = match self {
-            Self::Idle => "",
+            Self::Idle => detail_of(Row::Uninstall),
             Self::Asked => "A window then asks what to keep",
             Self::Failed(problem) => problem,
         };
