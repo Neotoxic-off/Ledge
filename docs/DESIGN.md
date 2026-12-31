@@ -1,31 +1,23 @@
 # Ledge art direction: buildable specification
-Units: dip at 100% scale. P = primary 1920x1080, V = portrait 1080x1920, used only when the primary screen is portrait: the bar is on the primary screen only. "Ink" = `#0C0D0F`. Motion figures for the reference were measured on 60 fps frames; its real dip sizes are not known (demo scale is not stated).
+Units: dip at 100% scale. P = primary 1920x1080, V = portrait 1080x1920, used only when the primary screen is portrait: the bar is on the primary screen only. "Ink" = `#0C0D0F`.
 ## 0. Direction
-- **Floating glass (chosen).** Pills and panels are separate sheets of glass. A panel floats 10 above its pill and grows out of it; the pill stays, and so do its neighbours.
-- **Stretch in place (rejected).** The pill itself becomes the panel and pushes its neighbours. Proven, but it is the reference's signature.
+- **One sheet of glass (chosen).** The bar is a single dark sheet with a soft shadow; its parts are divided by hairlines. A panel floats 10 above the button that opens it and comes out from behind the bar.
+- **Separate pills (rejected).** Seven small islands of different widths read as loose pieces, not as one object.
 - **Glass.** The live blurred picture of what is behind, cut to the round shape of the sheet, under a tint of the body colour at the chosen opacity (80% at least, so that text stays readable on any wallpaper), with a rim of light that fades from white 34% at the top to 5% at the bottom, and a faint sheen over the top 48.
-## 1. Reference: what works, what we beat
-| Works, keep the principle | Evidence |
-|---|---|
-| One continuous object from pill to panel | Opening fits a spring k about 340-360, c about 27-28 (damping ratio 0.74): 3.1-3.4% overshoot, peak at 217-233 ms, still at about 370 ms |
-| Exit faster than entry | Closing collapses in about 230 ms, no bounce; content is gone after about 60 ms |
-| Opaque near-black surface, one accent, white for the active value | Survives white, orange and blue wallpapers with no blur |
-| Content rises from the pill upward | Rows nearest the pointer appear first |
-
-| Weak point | Ledge answer |
-|---|---|
-| Panel is an empty black slab for about 80-100 ms | Content is at its final place from frame 1; the growing edge reveals it (section 5) |
-| Pill content vanishes, neighbours slide, some leave the frame | Pill stays, neighbours do not move, second click on the same pixel closes |
-| Secondary labels look near 11, grey on dark grey, four tiny tiles per row | Minimum 12; secondary text at least 5:1; two wide tiles per row |
-| Running mark is a tiny grey dot; it does not tell one window from several | 6 and 18 wide marks, doubled for several windows |
-| White text on its red hang-up button is about 3.5:1 | Ink on `#FF5C52`, 6.4:1 |
-| Many equal cards; 3D switcher overlaps thumbnails and names only one window | One main action per panel, bottom right, next to the pill; flat switchers, all titles visible |
+## 1. Principles
+- One object: what opens comes out of the button that was pressed, and goes back into it.
+- Leaving is faster than arriving: a panel closes in about 230 ms, without a bounce.
+- A panel opens complete: what it shows is read ahead, never while the user watches.
+- One accent; white for the value that is active. Text is at least 12, secondary text at least 5:1.
+- The bar never moves under the pointer: a second click on the same pixel closes the panel.
+- One main action per panel, at the bottom right, next to the bar.
 ## 2. Bar
 | Item | Value |
 |---|---|
-| Height, pill | Pill h 48, r 24, 8 from the screen edge, gap between pills 8. Pointer hits extend to the screen edge |
+| Height, sheet | h 52, r 20, 8 from the screen edge, drawn 4 beyond the first and the last part, with a shadow (blur 28, 8 down, 50%). Parts are 4 apart, a hairline of 22 between two. The light under the pointer is 5 inside the sheet, r 15: same centre. Pointer hits extend to the screen edge |
 | Zones | Left: live (music, timer, download, call). Centre: launcher and apps, centred on screen. Right: status, clock. Zones never push each other. On V: same order, w 1064; live pill max 200 (icon + one value), clock shows time only, apps max 13 slots, then a "+N" slot |
-| App slot | 44x48, icon 28, always drawn from a larger picture. Under the pointer icons grow like a lens: up to 1.4 times, fading out over 96 on each side |
+| App slot | 46x52, icon 32, always drawn from a larger picture. Under the pointer icons grow like a lens: up to 1.4 times, fading out over 96 on each side |
+| Tools | Notes, calendar, your day, timer, calculator, mail, settings by default; the user picks, orders and removes them. Slots as for the apps; each icon is a drawing on a coloured tile of 32 (r 7.5, light on its upper edge): the calendar shows the day. What waits is counted in a badge |
 | Status, clock | Status slot 36, glyph 18 from the Windows icon font. Clock: time 13/600, 8, date 13/400 `text2`, 12 or 24 hours as in Windows |
 | Music pill | w 220 (V 200): cover 28 r 14 at x 6, title 13/600 one line, progress 2 high on the pill floor. No dancing bars |
 | Running, focused | Running: dash 6x2 r 1 `text2`, y 34. Two or more windows: two dashes 6 with a gap of 3. Focused: dash 18x2 `accent`, y 34, plus slot fill `s2`. Width moves 6 to 18 with spring Quick |
@@ -114,7 +106,7 @@ All: title 20/600 top left where listed, optional Back 32 at its left, no logo, 
 | Panel | W x H | Regions from top to bottom, main action |
 |---|---|---|
 | Quick settings | 400x404 | 6 tiles in 2 columns of 180x56 (Wi-Fi, Bluetooth, night, do not disturb, power mode, airplane); sound slider 56; light slider 56; foot 44: battery text, lock, all settings. A tile's right 40 opens its page. MA: none, direct controls |
-| Start / search | 720x560 | Results grow upward from the field: best hit row 64 next to it, others 44, group words left in a 96 column; actions of the selected row in one line; field 48 at the bottom. Empty query: the pinned apps, a line, then the panels of Ledge as tiles, 8 cells of 86x80 per line; the panel is only as high as they need. MA: Enter on best hit |
+| Start | 740x532 | Every app of the PC, and only apps: a grid of 7, cells 100x92, icon 48, the pinned ones first; field 48 at the bottom. Typing filters the grid, the best hit first and selected; arrows move, Enter opens, a right click pins. Icons are read ahead, so that the grid opens complete |
 | Notifications | 400x var | Newest at the bottom, by app; row 56, up to 3 text lines when focused; inline reply 44. MA: Clear all (undo 5 s) |
 | Mail | 440x600, 920x600 when reading | Tabs All/Unread 32; rows 64: sender 14/600, subject, time; unread = 8 dot + weight. Right: reading pane 480, plain text 14/22, max 66 characters. MA: Reply. V: pane replaces the list |
 | Phone | 400x var | Line: name, battery, signal; actions 3x 44 (send file, clipboard, ring); messages, reply under the message; incoming file progress. MA: Send file. Pairing shows the key at 32 tabular |
@@ -129,7 +121,7 @@ All: title 20/600 top left where listed, optional Back 32 at its left, no logo, 
 | Spaces | 520x var | Rows 72: number key, name, icons 20 of its apps, small window map 96x54. MA: Save this layout |
 | Session restore | 480x var | Date of the session, rows 44 with checkbox, app, window title, target screen; missing apps listed last with reason. MA: Restore 7 windows (real count) |
 | Tiling | 440x320, V 440x432 | 7 layouts 128x72 drawn as real screen ratio (V: 72x128), current windows shown in the zones, its name under each; choosing one applies it, and the gap follows the slider. MA: Arrange, then Put back. Drop zone on screen: 2 px accent outline + accent 12%. The active window has the border of Windows in the bright accent |
-| Settings | 840x600 | Sections 200 in text, content 592, row 56 label + control at right, field 40 to filter. Change applies at once, "Undo" 5 s. V: same |
+| Settings | 880x640 | Column of 216 on its own sheet: field, then six pages with a coloured icon. On the right the title, then groups of rows on cards r 16. Row 56: name 14 over one line that says what it does, control at right. Change applies at once, "Undo" 5 s. V: same |
 | Look | 400x var | 7 rows 56: name + its own slider drawn live at right (96 wide); accents 8 swatches 32 with names; motion Bouncy / Calm. Panel and bar restyle at once. MA: Keep (Esc reverts) |
 | Power | 320x var | Lock, sleep, sign out, restart, shut down: rows 48, words always. Restart and shut down ask in the same row: "Shut down" hold 700 ms or Enter twice; unsaved apps are named. MA: none |
 | Right-click menu | 260 min, 340 max | Opens from the pointer corner, r 12, Close-speed spring without bounce, 140 ms max. Rows 32, glyph 16, text 13, shortcut `text3`. First group = 4 text+glyph rows, not an icon strip. Delete last, `danger` glyph. Submenu 200 ms delay with a triangle safe area |
@@ -150,7 +142,7 @@ Alt+Tab, commits when Alt is released; shown only after 60 ms so a quick tap doe
 - **Pointer set "Plumb".** Arrow 12x19: vertical left edge, 40 degree right edge, cut flat at the bottom, no tail. Body Ink, 1.5 white outline, 1 px shadow; light variant inverted. Hand = same arrow with a 6x2 accent floor. Text = 2 px bar with flat feet 7. Resize = two arrowheads with a gap of 3. Busy = 18x6 level tube whose bubble moves end to end in 1.2 s; working = arrow + tube. Unavailable = arrow + flat bar, not a red circle. 17 Windows roles, `.cur`/`.ani` at 32, 48, 64, 96; hot spot on the exact tip pixel; restored by the guardian.
 ## 8. Avoid
 - Template look: purple-to-blue gradients, glass blur, glowing edges, coloured shadows, everything a round card in a round card, equal 4x3 icon grids, circles behind every icon, sparkles for "smart" functions, emoji.
-- Filler: greetings, fake dashboards (memory ring next to a to-do), decorative charts, dancing music bars, centred empty-state drawings, slogans. Empty state = one sentence + the action.
-- Too close to the reference: white filled pill sliders, arc dials, notched meters, vertical capsules, flat colour blocks with a number, carousel with dots for styles, a switcher of tilted overlapping windows (ours is flat, each window apart from the next), three-column notes, icon strip on top of the menu, countdown ring on the close button, full-bleed cover player; the names Onde, Pebbles, Graphite, Ink, Glow, Poster.
+- Filler: fake dashboards (memory ring next to a to-do), decorative charts, dancing music bars, centred empty-state drawings, slogans. Empty state = one sentence + the action.
+- Clichés of the genre: white filled pill sliders, arc dials, notched meters, dots to choose a style, tilted overlapping windows, icon strip on top of the menu, countdown ring on the close button.
 - Craft faults: text under 12, half-pixel lines (snap to device pixels at every scale), icons centred by box instead of by eye, figures that shift width, two filled buttons side by side, state by colour alone, animation that delays input, bounce on menus or on closing.
 - Acceptance: test each panel over white, black, orange and busy wallpapers, at 100%, 125% and 150%, with keyboard only, with animations off, and with Windows contrast themes (then system colours replace all tokens).

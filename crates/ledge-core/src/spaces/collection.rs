@@ -7,14 +7,14 @@ use crate::tiling::{Gap, Layout};
 
 /// Empty until the user picks their apps.
 const READY_MADE: [(&str, u8); 8] = [
-    ("Work", 1),
-    ("Gaming", 2),
-    ("Code", 3),
-    ("Create", 4),
-    ("Study", 5),
-    ("Music", 6),
-    ("Web", 7),
-    ("Evening", 8),
+    ("Focus", 1),
+    ("Play", 2),
+    ("Build", 3),
+    ("Design", 4),
+    ("Learn", 5),
+    ("Listen", 6),
+    ("Browse", 7),
+    ("Relax", 8),
 ];
 /// Part of the work area that a window without a place takes, in quarters.
 const LOOSE_QUARTERS: i32 = 3;

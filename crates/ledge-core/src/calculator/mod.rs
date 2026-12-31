@@ -15,7 +15,6 @@ use parser::Parser;
 
 /// Longest accepted expression, in characters.
 pub const MAX_LENGTH: usize = 256;
-const OPERATORS: &str = "+-−*×/÷^%";
 
 /// Why a calculation has no result. The message can be shown as it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -63,18 +62,4 @@ fn evaluate_after(input: &str, previous: Option<Number>) -> Result<Number, CalcE
         return Err(CalcError::Empty);
     }
     Parser::new(input, previous).parse().map(Number::new)
-}
-
-/// The result to offer in the search field, only when the text really is a calculation.
-#[must_use]
-pub fn evaluate_query(input: &str) -> Option<Number> {
-    let query = input.trim();
-    let has_operator = query
-        .char_indices()
-        .any(|(at, c)| at > 0 && OPERATORS.contains(c));
-    let is_plain_number = query.parse::<f64>().is_ok();
-    if !has_operator || is_plain_number {
-        return None;
-    }
-    evaluate(query).ok()
 }

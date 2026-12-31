@@ -1,7 +1,6 @@
 # Ledge roadmap
 
-Every feature of the reference (its site, help and privacy pages, read on 2026-12-31), rebuilt with an original design,
-plus what Ledge adds. `+` marks an addition.
+What Ledge does, and what is still to do. `+` marks what came after the first plan.
 
 | Status | Meaning |
 |---|---|
@@ -52,7 +51,7 @@ run. A status above `todo` says nothing more until they have.
 | One bar, on the primary screen only, listing the windows of every screen | 1 | built |
 | Separate pills; each one opens into its panel, in place, and turns back at once when clicked again | 1 | done (calendar only) |
 | Running apps, focused app, window count | 1 | done (focus mark never seen) |
-| Drag any part of the bar elsewhere, the others slide aside | 2 | built |
+| Parts of the bar can be moved by hand, or from the keyboard | 2 | built |
 | Bar at the top or at the bottom | 2 | built |
 | Temporary pills: call, timer, downloads, message, login code, session to restore | 2 | built |
 | Right-click on the bar opens the settings | 2 | built |
@@ -69,8 +68,8 @@ run. A status above `todo` says nothing more until they have.
 
 | Feature | Step | Status |
 |---|---|---|
-| One field for apps, files, Windows settings and sums; Enter copies the result of a sum | 2 | built |
-| + Pinned apps and the panels of Ledge when the field is empty | 2 | built |
+| Start: every app of the PC in a grid, and one field that finds them by name | 2 | built |
+| + Pinned apps first; the tools of Ledge are in the bar, in the order of the user | 2 | built |
 | + Quick settings: Wi-Fi, Bluetooth, brightness, night light, airplane, snip, lock | 2 | built (airplane turns the radios off; its own icon in Windows stays off) |
 | Sound: output and input devices, volume of each app | 2 | built |
 | + Power: lock, sleep, sign out, restart, shut down, batteries of devices | 2 | built (batteries of some headsets missing) |
@@ -106,7 +105,7 @@ run. A status above `todo` says nothing more until they have.
 |---|---|---|
 | Yesterday's windows back in place, Win+Alt+0; asked after a restart, never opened alone | 4 | built |
 | Spaces, Win+Alt+1 to 9: apps and web pages opened together, each in its place | 4 | built |
-| Eight ready-made spaces: Work, Gaming, Code, Create, Study, Music, Web, Evening | 4 | built |
+| Eight ready-made spaces: Focus, Play, Build, Design, Learn, Listen, Browse, Relax | 4 | built |
 | Tiling, Ctrl+Alt+G: windows share the screen, swap places, change layout, by mouse or keyboard; pulling a border resizes the neighbours with it | 4 | built |
 | + Automatic tiling: windows share the screen in a spiral as they open, close and minimise, on each virtual desktop apart. No window gets less than the size its program accepts: the newest one lies over the others when there is no room. A tiled window that is maximised, in full screen or minimised finds its place again. Left alone: maximised when they open, always in front, of a fixed size, of an administrator, or of an app chosen in its menu in the bar. Ctrl+Alt+F lets the active window float. Switching it off puts every window back | 4 | built |
 | + The border of the active window has the accent colour | 4 | built |
@@ -121,12 +120,12 @@ run. A status above `todo` says nothing more until they have.
 | Music: large cover, controls, volume, bar that moves with the sound | 5 | built |
 | Lyrics line by line from lrclib.net, off until chosen | 5 | built |
 | Downloads of browsers, Steam and torrents: progress, speed, time left | 5 | built (Steam: no pause or cancel, Valve documents no way) |
-| Mail: Gmail, iCloud, Yahoo and other IMAP mailboxes, guided connection, password in the Windows vault | 5 | built |
+| Mail over IMAP or OAuth, with a connection page for each provider; secrets stay in the vault of Windows | 5 | built |
 | Outlook, Hotmail, Live and MSN mailboxes, signed in at Microsoft | 5 | built (needs an application id that the user creates with an Azure account) |
 | Phone (Android, KDE Connect, own Wi-Fi): read, answer, quick answer, mark as read, clear | 5 | built |
 | Phone: send and receive files, pictures and the clipboard, make it ring | 5 | built |
 | Phone call: shows who is ringing, silences it | 5 | built |
-| Discord call: small pill, microphone, sound, devices, go to the call, hang up | 5 | fake (Discord may refuse the voice access) |
+| Discord call in the bar: mute, deafen, devices, volume of each member, leave | 5 | fake (Discord may refuse the voice access) |
 | New GitHub release: notification, download of the latest, installed after a click | 5 | built |
 
 ## Looks and settings
@@ -146,7 +145,7 @@ run. A status above `todo` says nothing more until they have.
 
 | Feature | Step | Status |
 |---|---|---|
-| 12 MB of memory at rest, given back to Windows after use, 0.3% of the processor at most | 8 | todo (10.4 MB private, 29 MB working set) |
+| At rest: little memory, no work for the processor | 8 | todo (10.4 MB private, 29 MB working set) |
 | Nothing leaves the PC except the question about updates and what the user turned on | 8 | todo |
 | Works without internet | 8 | built, to check without a network |
 | Uninstall gives everything back and asks what to keep | 8 | built (Settings, or `ledge.exe uninstall`) |

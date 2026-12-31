@@ -87,25 +87,6 @@ fn evaluate_is_bounded() {
 }
 
 #[test]
-fn evaluate_query_ignores_text_that_is_not_a_calculation() {
-    for input in [
-        "",
-        "42",
-        "-42",
-        "1e5",
-        "7-zip",
-        "notepad++",
-        "c/c++",
-        "2 +",
-        "100%x",
-    ] {
-        assert_eq!(evaluate_query(input), None, "{input}");
-    }
-    let result = evaluate_query("15% of 249");
-    assert!(result.is_some_and(|number| close(number.value(), 37.35)));
-}
-
-#[test]
 fn numbers_are_tidy() {
     for (value, plain, shown) in SHOWN {
         let number = Number::new(*value);
@@ -145,7 +126,7 @@ fn tape_is_bounded() -> TestResult {
 proptest! {
     #[test]
     fn evaluate_never_panics(input in any::<String>(), maths in "[-0-9+*/^%()., eofans]{0,60}") {
-        prop_assert!(evaluate_query(&input).is_none_or(|number| number.value().is_finite()));
+        prop_assert!(evaluate(&input).ok().is_none_or(|number| number.value().is_finite()));
         if let Ok(number) = evaluate(&maths) {
             prop_assert!(number.value().is_finite());
         }

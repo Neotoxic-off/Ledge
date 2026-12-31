@@ -1,9 +1,26 @@
 # Ledge
 
-A personal Windows 11 bar, written in Rust. It replaces the taskbar with floating pills, and gives the taskbar back
-whenever it stops, even after a crash.
+One dark bar in place of the Windows 11 taskbar, written in Rust and drawn with Direct2D. It holds your apps, the
+tools you reach for every day and the state of the PC, and it hides when you do not use it. The Windows taskbar comes
+back whenever Ledge stops, even after a crash.
 
-Ledge is under construction: see [the feature list](docs/ROADMAP.md).
+## What it does
+
+- **Apps**: pinned and open apps with live previews, their volume under the wheel, and Start: a grid of every app.
+- **Tools in the bar**: notes, calendar, your day, timer, calculator, mail, spaces and more. You choose which, and
+  their order.
+- **Windows**: a carousel for Alt+Tab, automatic tiling in a spiral, a border around the active window, spaces that open
+  a set of apps at their place.
+- **System**: sound, quick settings, notifications, downloads, music, login codes ready to paste.
+- **Looks**: eight styles, eight accents, animations that are bouncy, calm or off.
+
+See [the feature list](docs/ROADMAP.md) for what is done and what is not. Ledge is under construction.
+
+## Before you run it
+
+Ledge needs Windows 11 on a 64-bit Intel or AMD processor. It is a personal project, and its program is not signed:
+Windows may warn you. While it runs, it hides the taskbar and listens to the shortcuts you give it. The right-click
+menu loads a small library into Explorer, and is off until you turn it on. No system file is changed.
 
 ## Use
 

@@ -2,7 +2,7 @@
 
 use ledge_win::{
     Result,
-    canvas::{Align, Image, Rect},
+    canvas::{Align, Image, Rect, TextStyle},
 };
 
 use super::{content::PillAction, layout::BAR_HEIGHT};
@@ -15,6 +15,8 @@ pub const PADDING: f32 = 4.0;
 pub const SLOT: f32 = 36.0;
 pub const SLOT_INSET: f32 = 4.0;
 const PICTURE: f32 = 18.0;
+/// The size of a sign of the icon font.
+const SYMBOL: f32 = 18.0;
 /// Shown for a program without a picture.
 const UNKNOWN_APP: char = '\u{ECAA}';
 const BADGE: Rect = Rect::new(18.0, 6.0, 16.0, 14.0);
@@ -92,7 +94,14 @@ fn draw_entry(ui: &mut Ui<'_, '_, PillAction>, entry: &Entry, left: f32) -> Resu
     });
     let color = ui.theme.text;
     match &entry.sign {
-        Sign::Symbol(icon) => ui.icon(*icon, area)?,
+        Sign::Symbol(icon) => {
+            let style = TextStyle {
+                size: SYMBOL,
+                ..TextRole::Icon.style(color, Align::Center)
+            };
+            ui.canvas
+                .text(icon.encode_utf8(&mut [0; 4]), area, &style)?;
+        }
         Sign::Word(word) => {
             let style = TextRole::Strong.style(color, Align::Center);
             ui.canvas.text(word, area, &style)?;
