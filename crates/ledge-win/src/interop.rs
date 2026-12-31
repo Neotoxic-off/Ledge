@@ -1,13 +1,44 @@
 //! Conversions shared by the modules that call Windows.
 
-use std::{ffi::c_void, sync::OnceLock};
+use std::{
+    ffi::c_void,
+    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    sync::OnceLock,
+};
 
 use windows::{
-    Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree},
+    Win32::{
+        Foundation::HANDLE,
+        System::{
+            Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree},
+            Threading::CreateEventW,
+        },
+    },
     core::{GUID, Interface, PWSTR, init_mta},
 };
 
 use crate::{Error, Result};
+
+/// Who puts an event back to rest.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EventReset {
+    /// The next operation.
+    Manual,
+    /// The wait that it ended.
+    Automatic,
+}
+
+pub(crate) fn event(reset: EventReset) -> Result<OwnedHandle> {
+    let is_manual = reset == EventReset::Manual;
+    // SAFETY: no name and no attributes are passed.
+    let event = unsafe { CreateEventW(None, is_manual, false, None) }?;
+    // SAFETY: the event was just created and nothing else owns it.
+    Ok(unsafe { OwnedHandle::from_raw_handle(event.0) })
+}
+
+pub(crate) fn raw(owner: &impl AsRawHandle) -> HANDLE {
+    HANDLE(owner.as_raw_handle())
+}
 
 /// The size of a structure, in the type Windows expects.
 pub(crate) fn struct_size<T>() -> u32 {

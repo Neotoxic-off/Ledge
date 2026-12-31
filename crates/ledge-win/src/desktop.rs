@@ -2,8 +2,8 @@
 
 use windows::Win32::UI::{
     Input::KeyboardAndMouse::{
-        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
-        VIRTUAL_KEY, VK_LSHIFT, VK_LWIN, VK_S,
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+        KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_LEFT, VK_LSHIFT, VK_LWIN, VK_RIGHT, VK_S,
     },
     Shell::{FOLDERID_System, IShellDispatch4, Shell},
 };
@@ -13,6 +13,7 @@ use crate::{
     apps::{LaunchTarget, launch},
     files::known_folder,
     interop::{create_object, last_error},
+    keyboard::OWN_INPUT,
 };
 
 /// Uncovers the desktop, or brings the windows back.
@@ -41,12 +42,22 @@ pub fn open_task_manager() -> Result<()> {
 /// # Errors
 /// Fails when an elevated window has the keyboard.
 pub fn start_snip() -> Result<()> {
-    const KEYS: [VIRTUAL_KEY; 3] = [VK_LWIN, VK_LSHIFT, VK_S];
-    let pressed = KEYS.map(|code| key(code, KEYBD_EVENT_FLAGS(0)));
-    let released = KEYS.map(|code| key(code, KEYEVENTF_KEYUP));
-    let inputs: Vec<INPUT> = pressed
-        .into_iter()
-        .chain(released.into_iter().rev())
+    press_shortcut(&[VK_LWIN, VK_LSHIFT], &[VK_S])
+}
+
+/// Presses each key of `struck` in turn while the keys of `held` are down.
+///
+/// # Errors
+/// Fails when an elevated window has the keyboard.
+pub(crate) fn press_shortcut(held: &[VIRTUAL_KEY], struck: &[VIRTUAL_KEY]) -> Result<()> {
+    let down = |code: &VIRTUAL_KEY| key(*code, KEYBD_EVENT_FLAGS(0));
+    let up = |code: &VIRTUAL_KEY| key(*code, KEYEVENTF_KEYUP);
+    let strokes = struck.iter().flat_map(|code| [down(code), up(code)]);
+    let inputs: Vec<INPUT> = held
+        .iter()
+        .map(down)
+        .chain(strokes)
+        .chain(held.iter().rev().map(up))
         .collect();
     let size = i32::try_from(size_of::<INPUT>()).unwrap_or(0);
     // SAFETY: every input is a keyboard input with its size given.
@@ -59,12 +70,20 @@ pub fn start_snip() -> Result<()> {
 }
 
 fn key(code: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> INPUT {
+    // Without it, Windows takes the arrows for those of the number pad.
+    let origin = if matches!(code, VK_LEFT | VK_RIGHT) {
+        KEYEVENTF_EXTENDEDKEY
+    } else {
+        KEYBD_EVENT_FLAGS(0)
+    };
     INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: code,
-                dwFlags: flags,
+                dwFlags: flags | origin,
+                // For Windows: no shortcut of Ledge takes them.
+                dwExtraInfo: OWN_INPUT,
                 ..Default::default()
             },
         },

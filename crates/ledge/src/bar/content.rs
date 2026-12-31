@@ -9,6 +9,7 @@ use ledge_win::{
 
 use super::{
     apps::{AppsPill, Moment},
+    desktops::{DesktopAction, DesktopsPill},
     layout::BAR_HEIGHT,
     live::LivePill,
     status::{Status, StatusAction},
@@ -29,6 +30,7 @@ const SLOT_INSET: f32 = 4.0;
 pub enum Content {
     Apps(AppsPill),
     Tray(TrayPill),
+    Desktops(DesktopsPill),
     Status(Status),
     /// The load of the PC: a click opens the Task Manager.
     Meter(LivePill),
@@ -58,6 +60,7 @@ pub enum PillAction {
     TogglePanel(PanelKind),
     /// Shows all the tray icons, or only the first ones.
     ToggleTray,
+    Desktops(DesktopAction),
     Status(StatusAction),
 }
 
@@ -73,6 +76,7 @@ impl Content {
         match self {
             Self::Apps(apps) => Ok(apps.width()),
             Self::Tray(tray) => Ok(tray.width()),
+            Self::Desktops(desktops) => Ok(desktops.width()),
             Self::Status(status) => status.width(surface),
             Self::Live(live) | Self::Code(live) | Self::Meter(live) => Ok(live.width),
             Self::Clock { time, date } => {
@@ -95,6 +99,7 @@ impl Content {
         match self {
             Self::Apps(apps) => apps.draw(ui, moment),
             Self::Tray(tray) => tray.draw(ui),
+            Self::Desktops(desktops) => desktops.draw(ui, moment),
             Self::Status(status) => status.draw(ui, width),
             Self::Meter(meter) => {
                 let action = PillAction::Status(StatusAction::OpenTaskManager);

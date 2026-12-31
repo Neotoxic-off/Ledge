@@ -41,6 +41,11 @@ impl Feel {
         1.0 + near * self.presence * PRESSED_SCALE.mul_add(-3.0 * self.press, LENS_GROWTH)
     }
 
+    /// From 0, away, to 1, on a control of the pill.
+    pub const fn presence(&self) -> f32 {
+        self.presence.clamp(0.0, 1.0)
+    }
+
     /// The light under the control that is pointed at, and its strength.
     pub fn light(&self, pill: Rect, inset: f32) -> (Rect, f32) {
         let sink = inset + 2.0 * self.press;
@@ -51,7 +56,7 @@ impl Feel {
             (width - 2.0 * (sink - inset)).max(0.0),
             pill.height - 2.0 * sink,
         );
-        (area, self.presence.clamp(0.0, 1.0))
+        (area, self.presence())
     }
 }
 

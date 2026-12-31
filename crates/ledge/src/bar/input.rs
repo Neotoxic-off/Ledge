@@ -12,6 +12,7 @@ use ledge_win::{
 use super::{
     Bar, PillKind,
     content::{Content, PillAction},
+    desktops::DesktopAction,
     dragging::Dragged,
     preview::CardAction,
     status::StatusAction,
@@ -44,6 +45,7 @@ pub enum BarRequest {
     /// Open or close a panel next to the pill that asked for it.
     TogglePanel(PanelKind, PillKind),
     UseStatus(StatusAction),
+    UseDesktops(DesktopAction),
 }
 
 impl Bar {
@@ -148,6 +150,7 @@ impl Bar {
             }
             PillAction::CopyCode => Some(BarRequest::CopyCode),
             PillAction::Status(action) => Some(BarRequest::UseStatus(action)),
+            PillAction::Desktops(action) => Some(BarRequest::UseDesktops(action)),
             PillAction::TogglePanel(panel) => Some(BarRequest::TogglePanel(panel, pill)),
         }
     }

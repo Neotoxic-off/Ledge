@@ -61,6 +61,7 @@ run. A status above `todo` says nothing more until they have.
 | + Pinned apps, badges, progress, flashing apps, window previews, jump lists | 2 | built (badges and progress come with the tray icons, off until tried; not those of Store apps) |
 | + Middle click for a new instance, file dropped on an icon, Show desktop, input language | 2 | built |
 | + Pills reordered from the keyboard | 2 | built |
+| + Virtual desktops as dots: click, wheel, task view, a new desktop | 2 | built |
 
 ## Start, search and system
 

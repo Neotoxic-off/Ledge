@@ -12,6 +12,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 
 pub use hook::KeyboardHook;
+pub(crate) use hook::OWN_INPUT;
 pub use hotkey::HotKey;
 pub use interceptor::{AltTab, Direction, Interception, KeyboardEvent, StartKey};
 

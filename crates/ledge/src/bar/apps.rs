@@ -15,6 +15,7 @@ use ledge_win::{
 
 use super::{
     content::PillAction,
+    desktops::Stretch,
     layout::{BAR_HEIGHT, EDGE_GAP},
     pill::Feel,
 };
@@ -47,6 +48,8 @@ const NO_SOUND: char = '\u{E74F}';
 pub struct Moment<'a> {
     pub feel: Feel,
     pub hops: &'a Hops,
+    /// The mark of the current desktop.
+    pub capsule: Option<Stretch>,
     pub now: Instant,
 }
 
