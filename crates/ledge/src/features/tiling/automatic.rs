@@ -17,7 +17,8 @@ use ledge_win::{
 };
 
 use super::{
-    Board, Candidates, Move, ROUNDING, Reach, Tiling, board, is_open, open_windows, stands,
+    Board, Candidates, Move, Place, ROUNDING, Reach, Tile, Tiling, board, is_open, open_windows,
+    stands,
 };
 use crate::{
     features::placement::{Display, display_of, displays, to_rect},
@@ -40,6 +41,8 @@ pub(super) struct Order {
     /// Those of the screens that are off or unplugged.
     absent: Vec<Board>,
     floating: Vec<WindowId>,
+    /// The windows that keep their own size in the middle of their zone.
+    own_sizes: Vec<(WindowId, (i32, i32))>,
 }
 
 impl Order {
@@ -58,6 +61,33 @@ impl Order {
             self.floating.push(window);
         }
         floats
+    }
+
+    pub fn own_size(&self, window: WindowId) -> Option<(i32, i32)> {
+        let known = self.own_sizes.iter().find(|(other, _)| *other == window);
+        known.map(|(_, size)| *size)
+    }
+
+    /// Gives a window its own size, or the one of its zone when it already has it.
+    pub fn toggle_own_size(&mut self, window: WindowId, size: (i32, i32)) {
+        let count = self.own_sizes.len();
+        self.own_sizes.retain(|(other, _)| *other != window);
+        if self.own_sizes.len() == count {
+            self.own_sizes.push((window, size));
+        }
+    }
+
+    /// Follows the user who resizes a window with its own size. Returns false for another one.
+    pub fn resize(&mut self, window: WindowId, now: Rect) -> bool {
+        let known = self
+            .own_sizes
+            .iter_mut()
+            .find(|(other, _)| *other == window);
+        let is_known = known.is_some();
+        if let Some((_, size)) = known {
+            *size = (now.width, now.height);
+        }
+        is_known
     }
 
     /// Puts the boards of the screens that left aside, until those come back.
@@ -118,7 +148,7 @@ impl Tiling {
                 .change(|changed| changed.manual_screens.clear()),
             _ => {}
         }
-        if former.is_some_and(|former| former.tiling_gap != settings.tiling_gap) {
+        if former.is_some_and(|former| has_new_gaps(&former, settings)) {
             for board in self.boards.borrow().iter() {
                 self.arrange(board);
             }
@@ -132,6 +162,7 @@ impl Tiling {
             self.in_hand.set(None);
         }
         self.forget_closed();
+        self.refresh_titles();
         if self.is_automatic() {
             self.settling.request(());
         }
@@ -144,7 +175,9 @@ impl Tiling {
     /// Places the windows that came, and gives the room of those that left to the others.
     pub(super) fn follow_windows(&self) {
         self.follow_desktop();
-        if !self.is_automatic() || self.in_hand.get().is_some() {
+        // A window on its way to another screen is still on the former one.
+        let is_crossing = self.crossing.get().is_some_and(|at| at.elapsed() < ARRIVAL);
+        if !self.is_automatic() || self.in_hand.get().is_some() || is_crossing {
             return;
         }
         let displays = displays();
@@ -179,13 +212,14 @@ impl Tiling {
         reach: Reach,
     ) -> Candidates {
         let known = self.with_board(&display.screen.monitor, |board| {
-            board.tiles.iter().map(|tile| tile.window).collect()
+            board.tiles().map(|tile| tile.window).collect()
         });
         let known: Vec<WindowId> = known.unwrap_or_default();
         let mut candidates = Candidates::among(windows, display, &known);
         let settings = self.preferences.get();
         let mut order = self.order.borrow_mut();
         order.floating.retain(|window| is_open(*window));
+        order.own_sizes.retain(|(window, _)| is_open(*window));
         if reach == Reach::All {
             let is_here = |window: &WindowId| candidates.tiles.iter().any(|t| t.window == *window);
             order.floating.retain(|window| !is_here(window));
@@ -211,11 +245,8 @@ impl Tiling {
         let Some(board) = all.find(|board| board.display.screen.monitor == *monitor) else {
             return;
         };
-        let zones = self.zones(board);
-        let strays: Vec<Move> = board
-            .tiles
-            .iter()
-            .zip(zones)
+        let spots = self.all_spots(board).into_iter();
+        let strays: Vec<Move> = spots
             .filter(|(tile, zone)| {
                 !board.corrected.contains(&tile.window)
                     && stands(tile.window)
@@ -241,11 +272,11 @@ impl Tiling {
             return;
         }
         let mut boards = self.boards.borrow_mut();
-        if let Some((index, place)) = board::find(&boards, window) {
-            let tile = boards[index].remove(place);
-            self.send(vec![tile.way_back()], None);
+        if let Some((index, _)) = board::find(&boards, window) {
+            let tile = boards[index].take_out(window);
+            self.send(tile.iter().map(Tile::way_back).collect(), None);
             self.arrange(&boards[index]);
-            boards.retain(|board| !board.tiles.is_empty());
+            boards.retain(|board| !board.places.is_empty());
         }
     }
 
@@ -257,7 +288,8 @@ impl Tiling {
         let boards = self.boards.take().into_iter().chain(parked);
         let moves: Vec<Move> = boards
             .chain(order.absent)
-            .flat_map(|board| board.tiles)
+            .flat_map(|board| board.places)
+            .flat_map(Place::into_items)
             .map(|tile| tile.way_back())
             .collect();
         self.send(moves, None);
@@ -281,6 +313,11 @@ fn shares_alone(settings: &Settings) -> bool {
     [Feature::Tiling, Feature::AutoTiling]
         .into_iter()
         .all(|feature| settings.feature(feature).is_on())
+}
+
+fn has_new_gaps(former: &Settings, settings: &Settings) -> bool {
+    let smart = |one: &Settings| one.feature(Feature::SmartGaps);
+    former.tiling_gaps != settings.tiling_gaps || smart(former) != smart(settings)
 }
 
 /// True when a window is not where it was sent. One that rounds its size is at its place.
@@ -311,6 +348,19 @@ mod tests {
         assert!(changes.try_recv().is_err());
         drop(sender);
         assert!(!wait_for_burst(&changes));
+    }
+
+    #[test]
+    fn a_window_keeps_its_own_size_until_asked_again() {
+        let (window, other) = (WindowId::from_number(1), WindowId::from_number(2));
+        let mut order = Order::default();
+        order.toggle_own_size(window, (640, 480));
+        assert_eq!(order.own_size(window), Some((640, 480)));
+        assert!(order.resize(window, Rect::new(5, 5, 700, 500)));
+        assert!(!order.resize(other, Rect::new(5, 5, 700, 500)));
+        assert_eq!(order.own_size(window), Some((700, 500)));
+        order.toggle_own_size(window, (640, 480));
+        assert_eq!(order.own_size(window), None);
     }
 
     #[test]

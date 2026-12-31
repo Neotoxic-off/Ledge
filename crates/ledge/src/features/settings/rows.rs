@@ -27,6 +27,7 @@ pub enum Choice {
     Session,
     Clipboard,
     TilingGap,
+    OuterGap,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,6 +65,7 @@ impl Row {
             Self::Choice(Choice::Session),
             Self::Choice(Choice::Clipboard),
             Self::Choice(Choice::TilingGap),
+            Self::Choice(Choice::OuterGap),
             Self::Choice(Choice::Edge),
             Self::Uninstall,
         ];
@@ -87,6 +89,7 @@ impl Row {
             Self::Choice(Choice::Session) => "Reopen windows",
             Self::Choice(Choice::Clipboard) => "Shared clipboard",
             Self::Choice(Choice::TilingGap) => "Space between windows",
+            Self::Choice(Choice::OuterGap) => "Space around the windows",
             Self::Module(module) => module.label(),
             Self::Tool(panel) => panel.label(),
             Self::Feature(feature) => feature.label(),
@@ -146,7 +149,8 @@ impl Choice {
             Self::AltTab => settings.alt_tab.label(),
             Self::Session => settings.session_restore.label(),
             Self::Clipboard => settings.clipboard_sync.label(),
-            Self::TilingGap => return format!("{} px", settings.tiling_gap.0).into(),
+            Self::TilingGap => return format!("{} px", settings.tiling_gaps.inner.0).into(),
+            Self::OuterGap => return format!("{} px", settings.tiling_gaps.outer.0).into(),
         };
         label.into()
     }
@@ -166,7 +170,12 @@ impl Choice {
                 settings.clipboard_sync = beside(ClipboardSync::ALL, current, direction);
             }
             Self::TilingGap => {
-                settings.tiling_gap = next_gap(settings.tiling_gap, direction);
+                let gap = &mut settings.tiling_gaps.inner;
+                *gap = next_gap(*gap, direction);
+            }
+            Self::OuterGap => {
+                let gap = &mut settings.tiling_gaps.outer;
+                *gap = next_gap(*gap, direction);
             }
         }
     }

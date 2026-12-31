@@ -59,24 +59,38 @@ impl App {
         self.shortcuts.follow(&settings, abilities);
     }
 
-    /// Moves the neighbours of a resized window and marks the place under a dragged one. Returns true while the user
+    /// Moves the neighbours of a resized window, marks the place under a dragged one and draws the tabs. Returns true while the user
     /// drags one.
     pub(super) fn follow_drag(&mut self) -> bool {
         self.features.tiling.follow_resize();
         if let Err(error) = self.mark_drop_zone() {
-            eprintln!("ledge: cannot mark the place of the dragged window: {error}");
+            eprintln!("ledge: cannot mark the place of a window: {error}");
+        }
+        if let Err(error) = self.show_tabs() {
+            eprintln!("ledge: cannot show the tabs of a group: {error}");
         }
         self.features.tiling.is_dragging()
     }
 
     /// The mark appears and leaves at once, so there is no motion to reduce.
     fn mark_drop_zone(&mut self) -> ledge_win::Result<()> {
-        let Some(zone) = self.features.tiling.dragged_zone() else {
+        let tiling = &self.features.tiling;
+        let Some(zone) = tiling.dragged_zone().or_else(|| tiling.chosen_zone()) else {
             self.drop_zone.clear();
             return Ok(());
         };
         let theme = bar_theme(&self.preferences.get().look, self.ease);
         self.drop_zone.follow(&self.compositor, zone, theme)
+    }
+
+    fn show_tabs(&mut self) -> ledge_win::Result<()> {
+        let strips = self.features.tiling.tab_strips();
+        if strips.is_empty() && self.tab_strips.is_empty() {
+            return Ok(());
+        }
+        let theme = bar_theme(&self.preferences.get().look, self.ease);
+        let look = (theme, &*self.features.icons);
+        self.tab_strips.follow(&self.compositor, strips, look)
     }
 }
 

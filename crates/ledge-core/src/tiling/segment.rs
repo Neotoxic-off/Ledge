@@ -24,35 +24,51 @@ impl Segment {
         }
     }
 
-    /// Equal parts with `gap` between and around them.
+    /// Equal parts with `gap` between them.
     pub(super) fn split(self, parts: usize, gap: Gap) -> Vec<Self> {
         self.share(&vec![1; parts], gap)
     }
 
-    /// Parts as long as their weights ask, with `gap` between and around them. The gap shrinks when there is no room
-    /// for it. Weights that add up to the room left by the gaps are the exact lengths.
+    /// Parts as long as their weights ask, with `gap` between them. The gap shrinks when there is no room for it.
+    /// Weights that add up to the room left by the gaps are the exact lengths.
     pub(super) fn share(self, weights: &[i32], gap: Gap) -> Vec<Self> {
-        let count = i64::try_from(weights.len()).unwrap_or(i64::MAX - 1);
         let length = i64::from(self.length.max(0));
-        let room_for_gaps = (length - count).max(0) / (count + 1);
-        let spacing = i64::from(gap.0.max(0)).min(room_for_gaps);
-        let usable = length - spacing * (count + 1);
+        let spacing = self.spacing(weights.len(), gap);
+        let between = i64::try_from(weights.len().saturating_sub(1)).unwrap_or(i64::MAX);
+        let usable = length - spacing * between;
         let total = weights.iter().copied().map(i64::from).sum::<i64>().max(1);
         let mut origin = i64::from(self.start);
         let mut weight_before = 0;
         weights
             .iter()
             .map(|weight| {
-                origin += spacing;
                 let start = usable * weight_before / total;
                 weight_before += i64::from(*weight);
                 let end = usable * weight_before / total;
-                Self {
+                let part = Self {
                     start: to_pixels(origin + start),
                     length: to_pixels(end - start),
-                }
+                };
+                origin += spacing;
+                part
             })
             .collect()
+    }
+
+    /// What is left inside a `gap` on both sides, with room for `parts` windows.
+    pub(super) fn inside(self, parts: usize, gap: Gap) -> Self {
+        let spacing = self.spacing(parts, gap);
+        Self {
+            start: to_pixels(i64::from(self.start) + spacing),
+            length: to_pixels(i64::from(self.length.max(0)) - 2 * spacing),
+        }
+    }
+
+    /// The gap, or less when `parts` windows with gaps between and around them would disappear.
+    fn spacing(self, parts: usize, gap: Gap) -> i64 {
+        let count = i64::try_from(parts).unwrap_or(i64::MAX - 1);
+        let most = (i64::from(self.length) - count).max(0) / (count + 1);
+        i64::from(gap.0.max(0)).min(most)
     }
 
     /// From the start of the first segment to the end of the last one.

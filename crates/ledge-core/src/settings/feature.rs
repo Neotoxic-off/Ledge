@@ -24,6 +24,7 @@ choices! {
         Spaces => "Spaces",
         Tiling => "Tiling",
         AutoTiling => "Automatic tiling",
+        SmartGaps => "No space around a single window",
         ActiveBorder => "Border around the active window",
         ContextMenu => "Right-click menu",
         WindowAnimations => "Window animations",
@@ -35,7 +36,7 @@ choices! {
 }
 
 impl Feature {
-    /// Off for what needs an account, uses the network or changes the look of Windows.
+    /// Off for what needs an account, uses the network or changes the usual look.
     #[must_use]
     pub const fn default_switch(self) -> Switch {
         match self {
@@ -45,6 +46,7 @@ impl Feature {
             | Self::Lyrics
             | Self::AiUsage
             | Self::Pointers
+            | Self::SmartGaps
             // Both reach into Explorer: the user turns them on knowingly.
             | Self::Tray
             | Self::ContextMenu => Switch::Off,

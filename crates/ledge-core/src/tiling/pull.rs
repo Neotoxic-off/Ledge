@@ -1,6 +1,7 @@
 //! What a border pulled by the user does to the splits.
 
 use super::{
+    Direction, Layout,
     plan::{Axis, Plan, Room, along},
     segment::Segment,
     splits::{Line, Splits},
@@ -43,6 +44,11 @@ impl Room {
     /// `least` holds the smallest width and height of each window, where the split stops.
     #[must_use]
     pub fn pull(&self, splits: &Splits, pull: &Pull, least: &[(i32, i32)]) -> Option<Splits> {
+        match self.layout {
+            Layout::Monocle => return None,
+            Layout::Scroller => return self.pull_strip(splits, pull, least),
+            _ => {}
+        }
         if self.is_spiral() {
             // The cuts after the border may need other shares in their new room.
             return Some(self.fit(&self.pull_spiral(splits, pull, least)?, least));
@@ -71,6 +77,38 @@ impl Room {
             pulled.set(line, lengths);
         }
         has_line.then_some(pulled)
+    }
+
+    /// The splits once the border next to a window moved by `step` pixels: the one on the right or below, or the
+    /// opposite one when that is the side of the screen.
+    #[must_use]
+    pub fn nudge(
+        &self,
+        splits: &Splits,
+        window: usize,
+        (direction, step): (Direction, i32),
+        least: &[(i32, i32)],
+    ) -> Option<Splits> {
+        let before = *self.windows(splits).get(window)?;
+        let axis = direction.axis();
+        let (along, aside) = (axis.of(before), axis.other().of(before));
+        let distance = direction.sign() * step;
+        let far = Segment {
+            length: along.length + distance,
+            ..along
+        };
+        let near = Segment {
+            start: along.start + distance,
+            length: along.length - distance,
+        };
+        [far, near].into_iter().find_map(|now| {
+            let pull = Pull {
+                window,
+                before,
+                now: axis.rect(now, aside),
+            };
+            self.pull(splits, &pull, least)
+        })
     }
 }
 

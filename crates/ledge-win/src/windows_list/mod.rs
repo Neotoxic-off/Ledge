@@ -18,7 +18,8 @@ use windows::{
 
 pub(crate) use control::outer_bounds;
 pub use control::{
-    Slide, close, focus, foreground, maximise, minimise, move_to, restore, visible_bounds,
+    Slide, close, focus, foreground, maximise, minimise, move_to, restore, send_to_back,
+    visible_bounds,
 };
 pub(crate) use describe::process_of;
 pub use describe::{is_topmost, sizing};

@@ -100,7 +100,7 @@ use spaces::Spaces;
 use start::Start;
 pub use switcher::Switcher;
 use tiling::Tiling;
-pub use tiling::{DropZone, TileCommand, TileStep};
+pub use tiling::{DropZone, TabStrips, TileCommand, TileStep, go_to};
 use timer::Timers;
 use tray::Tray;
 pub use tray::TrayItem;
@@ -130,7 +130,7 @@ pub struct Features {
     music: Rc<Music>,
     phone: Rc<Phone>,
     updates: Rc<Updates>,
-    icons: Rc<AppIcons>,
+    pub icons: Rc<AppIcons>,
     opener: Rc<Opener>,
     pub spaces: Rc<Spaces>,
     pub session: Rc<Session>,

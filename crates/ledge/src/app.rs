@@ -28,7 +28,7 @@ use crate::{
     JOURNAL_FILE,
     bar::{Bar, PillKind, Scene},
     desktop::Desktop,
-    features::{DropZone, Features, PanelKind, Request, Switcher},
+    features::{DropZone, Features, PanelKind, Request, Switcher, TabStrips, go_to},
     guardian::Guardian,
     panel::{Appearance, Origin, PanelStack, allowed_motion},
     preferences::Preferences,
@@ -48,6 +48,7 @@ pub struct App {
     /// The size of the texts when the bar was opened.
     bar_text: TextScale,
     drop_zone: DropZone,
+    tab_strips: TabStrips,
     switcher: Switcher,
     shortcuts: Shortcuts,
     desktop: Desktop,
@@ -84,6 +85,7 @@ impl App {
             screen: None,
             bar_text: TextScale::USUAL,
             drop_zone: DropZone::default(),
+            tab_strips: TabStrips::default(),
             switcher: features.switcher(waker),
             shortcuts: Shortcuts::new(waker),
             desktop: Desktop::watch(waker).context("cannot follow the open windows")?,
@@ -159,6 +161,12 @@ impl App {
     }
 
     fn react_to_input(&mut self, surface: SurfaceId, input: Input) -> anyhow::Result<()> {
+        if self.tab_strips.owns(surface) {
+            if let Some(window) = self.tab_strips.handle(surface, input) {
+                go_to(window);
+            }
+            return Ok(());
+        }
         if self.switcher.handle(surface, input)?
             || self.panels.handle(surface, input)
             || self.features.context_menu.handle(surface, input)
