@@ -12,7 +12,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 
 pub use hook::KeyboardHook;
-pub(crate) use hook::OWN_INPUT;
+pub(crate) use hook::{OWN_INPUT, UNASSIGNED_KEY, use_windows_key};
 pub use hotkey::HotKey;
 pub use interceptor::{AltTab, Direction, Interception, KeyboardEvent, StartKey};
 
@@ -79,7 +79,7 @@ pub fn is_alt_held() -> bool {
     is_down(VK_MENU)
 }
 
-fn is_down(key: VIRTUAL_KEY) -> bool {
+pub(crate) fn is_down(key: VIRTUAL_KEY) -> bool {
     // SAFETY: takes no pointer and only reads.
     let state = unsafe { GetAsyncKeyState(i32::from(key.0)) };
     state & DOWN_BIT != 0

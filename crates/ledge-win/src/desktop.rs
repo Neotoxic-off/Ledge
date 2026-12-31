@@ -3,7 +3,8 @@
 use windows::Win32::UI::{
     Input::KeyboardAndMouse::{
         INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
-        KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_LEFT, VK_LSHIFT, VK_LWIN, VK_RIGHT, VK_S,
+        KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT,
+        VK_LWIN, VK_RCONTROL, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_S,
     },
     Shell::{FOLDERID_System, IShellDispatch4, Shell},
 };
@@ -13,7 +14,7 @@ use crate::{
     apps::{LaunchTarget, launch},
     files::known_folder,
     interop::{create_object, last_error},
-    keyboard::OWN_INPUT,
+    keyboard::{OWN_INPUT, UNASSIGNED_KEY, is_down},
 };
 
 /// Uncovers the desktop, or brings the windows back.
@@ -45,19 +46,28 @@ pub fn start_snip() -> Result<()> {
     press_shortcut(&[VK_LWIN, VK_LSHIFT], &[VK_S])
 }
 
-/// Presses each key of `struck` in turn while the keys of `held` are down.
+/// The keys that change the meaning of the others.
+const MODIFIERS: [VIRTUAL_KEY; 8] = [
+    VK_LMENU,
+    VK_RMENU,
+    VK_LCONTROL,
+    VK_RCONTROL,
+    VK_LSHIFT,
+    VK_RSHIFT,
+    VK_LWIN,
+    VK_RWIN,
+];
+
+/// Presses each key of `struck` in turn while the keys of `held` are down. Those that the user
+/// holds, for example for the shortcut that led here, are up meanwhile.
 ///
 /// # Errors
 /// Fails when an elevated window has the keyboard.
 pub(crate) fn press_shortcut(held: &[VIRTUAL_KEY], struck: &[VIRTUAL_KEY]) -> Result<()> {
-    let down = |code: &VIRTUAL_KEY| key(*code, KEYBD_EVENT_FLAGS(0));
-    let up = |code: &VIRTUAL_KEY| key(*code, KEYEVENTF_KEYUP);
-    let strokes = struck.iter().flat_map(|code| [down(code), up(code)]);
-    let inputs: Vec<INPUT> = held
-        .iter()
-        .map(down)
-        .chain(strokes)
-        .chain(held.iter().rev().map(up))
+    let of_user: Vec<VIRTUAL_KEY> = MODIFIERS.into_iter().filter(|key| is_down(*key)).collect();
+    let inputs: Vec<INPUT> = strokes(&of_user, held, struck)
+        .into_iter()
+        .map(|(code, flags)| key(code, flags))
         .collect();
     let size = i32::try_from(size_of::<INPUT>()).unwrap_or(0);
     // SAFETY: every input is a keyboard input with its size given.
@@ -69,9 +79,34 @@ pub(crate) fn press_shortcut(held: &[VIRTUAL_KEY], struck: &[VIRTUAL_KEY]) -> Re
     }
 }
 
+/// The keys in order. Those of the user come down again at the end, with a key that means nothing: a
+/// lone modifier would open a menu once it is released.
+fn strokes(
+    of_user: &[VIRTUAL_KEY],
+    held: &[VIRTUAL_KEY],
+    struck: &[VIRTUAL_KEY],
+) -> Vec<(VIRTUAL_KEY, KEYBD_EVENT_FLAGS)> {
+    let down = |code: &VIRTUAL_KEY| (*code, KEYBD_EVENT_FLAGS(0));
+    let up = |code: &VIRTUAL_KEY| (*code, KEYEVENTF_KEYUP);
+    let press = |code: &VIRTUAL_KEY| [down(code), up(code)];
+    let mask: &[VIRTUAL_KEY] = if of_user.is_empty() {
+        &[]
+    } else {
+        &[UNASSIGNED_KEY]
+    };
+    let free = of_user.iter().map(up);
+    let pressed = held
+        .iter()
+        .map(down)
+        .chain(struck.iter().flat_map(press))
+        .chain(held.iter().rev().map(up));
+    let back = of_user.iter().map(down).chain(mask.iter().flat_map(press));
+    free.chain(pressed).chain(back).collect()
+}
+
 fn key(code: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> INPUT {
-    // Without it, Windows takes the arrows for those of the number pad.
-    let origin = if matches!(code, VK_LEFT | VK_RIGHT) {
+    // Without it, Windows takes the arrows for those of the number pad, and right for left.
+    let origin = if matches!(code, VK_LEFT | VK_RIGHT | VK_RMENU | VK_RCONTROL) {
         KEYEVENTF_EXTENDEDKEY
     } else {
         KEYBD_EVENT_FLAGS(0)
@@ -87,5 +122,34 @@ fn key(code: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> INPUT {
                 ..Default::default()
             },
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DOWN: KEYBD_EVENT_FLAGS = KEYBD_EVENT_FLAGS(0);
+    const UP: KEYBD_EVENT_FLAGS = KEYEVENTF_KEYUP;
+
+    #[test]
+    fn the_keys_of_the_user_are_up_during_a_shortcut() {
+        let alone = strokes(&[], &[VK_LWIN], &[VK_LEFT]);
+        let shortcut = [
+            (VK_LWIN, DOWN),
+            (VK_LEFT, DOWN),
+            (VK_LEFT, UP),
+            (VK_LWIN, UP),
+        ];
+        assert_eq!(alone, shortcut);
+        let with_alt = strokes(&[VK_LMENU], &[VK_LWIN], &[VK_LEFT]);
+        assert_eq!(with_alt.first(), Some(&(VK_LMENU, UP)));
+        assert_eq!(with_alt[1..5], shortcut);
+        let end = [
+            (VK_LMENU, DOWN),
+            (UNASSIGNED_KEY, DOWN),
+            (UNASSIGNED_KEY, UP),
+        ];
+        assert_eq!(with_alt[5..], end);
     }
 }

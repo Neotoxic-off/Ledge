@@ -1,8 +1,10 @@
 //! On or off, readable where a bare boolean is not.
 
 choices! {
+    #[derive(Default)]
     Switch {
         On => "On",
+        #[default]
         Off => "Off",
     }
 }

@@ -52,10 +52,14 @@ fn invalid_shortcuts_are_explained() {
 }
 
 #[test]
-fn every_action_has_a_valid_default_of_its_own() {
+fn every_default_is_valid_and_used_once() {
     let shortcuts = Shortcuts::default();
-    assert!(shortcuts.duplicates().is_empty());
-    assert_eq!(shortcuts.assigned().count(), Action::ALL.len());
+    assert_eq!(shortcuts.duplicates(), BTreeMap::new());
+    // Windows already has keys for these.
+    for action in [Action::NextDesktop, Action::PreviousDesktop] {
+        assert_eq!(shortcuts.get(action), None);
+    }
+    assert_eq!(shortcuts.assigned().count(), Action::ALL.len() - 2);
     for (action, shortcut) in shortcuts.assigned() {
         assert_eq!(shortcut.to_string().parse(), Ok(shortcut), "{action:?}");
     }
@@ -68,6 +72,25 @@ fn space_actions_have_the_number_of_their_label() {
         let in_label = action.label().strip_prefix("Space ");
         assert_eq!(number.as_deref(), in_label);
     }
+}
+
+#[test]
+fn desktop_actions_have_the_number_of_their_label() {
+    for action in Action::ALL {
+        let number = action.desktop().map(|(number, _)| number.get().to_string());
+        let in_label = action.label().rsplit_once("esktop ").map(|(_, end)| end);
+        let in_label = in_label.filter(|end| end.len() == 1);
+        assert_eq!(number.as_deref(), in_label, "{action:?}");
+    }
+    let taken = Action::TakeToDesktop3.desktop().map(|(_, wanted)| wanted);
+    assert_eq!(taken, Some(DesktopUse::Take));
+}
+
+#[test]
+fn an_action_is_found_by_its_name() {
+    assert_eq!(Action::from_name("focus-left"), Some(Action::FocusLeft));
+    assert_eq!(Action::from_name("FocusLeft"), None);
+    assert_eq!(Action::from_name(""), None);
 }
 
 #[test]

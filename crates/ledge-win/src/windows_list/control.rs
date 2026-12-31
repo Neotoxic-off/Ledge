@@ -212,7 +212,7 @@ fn with_borders(target: RECT, visible: RECT, outer: RECT) -> RECT {
     }
 }
 
-fn check_responds(window: HWND) -> Result<()> {
+pub(super) fn check_responds(window: HWND) -> Result<()> {
     // SAFETY: accepts any handle and only reads.
     if unsafe { IsHungAppWindow(window) }.as_bool() {
         return Err(Error::WindowNotResponding);
@@ -255,7 +255,7 @@ pub(super) fn bounds(edges: RECT) -> Bounds {
 }
 
 /// Does not wait for the window, which may hang.
-fn show(window: WindowId, command: SHOW_WINDOW_CMD) -> Result<()> {
+pub(super) fn show(window: WindowId, command: SHOW_WINDOW_CMD) -> Result<()> {
     // SAFETY: a stale or protected window makes the call fail.
     unsafe { ShowWindowAsync(window.handle(), command) }
         .ok()

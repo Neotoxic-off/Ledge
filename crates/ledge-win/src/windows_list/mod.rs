@@ -3,6 +3,7 @@
 mod control;
 mod describe;
 mod limits;
+mod loans;
 mod normal;
 mod watch;
 
@@ -10,8 +11,10 @@ use std::{path::PathBuf, ptr};
 
 use windows::{
     Win32::{
-        Foundation::{HWND, LPARAM},
-        UI::WindowsAndMessaging::{EnumWindows, IsIconic, IsZoomed},
+        Foundation::{HWND, LPARAM, POINT},
+        UI::WindowsAndMessaging::{
+            EnumWindows, GA_ROOT, GetAncestor, IsIconic, IsZoomed, WindowFromPoint,
+        },
     },
     core::BOOL,
 };
@@ -23,6 +26,7 @@ pub use control::{
 pub(crate) use describe::process_of;
 pub use describe::{is_topmost, sizing};
 pub use limits::least_size;
+pub use loans::{LoanKind, Loans, give_all_back, hide, is_shown, set_opacity, unhide};
 pub use normal::normal_bounds;
 pub(crate) use watch::watch_moves;
 pub use watch::{WindowChange, WindowWatcher, watch};
@@ -99,6 +103,17 @@ pub fn list() -> Result<Vec<WindowInfo>> {
     // SAFETY: `collect` receives `windows`, which outlives this synchronous call.
     unsafe { EnumWindows(Some(collect), destination) }?;
     Ok(windows.into_iter().filter_map(describe::describe).collect())
+}
+
+/// The window that is seen at a point of the screen. `None` when it is the desktop, a menu or
+/// something else that a taskbar would not show.
+#[must_use]
+pub fn at((x, y): (i32, i32)) -> Option<WindowInfo> {
+    ensure_com().ok()?;
+    // SAFETY: takes no pointer.
+    let part = unsafe { WindowFromPoint(POINT { x, y }) };
+    // SAFETY: accepts any handle and only reads.
+    describe::describe(unsafe { GetAncestor(part, GA_ROOT) })
 }
 
 /// Whether a window is minimised, maximised or neither.

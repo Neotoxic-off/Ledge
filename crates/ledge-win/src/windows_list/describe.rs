@@ -115,7 +115,7 @@ fn ownership(window: HWND) -> Ownership {
     }
 }
 
-fn extended_style(window: HWND) -> WINDOW_EX_STYLE {
+pub(super) fn extended_style(window: HWND) -> WINDOW_EX_STYLE {
     // SAFETY: accepts any handle and only reads.
     let bits = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) };
     WINDOW_EX_STYLE(u32::try_from(bits).unwrap_or(0))

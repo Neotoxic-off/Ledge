@@ -5,27 +5,22 @@
 use std::{
     cell::RefCell,
     rc::Rc,
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        mpsc::{self, Sender},
-    },
-    thread::{self, JoinHandle},
+    sync::atomic::{AtomicU64, Ordering},
     time::Instant,
 };
 
 use windows::{
     Win32::{
         Foundation::{LPARAM, LRESULT, WPARAM},
-        System::{SystemInformation::GetTickCount64, Threading::GetCurrentThreadId},
+        System::SystemInformation::GetTickCount64,
         UI::{
             Input::KeyboardAndMouse::{
                 INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
                 SendInput, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
             },
             WindowsAndMessaging::{
-                CallNextHookEx, DispatchMessageW, GetMessageW, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT,
-                LLKHF_UP, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetWindowsHookExW,
-                WH_KEYBOARD_LL, WM_APP, WM_QUIT,
+                CallNextHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, LLKHF_UP, SetWindowsHookExW,
+                WH_KEYBOARD_LL,
             },
         },
     },
@@ -37,15 +32,12 @@ use super::{
     interceptor::{Interceptor, Transition, Verdict},
     is_down,
 };
-use crate::{Error, Result};
+use crate::{Result, hook_thread::HookThread};
 
 /// A key code that no keyboard has and no program uses.
-const UNASSIGNED_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
+pub(crate) const UNASSIGNED_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 /// Marks the keys that Ledge sends, so that the hook ignores them.
 pub(crate) const OWN_INPUT: usize = 0x4C45_4447;
-/// Asks the thread to install its hook again.
-const WM_RENEW: u32 = WM_APP;
-
 /// The keys go to the programs when the interface has been silent for this long, in milliseconds.
 const SILENCE_LIMIT: u64 = 6_000;
 /// When the interface last said that it serves the keys, in milliseconds since the PC started.
@@ -64,10 +56,7 @@ thread_local! {
 
 /// Takes the registered combinations until it is dropped.
 #[must_use = "the combinations are no longer taken once this is dropped"]
-pub struct KeyboardHook {
-    thread_id: u32,
-    thread: Option<JoinHandle<()>>,
-}
+pub struct KeyboardHook(HookThread);
 
 impl KeyboardHook {
     /// Calls `callback` from a thread of its own for each event. It must return at once, without
@@ -81,21 +70,13 @@ impl KeyboardHook {
         callback: impl Fn(KeyboardEvent) + Send + 'static,
     ) -> Result<Self> {
         give_sign();
-        let (ready, started) = mpsc::channel();
-        let thread = thread::spawn(move || {
-            let state = State {
+        let prepare = move || {
+            STATE.set(Some(State {
                 interceptor: Interceptor::new(interception),
                 callback: Rc::new(callback),
-            };
-            run(state, &ready);
-        });
-        let thread_id = started
-            .recv()
-            .map_err(|_| Error::ThreadStopped("keyboard"))??;
-        Ok(Self {
-            thread_id,
-            thread: Some(thread),
-        })
+            }));
+        };
+        HookThread::start("keyboard", install_hook, prepare).map(Self)
     }
 
     /// Tells that the interface is alive. Without it the keys soon go back to the programs, so that a
@@ -107,60 +88,8 @@ impl KeyboardHook {
     /// Installs the hook again, without missing a key in between. Windows removes a hook that was
     /// once too slow and tells nobody, so this must be called from time to time.
     pub fn renew(&self) {
-        // SAFETY: WM_RENEW carries no pointer; the thread has a message queue.
-        let asked = unsafe { PostThreadMessageW(self.thread_id, WM_RENEW, WPARAM(0), LPARAM(0)) };
-        if let Err(error) = asked {
-            eprintln!("ledge: cannot renew the shortcuts: {error}");
-        }
+        self.0.renew();
     }
-}
-
-impl Drop for KeyboardHook {
-    fn drop(&mut self) {
-        // SAFETY: WM_QUIT carries no pointer; the thread has a message queue.
-        let asked = unsafe { PostThreadMessageW(self.thread_id, WM_QUIT, WPARAM(0), LPARAM(0)) };
-        if let Err(error) = asked {
-            eprintln!("ledge: cannot stop the keyboard thread: {error}");
-            return;
-        }
-        if let Some(Err(_)) = self.thread.take().map(JoinHandle::join) {
-            eprintln!("ledge: the keyboard thread had stopped on an error");
-        }
-    }
-}
-
-/// Installs the hook, tells `ready`, then serves the hook until it is asked to quit.
-fn run(state: State, ready: &Sender<windows::core::Result<u32>>) {
-    STATE.set(Some(state));
-    let mut message = MSG::default();
-    // Creates the message queue before another thread can post to it.
-    // SAFETY: `message` outlives the call, which only writes to it.
-    let _pending = unsafe { PeekMessageW(&raw mut message, None, 0, 0, PM_NOREMOVE) };
-    let (mut hook, thread_id) = match install_hook() {
-        // SAFETY: takes no argument and only reads.
-        Ok(hook) => (hook, unsafe { GetCurrentThreadId() }),
-        Err(error) => {
-            let _receiver_left = ready.send(Err(error));
-            return;
-        }
-    };
-    if ready.send(Ok(thread_id)).is_err() {
-        return;
-    }
-    // SAFETY: `message` outlives the call, which only writes to it.
-    while unsafe { GetMessageW(&raw mut message, None, 0, 0) }.0 > 0 {
-        if message.message == WM_RENEW && message.hwnd.is_invalid() {
-            // The new hook is in place before the old one leaves.
-            match install_hook() {
-                Ok(renewed) => hook = renewed,
-                Err(error) => eprintln!("ledge: cannot renew the shortcuts: {error}"),
-            }
-            continue;
-        }
-        // SAFETY: `message` was filled in by GetMessageW.
-        unsafe { DispatchMessageW(&raw const message) };
-    }
-    drop(hook);
 }
 
 fn install_hook() -> windows::core::Result<Owned<HHOOK>> {
@@ -272,6 +201,21 @@ fn hide_lone_modifier() {
     unsafe { SendInput(&inputs, size) };
 }
 
+/// Tells the programs and Ledge that the Windows key which is down is not pressed alone: Start stays closed.
+pub(crate) fn use_windows_key() {
+    let mut inputs = [
+        unassigned_key(KEYBD_EVENT_FLAGS(0)),
+        unassigned_key(KEYEVENTF_KEYUP),
+    ];
+    for input in &mut inputs {
+        // The keyboard hook of Ledge must see it too.
+        input.Anonymous.ki.dwExtraInfo = 0;
+    }
+    let size = i32::try_from(size_of::<INPUT>()).unwrap_or(0);
+    // SAFETY: both inputs are valid keyboard inputs and their size is given.
+    unsafe { SendInput(&inputs, size) };
+}
+
 fn unassigned_key(flags: KEYBD_EVENT_FLAGS) -> INPUT {
     INPUT {
         r#type: INPUT_KEYBOARD,
@@ -288,7 +232,7 @@ fn unassigned_key(flags: KEYBD_EVENT_FLAGS) -> INPUT {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::{sync::mpsc, time::Duration};
 
     use windows::Win32::UI::Input::KeyboardAndMouse::VK_F24;
 

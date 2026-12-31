@@ -26,6 +26,10 @@ pub enum Error {
     SecretNotText,
     #[error("Windows refused to bring the window to the front")]
     FocusRefused,
+    #[error("the window refuses to change")]
+    WindowRefused,
+    #[error("another program already changed this window in the same way")]
+    WindowTaken,
     #[error("the window does not respond")]
     WindowNotResponding,
     #[error("Ledge does not open {0:?}")]
@@ -74,6 +78,8 @@ pub enum Error {
     SelectionTooLarge(usize),
     #[error("Windows cannot show this window as a moving picture")]
     NoWindowPicture,
+    #[error("this version of Windows does not let Ledge move windows between desktops")]
+    DesktopsUnsupported,
     #[error("the {0} thread stopped before it was ready")]
     ThreadStopped(&'static str),
 }

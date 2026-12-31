@@ -46,6 +46,17 @@ fn changed_look() -> Look {
     }
 }
 
+fn rule() -> WindowRule {
+    WindowRule {
+        app: AppId("editor.exe".into()),
+        title: "preferences".into(),
+        effects: Effects {
+            centre: Some(Switch::On),
+            ..Effects::default()
+        },
+    }
+}
+
 /// Every field differs from its default.
 fn changed() -> Settings {
     let mut settings = Settings {
@@ -58,6 +69,9 @@ fn changed() -> Settings {
         start_with_windows: Switch::On,
         do_not_disturb: Switch::On,
         hold_windows_banners: Switch::On,
+        window_rules: vec![rule()],
+        inactive_opacity: WindowOpacity::MIN,
+        dimming: Dimming::MAX,
         ..Settings::default()
     };
     settings.modules.move_to(Module::Clock, 0);
@@ -177,4 +191,15 @@ fn an_unreadable_file_is_an_error() -> TestResult {
     let result = Settings::load(folder.path());
     assert!(matches!(result, Err(StoreError::Read { .. })));
     Ok(())
+}
+
+#[test]
+fn a_rule_or_the_menu_of_an_app_keeps_its_windows_apart() {
+    let editor = AppId("editor.exe".into());
+    let mut settings = changed();
+    let sharing = |from: &Settings, title| from.sharing(&editor, title);
+    assert_eq!(sharing(&settings, "Preferences"), Some(Sharing::Float));
+    assert_eq!(sharing(&settings, "Letter"), None);
+    settings.toggle_tiled(&editor);
+    assert_eq!(sharing(&settings, "Letter"), Some(Sharing::Float));
 }

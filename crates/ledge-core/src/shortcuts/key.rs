@@ -74,6 +74,7 @@ const F1: u8 = 0x70;
 const FUNCTION_KEYS: u8 = 24;
 
 impl Key {
+    pub const ENTER: Self = Self(0x0D);
     pub const LEFT: Self = Self(0x25);
     pub const UP: Self = Self(0x26);
     pub const RIGHT: Self = Self(0x27);

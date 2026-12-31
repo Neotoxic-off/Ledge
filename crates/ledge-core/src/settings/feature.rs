@@ -25,6 +25,8 @@ choices! {
         Tiling => "Tiling",
         AutoTiling => "Automatic tiling",
         ActiveBorder => "Border around the active window",
+        WindowDrag => "Move windows with Win and the mouse",
+        PointerFocus => "Focus follows the mouse",
         ContextMenu => "Right-click menu",
         WindowAnimations => "Window animations",
         Pointers => "White pointers",
@@ -45,6 +47,8 @@ impl Feature {
             | Self::Lyrics
             | Self::AiUsage
             | Self::Pointers
+            | Self::WindowDrag
+            | Self::PointerFocus
             // Both reach into Explorer: the user turns them on knowingly.
             | Self::Tray
             | Self::ContextMenu => Switch::Off,

@@ -24,6 +24,7 @@ macro_rules! choices {
 pub mod accent;
 pub mod agenda;
 pub mod ai_usage;
+mod bounded;
 pub mod calculator;
 pub mod color;
 pub mod downloads;
@@ -48,6 +49,7 @@ pub mod timer;
 pub mod tokens;
 pub mod typography;
 pub mod when;
+pub mod window_rules;
 
 #[cfg(test)]
 mod testing;

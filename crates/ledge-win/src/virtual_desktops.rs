@@ -52,9 +52,19 @@ impl DesktopId {
         Self(GUID::from_u128(u128::from_be_bytes(ordered)))
     }
 
+    pub(crate) const fn guid(self) -> GUID {
+        self.0
+    }
+
     /// The key that holds the name of the desktop.
     fn key(self) -> String {
         format!(r"{EXPLORER}\VirtualDesktops\Desktops\{{{:?}}}", self.0)
+    }
+}
+
+impl From<GUID> for DesktopId {
+    fn from(id: GUID) -> Self {
+        Self(id)
     }
 }
 

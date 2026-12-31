@@ -1,8 +1,13 @@
 //! What a shortcut can do, and the default shortcuts.
 
+use serde::Deserialize;
+use serde::de::IntoDeserializer;
+use serde::de::value::{Error as ValueError, StrDeserializer};
+
 use super::key::{Key, Modifiers};
 use super::shortcut::Shortcut;
 use crate::spaces::SpaceNumber;
+use crate::window_rules::DesktopNumber;
 
 choices! {
     /// Something a shortcut can do.
@@ -47,6 +52,46 @@ choices! {
         SwapRight => "Swap with the window on the right",
         SwapUp => "Swap with the window above",
         SwapDown => "Swap with the window below",
+        Desktop1 => "Desktop 1",
+        Desktop2 => "Desktop 2",
+        Desktop3 => "Desktop 3",
+        Desktop4 => "Desktop 4",
+        Desktop5 => "Desktop 5",
+        Desktop6 => "Desktop 6",
+        Desktop7 => "Desktop 7",
+        Desktop8 => "Desktop 8",
+        Desktop9 => "Desktop 9",
+        LastDesktop => "Last desktop used",
+        NextDesktop => "Desktop on the right",
+        PreviousDesktop => "Desktop on the left",
+        SendToDesktop1 => "Send the window to desktop 1",
+        SendToDesktop2 => "Send the window to desktop 2",
+        SendToDesktop3 => "Send the window to desktop 3",
+        SendToDesktop4 => "Send the window to desktop 4",
+        SendToDesktop5 => "Send the window to desktop 5",
+        SendToDesktop6 => "Send the window to desktop 6",
+        SendToDesktop7 => "Send the window to desktop 7",
+        SendToDesktop8 => "Send the window to desktop 8",
+        SendToDesktop9 => "Send the window to desktop 9",
+        TakeToDesktop1 => "Take the window to desktop 1",
+        TakeToDesktop2 => "Take the window to desktop 2",
+        TakeToDesktop3 => "Take the window to desktop 3",
+        TakeToDesktop4 => "Take the window to desktop 4",
+        TakeToDesktop5 => "Take the window to desktop 5",
+        TakeToDesktop6 => "Take the window to desktop 6",
+        TakeToDesktop7 => "Take the window to desktop 7",
+        TakeToDesktop8 => "Take the window to desktop 8",
+        TakeToDesktop9 => "Take the window to desktop 9",
+        Scratchpad => "Show or hide the scratchpad",
+        ToScratchpad => "Put the window in the scratchpad, or take it out",
+        Pin => "Keep the window in front",
+        FillScreen => "Window over the whole screen",
+        FillArea => "Window as large as the gaps allow",
+        Centre => "Centre the window",
+        MoveLeft => "Move the window to the left",
+        MoveRight => "Move the window to the right",
+        MoveUp => "Move the window up",
+        MoveDown => "Move the window down",
     }
 }
 
@@ -54,7 +99,13 @@ const WIN_ALT: Modifiers = Modifiers::WIN.with(Modifiers::ALT);
 const CTRL_ALT: Modifiers = Modifiers::CTRL.with(Modifiers::ALT);
 const CTRL_ALT_SHIFT: Modifiers = CTRL_ALT.with(Modifiers::SHIFT);
 
-const DEFAULTS: [(Action, Modifiers, Key); 40] = [
+/// Windows uses these with the digits for the buttons of its taskbar, which is hidden. `Ctrl+Alt` would not do: it is
+/// the `AltGr` key, which types `#`, `{` or `@` with the digits of many keyboards.
+const WIN_CTRL: Modifiers = Modifiers::WIN.with(Modifiers::CTRL);
+const WIN_SHIFT: Modifiers = Modifiers::WIN.with(Modifiers::SHIFT);
+const WIN_CTRL_SHIFT: Modifiers = WIN_CTRL.with(Modifiers::SHIFT);
+
+const DEFAULTS: [(Action, Modifiers, Key); 78] = [
     (Action::Start, WIN_ALT, Key::ascii(b'S')),
     (Action::QuickSettings, WIN_ALT, Key::ascii(b'A')),
     (Action::Sound, WIN_ALT, Key::ascii(b'V')),
@@ -95,6 +146,89 @@ const DEFAULTS: [(Action, Modifiers, Key); 40] = [
     (Action::SwapRight, CTRL_ALT_SHIFT, Key::RIGHT),
     (Action::SwapUp, CTRL_ALT_SHIFT, Key::UP),
     (Action::SwapDown, CTRL_ALT_SHIFT, Key::DOWN),
+    (Action::Desktop1, WIN_CTRL, Key::ascii(b'1')),
+    (Action::Desktop2, WIN_CTRL, Key::ascii(b'2')),
+    (Action::Desktop3, WIN_CTRL, Key::ascii(b'3')),
+    (Action::Desktop4, WIN_CTRL, Key::ascii(b'4')),
+    (Action::Desktop5, WIN_CTRL, Key::ascii(b'5')),
+    (Action::Desktop6, WIN_CTRL, Key::ascii(b'6')),
+    (Action::Desktop7, WIN_CTRL, Key::ascii(b'7')),
+    (Action::Desktop8, WIN_CTRL, Key::ascii(b'8')),
+    (Action::Desktop9, WIN_CTRL, Key::ascii(b'9')),
+    (Action::SendToDesktop1, WIN_SHIFT, Key::ascii(b'1')),
+    (Action::SendToDesktop2, WIN_SHIFT, Key::ascii(b'2')),
+    (Action::SendToDesktop3, WIN_SHIFT, Key::ascii(b'3')),
+    (Action::SendToDesktop4, WIN_SHIFT, Key::ascii(b'4')),
+    (Action::SendToDesktop5, WIN_SHIFT, Key::ascii(b'5')),
+    (Action::SendToDesktop6, WIN_SHIFT, Key::ascii(b'6')),
+    (Action::SendToDesktop7, WIN_SHIFT, Key::ascii(b'7')),
+    (Action::SendToDesktop8, WIN_SHIFT, Key::ascii(b'8')),
+    (Action::SendToDesktop9, WIN_SHIFT, Key::ascii(b'9')),
+    (Action::TakeToDesktop1, WIN_CTRL_SHIFT, Key::ascii(b'1')),
+    (Action::TakeToDesktop2, WIN_CTRL_SHIFT, Key::ascii(b'2')),
+    (Action::TakeToDesktop3, WIN_CTRL_SHIFT, Key::ascii(b'3')),
+    (Action::TakeToDesktop4, WIN_CTRL_SHIFT, Key::ascii(b'4')),
+    (Action::TakeToDesktop5, WIN_CTRL_SHIFT, Key::ascii(b'5')),
+    (Action::TakeToDesktop6, WIN_CTRL_SHIFT, Key::ascii(b'6')),
+    (Action::TakeToDesktop7, WIN_CTRL_SHIFT, Key::ascii(b'7')),
+    (Action::TakeToDesktop8, WIN_CTRL_SHIFT, Key::ascii(b'8')),
+    (Action::TakeToDesktop9, WIN_CTRL_SHIFT, Key::ascii(b'9')),
+    (Action::LastDesktop, WIN_CTRL, Key::ascii(b'0')),
+    (Action::Scratchpad, CTRL_ALT, Key::ascii(b'S')),
+    (Action::ToScratchpad, CTRL_ALT_SHIFT, Key::ascii(b'S')),
+    (Action::Pin, CTRL_ALT, Key::ascii(b'T')),
+    (Action::FillScreen, CTRL_ALT, Key::ENTER),
+    (Action::FillArea, CTRL_ALT_SHIFT, Key::ENTER),
+    (Action::Centre, CTRL_ALT, Key::ascii(b'C')),
+    (Action::MoveLeft, WIN_CTRL_SHIFT, Key::LEFT),
+    (Action::MoveRight, WIN_CTRL_SHIFT, Key::RIGHT),
+    (Action::MoveUp, WIN_CTRL_SHIFT, Key::UP),
+    (Action::MoveDown, WIN_CTRL_SHIFT, Key::DOWN),
+];
+
+/// What a key does with the desktop of its number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DesktopUse {
+    /// The user goes there.
+    Go,
+    /// The active window goes there alone.
+    Send,
+    /// The user goes there with the active window.
+    Take,
+}
+
+const GO: [Action; 9] = [
+    Action::Desktop1,
+    Action::Desktop2,
+    Action::Desktop3,
+    Action::Desktop4,
+    Action::Desktop5,
+    Action::Desktop6,
+    Action::Desktop7,
+    Action::Desktop8,
+    Action::Desktop9,
+];
+const SEND: [Action; 9] = [
+    Action::SendToDesktop1,
+    Action::SendToDesktop2,
+    Action::SendToDesktop3,
+    Action::SendToDesktop4,
+    Action::SendToDesktop5,
+    Action::SendToDesktop6,
+    Action::SendToDesktop7,
+    Action::SendToDesktop8,
+    Action::SendToDesktop9,
+];
+const TAKE: [Action; 9] = [
+    Action::TakeToDesktop1,
+    Action::TakeToDesktop2,
+    Action::TakeToDesktop3,
+    Action::TakeToDesktop4,
+    Action::TakeToDesktop5,
+    Action::TakeToDesktop6,
+    Action::TakeToDesktop7,
+    Action::TakeToDesktop8,
+    Action::TakeToDesktop9,
 ];
 
 impl Action {
@@ -125,5 +259,25 @@ impl Action {
             _ => return None,
         };
         SpaceNumber::try_from(number).ok()
+    }
+    /// The desktop of the actions that have one.
+    #[must_use]
+    pub fn desktop(self) -> Option<(DesktopNumber, DesktopUse)> {
+        let uses = [
+            (GO, DesktopUse::Go),
+            (SEND, DesktopUse::Send),
+            (TAKE, DesktopUse::Take),
+        ];
+        uses.into_iter().find_map(|(actions, wanted)| {
+            let number = (1..).zip(actions).find(|(_, action)| *action == self)?.0;
+            Some((DesktopNumber::try_from(number).ok()?, wanted))
+        })
+    }
+
+    /// The name of the action in the settings file and on the command line, such as `focus-left`.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        let text: StrDeserializer<'_, ValueError> = name.into_deserializer();
+        Self::deserialize(text).ok()
     }
 }

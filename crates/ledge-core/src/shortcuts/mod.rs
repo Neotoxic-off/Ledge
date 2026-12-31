@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-pub use action::Action;
+pub use action::{Action, DesktopUse};
 pub use key::{Key, Modifiers};
 pub use shortcut::{Shortcut, ShortcutError};
 

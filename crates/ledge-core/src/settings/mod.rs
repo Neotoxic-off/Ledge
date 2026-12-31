@@ -24,6 +24,7 @@ use crate::shortcuts::{Action, Shortcut, Shortcuts};
 use crate::store::{StoreError, back_up, read_text, save_json};
 use crate::switch::Switch;
 use crate::tiling::{Gap, Layout};
+use crate::window_rules::{Dimming, Effects, Sharing, WindowOpacity, WindowRule};
 use reader::Reader;
 
 /// The tools of a new bar.
@@ -59,6 +60,12 @@ pub struct Settings {
     pub manual_screens: Vec<MonitorId>,
     /// The apps whose windows never share a screen.
     pub never_tiled: Vec<AppId>,
+    /// The first rule wins where two disagree.
+    pub window_rules: Vec<WindowRule>,
+    /// Of the windows that are not in use.
+    pub inactive_opacity: WindowOpacity,
+    /// Around the active window.
+    pub dimming: Dimming,
     pub clipboard_sync: ClipboardSync,
     pub start_with_windows: Switch,
     /// Notifications are kept but not shown.
@@ -83,6 +90,9 @@ impl Default for Settings {
             layouts: BTreeMap::new(),
             manual_screens: Vec::new(),
             never_tiled: Vec::new(),
+            window_rules: Vec::new(),
+            inactive_opacity: WindowOpacity::MAX,
+            dimming: Dimming::MIN,
             clipboard_sync: ClipboardSync::default(),
             start_with_windows: Switch::Off,
             do_not_disturb: Switch::Off,
@@ -110,6 +120,13 @@ impl Settings {
     #[must_use]
     pub fn is_never_tiled(&self, app: &AppId) -> bool {
         self.never_tiled.iter().any(|other| other.is_same_app(app))
+    }
+
+    /// Whether the user decided that a window floats or shares the screen. `None` when it is as for any other one.
+    #[must_use]
+    pub fn sharing(&self, app: &AppId, title: &str) -> Option<Sharing> {
+        let never = self.is_never_tiled(app).then_some(Sharing::Float);
+        never.or_else(|| Effects::of(&self.window_rules, app, title).sharing())
     }
 
     pub fn toggle_tiled(&mut self, app: &AppId) {
@@ -166,6 +183,9 @@ impl Settings {
         reader.map("layouts", &mut settings.layouts);
         reader.list("manual_screens", &mut settings.manual_screens);
         reader.list("never_tiled", &mut settings.never_tiled);
+        reader.list("window_rules", &mut settings.window_rules);
+        reader.value("inactive_opacity", &mut settings.inactive_opacity);
+        reader.value("dimming", &mut settings.dimming);
         reader.value("clipboard_sync", &mut settings.clipboard_sync);
         reader.value("start_with_windows", &mut settings.start_with_windows);
         reader.value("do_not_disturb", &mut settings.do_not_disturb);
