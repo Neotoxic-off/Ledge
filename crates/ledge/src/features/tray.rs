@@ -6,6 +6,7 @@ use std::{
 };
 
 use ledge_core::{
+    identity::TrayIconId,
     switch::Switch,
     text::{CharLimit, sanitize},
 };
@@ -25,6 +26,8 @@ const UNKNOWN: &str = "Tray icon";
 #[derive(Clone)]
 pub struct TrayItem {
     pub key: TrayKey,
+    /// What the settings remember.
+    pub id: TrayIconId,
     pub name: String,
     pub image: Option<Image>,
     /// What `image` was made from.
@@ -37,6 +40,7 @@ impl TrayItem {
     pub fn plain(key: TrayKey) -> Self {
         Self {
             key,
+            id: TrayIconId(key.lasting_name()),
             name: UNKNOWN.to_owned(),
             image: None,
             pixels: None,
@@ -135,9 +139,8 @@ fn tell_presence(known: &mut TrayPresence, latest: TrayPresence) {
 /// Uses the image again when the icon did not change.
 fn prepare(icon: TrayIcon, known: &[TrayItem], painter: &Painter) -> TrayItem {
     let name = sanitize(&icon.tip, NAME_LIMIT);
-    let same = known
-        .iter()
-        .find(|item| item.key == icon.key && item.pixels == icon.icon);
+    let former = known.iter().find(|item| item.key == icon.key);
+    let same = former.filter(|item| item.pixels == icon.icon);
     let image = match (same, &icon.icon) {
         (Some(item), _) => item.image.clone(),
         (None, Some(pixels)) => painter
@@ -147,6 +150,10 @@ fn prepare(icon: TrayIcon, known: &[TrayItem], painter: &Painter) -> TrayItem {
     };
     TrayItem {
         key: icon.key,
+        id: former.map_or_else(
+            || TrayIconId(icon.key.lasting_name()),
+            |item| item.id.clone(),
+        ),
         name: if name.is_empty() {
             UNKNOWN.to_owned()
         } else {

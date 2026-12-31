@@ -13,6 +13,7 @@ pub mod color_theme;
 pub mod console;
 pub mod credentials;
 pub mod desktop;
+pub mod drives;
 pub mod ease_of_access;
 mod error;
 pub mod explorer;

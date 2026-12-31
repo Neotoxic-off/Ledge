@@ -1,24 +1,28 @@
 //! Pictures of the panel, see [`crate::pictures`].
 
-use ledge_core::switch::Switch;
+use ledge_core::{settings::QuickTile, switch::Switch};
 use ledge_win::{
     audio::{AudioDevice, AudioDeviceId, DeviceRole, Level, Mute, Volume},
     bluetooth::{BluetoothAddress, DeviceKind, Link, PairedDevice},
     brightness::Brightness,
     color_theme::ColorTheme,
+    drives::{Drive, DriveKind, DriveLetter},
     power::{DeviceBattery, Percent, PowerChoice},
     radios::RadioPower,
+    tray::TrayKey,
     wifi::{Bond, Network, NetworkId, Signal},
 };
 
 use super::{
     QuickState,
+    background::{Background, BackgroundIcon},
     draw::Shown,
+    drives::{DriveRow, Leaving},
     nearby::{Listing, Nearby},
     pages::Page,
 };
 use crate::{
-    features::sound::SoundState,
+    features::{TrayItem, sound::SoundState},
     pictures::{Outcome, quiet_ui, save, theme},
     ui::Scroll,
 };
@@ -62,6 +66,7 @@ fn nearby() -> Nearby {
             charge: Percent(80),
             address: BluetoothAddress(2),
         }],
+        drives: Vec::new(),
     }
 }
 
@@ -94,9 +99,48 @@ fn shown(page: Page) -> Shown {
             ],
             ..SoundState::default()
         },
+        tiles: QuickTile::ALL.to_vec(),
+        background: Background::default(),
         page,
         scroll: Scroll::default(),
     }
+}
+
+fn drives() -> Vec<DriveRow> {
+    let drive = |letter, label: &str, kind| Drive {
+        letter: DriveLetter(letter),
+        label: label.to_owned(),
+        kind,
+        free: 12 << 30,
+        total: 64 << 30,
+    };
+    vec![
+        DriveRow::new(drive('E', "Holiday photos", DriveKind::Removable), &[]),
+        DriveRow {
+            leaving: Leaving::InUse,
+            drive: drive('F', "", DriveKind::Disk),
+        },
+    ]
+}
+
+fn icons(count: u128) -> Vec<BackgroundIcon> {
+    let icon = |id| BackgroundIcon {
+        item: TrayItem::plain(TrayKey::Guid(id)),
+        is_pinned: id < 3,
+    };
+    (0..count).map(icon).collect()
+}
+
+/// More than fits: the first page at its top, then at its end while the icons are chosen.
+fn save_full() -> Outcome {
+    let mut full = shown(Page::Home);
+    full.state.nearby.drives = drives();
+    full.background.icons = icons(27);
+    save_shown("quick-full", full.clone())?;
+    full.background.is_pinning = true;
+    full.scroll.fit(0.0, 1000.0);
+    full.scroll.turn(-100.0);
+    save_shown("quick-pinning", full)
 }
 
 fn save_shown(name: &str, mut shown: Shown) -> Outcome {
@@ -119,6 +163,7 @@ fn pictures_of_the_quick_settings() -> Outcome {
     ] {
         save_shown(name, shown(page))?;
     }
+    save_full()?;
     let mut refused = shown(Page::Wifi);
     refused.state.nearby.networks = Listing::Refused;
     save_shown("quick-wifi-refused", refused)?;

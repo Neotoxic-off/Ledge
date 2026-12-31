@@ -9,9 +9,9 @@ use ledge_win::{
     wifi::{Bond, Network, Signal},
 };
 
-use super::QuickState;
+use super::{QuickState, drives::DriveRow};
 
-const NAME_LIMIT: CharLimit = CharLimit(64);
+pub const NAME_LIMIT: CharLimit = CharLimit(64);
 const WIFI_PAGE: &str = "ms-settings:network-wifi";
 const BLUETOOTH_PAGE: &str = "ms-settings:bluetooth";
 
@@ -58,6 +58,8 @@ pub struct Nearby {
     pub devices: Listing<PairedDevice>,
     /// Read only while the page of the devices is open.
     pub batteries: Vec<DeviceBattery>,
+    /// Those that can be taken away.
+    pub drives: Vec<DriveRow>,
 }
 
 impl Nearby {

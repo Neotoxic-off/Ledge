@@ -6,7 +6,7 @@ use ledge_core::{settings::Feature, switch::Switch};
 use ledge_win::Result;
 
 use super::{
-    Features, PanelKind, TrayItem, mail::MAIL_ICON, phone::PHONE_ICON, sound::Channel,
+    Features, PanelKind, Pinning, TrayItem, mail::MAIL_ICON, phone::PHONE_ICON, sound::Channel,
     tools::is_available, updates::UPDATE_ICON,
 };
 use crate::bar::{LivePill, Meter, PanelSign, PillKind, Status, StatusAction, ToolSign};
@@ -47,8 +47,18 @@ impl Features {
         }
     }
 
-    pub fn tray_items(&self) -> Vec<TrayItem> {
-        self.tray.items().to_vec()
+    /// The icons of other programs for the bar, once the user chose them. Before, all of them: the bar
+    /// folds those that take too much room.
+    pub fn tray_items(&self) -> (Vec<TrayItem>, Pinning) {
+        let settings = self.preferences.get();
+        let items = self.tray.items();
+        match settings.pinned_tray_icons.as_deref() {
+            None => (items.to_vec(), Pinning::Usual),
+            Some(pins) => {
+                let pinned = items.iter().filter(|item| pins.contains(&item.id));
+                (pinned.cloned().collect(), Pinning::Chosen)
+            }
+        }
     }
 
     /// The load of the PC, for the two pills that show it.

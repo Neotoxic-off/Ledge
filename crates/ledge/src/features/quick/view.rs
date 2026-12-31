@@ -3,10 +3,19 @@
 use std::{mem, rc::Rc, time::Instant};
 
 use ledge_core::spring::{Motion, Purpose, Spring};
-use ledge_win::{Result, brightness::Brightness, power::PowerChoice, radios::Wireless, wifi::Bond};
+use ledge_win::{
+    Result,
+    brightness::Brightness,
+    drives::DriveLetter,
+    power::PowerChoice,
+    radios::Wireless,
+    tray::{TrayButton, TrayKey},
+    wifi::Bond,
+};
 
 use super::{
     Command, Quick, Tile,
+    background::Background,
     draw::{QuickUi, Shown},
     pages::Page,
 };
@@ -39,6 +48,11 @@ pub enum QuickAction {
     Mute,
     Light,
     Run(Command),
+    Eject(DriveLetter),
+    /// The icon of a program that runs in the background.
+    TrayIcon(TrayKey),
+    /// Starts or ends the choice of the icons of the bar.
+    TogglePinning,
     /// Opens the panel with the ways to leave the PC.
     Power,
 }
@@ -57,11 +71,16 @@ impl QuickView {
     pub fn new(quick: Rc<Quick>) -> Self {
         quick.watch(Some(Page::Home));
         // The outputs are read only while somebody looks at them.
-        quick.sound.set_watched(true);
+        quick.sound().set_watched(true);
         Self {
             shown: Shown {
                 state: quick.state(),
-                sound: quick.sound.state(),
+                sound: quick.sound().state(),
+                tiles: quick.tiles(),
+                background: Background {
+                    icons: quick.icons(),
+                    is_pinning: false,
+                },
                 page: Page::Home,
                 scroll: Scroll::default(),
             },
@@ -74,7 +93,9 @@ impl QuickView {
 
     fn read_again(&mut self) {
         self.shown.state = self.quick.state();
-        self.shown.sound = self.quick.sound.state();
+        self.shown.sound = self.quick.sound().state();
+        self.shown.tiles = self.quick.tiles();
+        self.shown.background.icons = self.quick.icons();
     }
 
     /// Deeper pages come from the right, and the first one comes back from the left.
@@ -125,6 +146,25 @@ impl QuickView {
         }
     }
 
+    /// The program gets every button, as in the bar.
+    fn use_icon(&mut self, key: TrayKey, gesture: Gesture) -> Response {
+        let button = match gesture {
+            Gesture::Click if self.shown.background.is_pinning => {
+                self.quick.toggle_pin(key);
+                self.read_again();
+                return Response::Redraw;
+            }
+            Gesture::Click => TrayButton::Left,
+            Gesture::MiddleClick => TrayButton::Middle,
+            Gesture::RightClick => TrayButton::Right,
+            _ => return Response::Ignored,
+        };
+        self.quick.click_icon(key, button);
+        // The panel closes when the program takes the keyboard. Closing it here would give the keyboard to the
+        // window before, and the menu of the program would close at once.
+        Response::Ignored
+    }
+
     fn open(&self, page: &'static str) -> Response {
         self.quick.run(Command::Open(page));
         Response::Close
@@ -152,7 +192,7 @@ impl QuickView {
             QuickAction::Show(page) => self.show(page),
             QuickAction::UseOutput(index) => {
                 if let Some(device) = self.shown.sound.outputs.get(index) {
-                    self.quick.sound.use_device(&device.id);
+                    self.quick.sound().use_device(&device.id);
                 }
                 Response::Redraw
             }
@@ -162,21 +202,32 @@ impl QuickView {
                 Response::Redraw
             }
             QuickAction::Mute => {
-                self.quick.sound.toggle_mute(Channel::Master);
+                self.quick.sound().toggle_mute(Channel::Master);
                 Response::Redraw
             }
             QuickAction::PowerSettings => self.open(Tile::PowerMode.page()),
             QuickAction::OpenMixer => self.open_panel(PanelKind::Sound),
             QuickAction::Power => self.open_panel(PanelKind::Power),
             QuickAction::Run(command) => self.run(command),
-            QuickAction::Volume | QuickAction::Light => Response::Ignored,
+            QuickAction::Eject(letter) => {
+                self.quick.eject(letter);
+                Response::Redraw
+            }
+            QuickAction::TogglePinning => {
+                let background = &mut self.shown.background;
+                background.is_pinning = !background.is_pinning;
+                Response::Redraw
+            }
+            QuickAction::TrayIcon(_) | QuickAction::Volume | QuickAction::Light => {
+                Response::Ignored
+            }
         }
     }
 
     fn set_volume(&self, gesture: Gesture) -> Response {
         match gesture {
-            Gesture::Slide(value) => self.quick.sound.set_volume(Channel::Master, value),
-            Gesture::Step(steps) => self.quick.sound.turn(Channel::Master, steps),
+            Gesture::Slide(value) => self.quick.sound().set_volume(Channel::Master, value),
+            Gesture::Step(steps) => self.quick.sound().turn(Channel::Master, steps),
             _ => return Response::Ignored,
         }
         Response::Redraw
@@ -225,6 +276,7 @@ impl View for QuickView {
                 self.set_volume(gesture)
             }
             (QuickAction::Light, _) => self.set_light(gesture),
+            (QuickAction::TrayIcon(key), _) => self.use_icon(key, gesture),
             (QuickAction::Use(tile), Gesture::RightClick) => self.open_page(tile),
             (_, Gesture::Click) => self.click(action),
             _ => Response::Ignored,
@@ -257,6 +309,6 @@ impl View for QuickView {
 impl Drop for QuickView {
     fn drop(&mut self) {
         self.quick.watch(None);
-        self.quick.sound.set_watched(false);
+        self.quick.sound().set_watched(false);
     }
 }

@@ -20,6 +20,11 @@ impl AppId {
 #[serde(transparent)]
 pub struct MonitorId(pub String);
 
+/// An icon that a program puts next to the clock, under a name that lasts.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct TrayIconId(pub String);
+
 /// Handle of an open window, valid until it closes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct WindowHandle(pub isize);
