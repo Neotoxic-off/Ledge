@@ -32,6 +32,38 @@ pub struct Icon {
     pub pixels: Vec<u8>,
 }
 
+/// The frame that Windows draws around a small icon is this close to the border: one part of so many of the side.
+const FRAME_SHARE: usize = 16;
+
+impl Icon {
+    /// Windows puts an old, small icon in the middle of a large empty frame: this keeps the middle half, where the
+    /// icon is sharp. Every other icon stays as it is.
+    pub(crate) fn without_frame(self) -> Self {
+        let side = usize::try_from(self.width).unwrap_or(0);
+        if side == 0 || self.width != self.height {
+            return self;
+        }
+        let border = side / FRAME_SHARE;
+        let middle = side / 4..side - side / 4;
+        let (pixels, _) = self.pixels.as_chunks::<4>();
+        let is_small = pixels.iter().enumerate().all(|(index, [.., alpha])| {
+            let (x, y) = (index % side, index / side);
+            let is_frame = x.min(y) < border || x.max(y) >= side - border;
+            *alpha == 0 || is_frame || (middle.contains(&x) && middle.contains(&y))
+        });
+        if !is_small {
+            return self;
+        }
+        let rows = pixels.chunks(side).skip(middle.start).take(middle.len());
+        let kept = rows.flat_map(|row| row.iter().skip(middle.start).take(middle.len()));
+        Self {
+            width: self.width - 2 * (self.width / 4),
+            height: self.height - 2 * (self.height / 4),
+            pixels: kept.flatten().copied().collect(),
+        }
+    }
+}
+
 /// Copies a bitmap made by the shell.
 pub(crate) fn from_bitmap(bitmap: HBITMAP) -> Result<Icon> {
     let mut description = BITMAP::default();
@@ -234,5 +266,30 @@ mod tests {
                 .all(|pixel| pixel[..ALPHA].iter().all(|colour| colour <= &pixel[ALPHA]))
         );
         Ok(())
+    }
+
+    fn square(is_drawn: impl Fn(u32, u32) -> bool) -> Icon {
+        let places = (0..32).flat_map(|y| (0..32).map(move |x| (x, y)));
+        let shade = |(x, y)| if is_drawn(x, y) { [OPAQUE; 4] } else { [0; 4] };
+        Icon {
+            width: 32,
+            height: 32,
+            pixels: places.flat_map(shade).collect(),
+        }
+    }
+
+    #[test]
+    fn a_small_icon_loses_its_frame() {
+        let is_middle = |x: u32, y: u32| (8..24).contains(&x) && (8..24).contains(&y);
+        let icon = square(|x, y| x == 1 || y == 30 || is_middle(x, y)).without_frame();
+        assert_eq!((icon.width, icon.height), (16, 16));
+        assert_eq!(icon.pixels, [OPAQUE; 16 * 16 * 4]);
+    }
+
+    #[test]
+    fn an_icon_that_fills_its_place_stays_whole() {
+        for icon in [square(|_, _| true), square(|x, _| x == 6)] {
+            assert_eq!(icon.clone().without_frame(), icon);
+        }
     }
 }

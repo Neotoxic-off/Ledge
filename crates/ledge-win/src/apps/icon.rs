@@ -19,6 +19,7 @@ use windows::{
 use super::{
     AppId, Icon,
     pixels::{from_bitmap, from_icon},
+    shortcut,
 };
 use crate::{
     Error, Result,
@@ -38,6 +39,10 @@ pub struct IconSize(pub u32);
 /// # Errors
 /// Fails when the app is not installed.
 pub fn app_icon(app: &AppId, size: IconSize) -> Result<Icon> {
+    // The icon file may be gone: Windows then answers with its own picture.
+    if let Some(icon) = shortcut::icon_file(app).and_then(|path| file_icon(&path, size).ok()) {
+        return Ok(icon);
+    }
     shell_icon(&HSTRING::from(format!(r"shell:AppsFolder\{}", app.0)), size)
 }
 
@@ -72,7 +77,7 @@ fn shell_icon(name: &HSTRING, size: IconSize) -> Result<Icon> {
     let bitmap = unsafe { item.GetImage(SIZE { cx: edge, cy: edge }, SIIGBF_ICONONLY) }?;
     // SAFETY: the caller owns the bitmap returned by GetImage.
     let bitmap = unsafe { Owned::new(bitmap) };
-    from_bitmap(*bitmap)
+    Ok(from_bitmap(*bitmap)?.without_frame())
 }
 
 /// The icon belongs to the window: it must not be destroyed.
