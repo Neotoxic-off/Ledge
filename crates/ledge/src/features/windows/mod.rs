@@ -269,13 +269,10 @@ impl Windows {
         Ok(desktop)
     }
 
-    /// Windows goes to the desktop of a window that gets the keyboard.
+    /// The window keeps the keyboard, so giving it the keyboard again would not change the desktop.
     fn take(&self, window: WindowId, number: DesktopNumber) -> anyhow::Result<()> {
         let desktop = self.send(window, number)?;
-        if windows_list::focus(window).is_err() {
-            virtual_desktops::go_to(desktop)?;
-        }
-        Ok(())
+        virtual_desktops::go_to(desktop).context("cannot follow a window to its desktop")
     }
 
     fn toggle_pin(&self, window: WindowId) -> anyhow::Result<()> {

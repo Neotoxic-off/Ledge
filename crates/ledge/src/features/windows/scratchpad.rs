@@ -26,6 +26,9 @@ impl Windows {
     }
 
     pub(super) fn put_away(&self, window: WindowId) -> anyhow::Result<()> {
+        // Windows cannot unpin a window once it is hidden.
+        let unpinned = self.pinned.borrow_mut().end(window);
+        unpinned.context("cannot unpin a window")?;
         let active = windows_list::foreground();
         let taken = self.put_away.borrow_mut().take(window);
         taken.context("cannot put a window in the scratchpad")?;
