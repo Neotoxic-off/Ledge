@@ -14,7 +14,13 @@ use std::{
 };
 
 use anyhow::Context;
-use ledge_win::{banners, instance::InstanceLock, pointers, taskbar};
+use ledge_win::{
+    banners,
+    instance::InstanceLock,
+    pointers,
+    process::{self, ProcessId},
+    taskbar,
+};
 
 pub const ARGUMENT: &str = "--guardian";
 pub const HEARTBEAT: Duration = Duration::from_secs(2);
@@ -35,6 +41,7 @@ impl Guardian {
         let program = env::current_exe().context("cannot locate ledge.exe")?;
         let mut process = Command::new(program)
             .arg(ARGUMENT)
+            .arg(std::process::id().to_string())
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -66,7 +73,7 @@ pub fn give_back(journal: &Path) -> anyhow::Result<()> {
 }
 
 /// Runs in the guardian process until Ledge is gone, then restores the taskbar.
-pub fn watch(journal: &Path) -> anyhow::Result<()> {
+pub fn watch(journal: &Path, ledge: Option<ProcessId>) -> anyhow::Result<()> {
     let (sender, beats) = mpsc::channel();
     thread::spawn(move || {
         let mut byte = [0_u8; 1];
@@ -74,6 +81,11 @@ pub fn watch(journal: &Path) -> anyhow::Result<()> {
         while matches!(io::stdin().read(&mut byte), Ok(1)) && sender.send(()).is_ok() {}
     });
     if wait_until_gone(&beats, SILENCE_LIMIT) == Ending::Hung {
+        // Its frozen windows would stay over the taskbar, and keep a new Ledge from starting.
+        // The pipe is still open, so this process is the one that started the guardian.
+        if let Some(Err(error)) = ledge.map(process::end) {
+            eprintln!("ledge: cannot end the frozen Ledge: {error}");
+        }
         return give_back(journal);
     }
     // The lock is kept while restoring, so that a Ledge that starts now hides the taskbar after.

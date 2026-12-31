@@ -35,6 +35,15 @@ impl App {
         Ok(())
     }
 
+    /// Whether the main screen is not as the bar knows it.
+    pub(super) fn has_moved_screen(&self) -> anyhow::Result<bool> {
+        let monitors = monitors::list().context("cannot list the screens")?;
+        let main = monitors
+            .iter()
+            .find(|monitor| monitor.role == MonitorRole::Primary);
+        Ok(main != self.screen.as_ref())
+    }
+
     /// Builds the bar again when the user changed the size of the texts.
     pub(super) fn follow_text_size(&mut self, text_scale: TextScale) -> anyhow::Result<()> {
         if self.bar.is_none() || self.bar_text == text_scale {

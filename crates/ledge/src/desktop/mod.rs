@@ -15,7 +15,7 @@ use ledge_win::{
     canvas::{Image, Painter},
     flash::{self, FlashWatcher},
     shell::Waker,
-    windows_list::{self, WindowId, WindowInfo, WindowWatcher},
+    windows_list::{self, WindowChange, WindowId, WindowInfo, WindowWatcher},
 };
 
 use crate::features::{AppIcons, AppSigns, Catalogue, IconsVersion};
@@ -58,6 +58,8 @@ pub struct Desktop {
     origin: Option<Origin>,
     has_changed: Rc<Cell<bool>>,
     flashing: Rc<RefCell<HashSet<WindowId>>>,
+    /// The windows of the last list.
+    listed: Rc<RefCell<HashSet<WindowId>>>,
     _watcher: WindowWatcher,
     _flash: FlashWatcher,
 }
@@ -74,14 +76,23 @@ impl Desktop {
         };
         let flashing: Rc<RefCell<HashSet<WindowId>>> = Rc::default();
         let (marked, tell_flash) = (Rc::clone(&flashing), tell.clone());
+        let listed: Rc<RefCell<HashSet<WindowId>>> = Rc::default();
+        let known = Rc::clone(&listed);
         Ok(Self {
             apps: Vec::new(),
+            listed,
             windows: Vec::new(),
             icons: HashMap::new(),
             origin: None,
             has_changed,
             flashing,
-            _watcher: windows_list::watch(move |_| tell())?,
+            _watcher: windows_list::watch(move |change| {
+                // Programs hide many windows that the bar never shows.
+                let is_unknown = matches!(change, WindowChange::Vanished(window) if !known.borrow().contains(&window));
+                if !is_unknown {
+                    tell();
+                }
+            })?,
             _flash: flash::watch(move |window| {
                 marked.borrow_mut().insert(window);
                 tell_flash();
@@ -99,6 +110,8 @@ impl Desktop {
             return Ok(());
         }
         self.windows = windows_list::list()?;
+        self.listed
+            .replace(self.windows.iter().map(|window| window.id).collect());
         let foreground = windows_list::foreground();
         self.forget_answered(foreground);
         let mut apps = {
@@ -144,12 +157,13 @@ impl Desktop {
         });
     }
 
-    /// A pinned app keeps the icon it has when it is closed.
+    /// The icon of the app, or `None` until it is loaded: a program that hangs must not hold the bar.
     fn icon(&mut self, painter: &Painter, app: &BarApp, icons: &AppIcons) -> Result<Option<Image>> {
-        if let Some(pin) = app.pin()
-            && let Some(image) = icons.image(painter, pin)?
-        {
-            return Ok(Some(image));
+        if let Some(id) = &app.id {
+            let image = icons.image(painter, id)?;
+            if image.is_some() || !icons.is_absent(id) {
+                return Ok(image);
+            }
         }
         if let Some(icon) = self.icons.get(&app.key) {
             return Ok(icon.clone());

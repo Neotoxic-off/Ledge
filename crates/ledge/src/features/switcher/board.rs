@@ -221,7 +221,7 @@ impl Board {
         let (pictures, controls) = (&self.pictures, &mut self.controls);
         let mut heard = None;
         self.surface.draw(|canvas| {
-            canvas.fill(whole, theme.body_radius, theme.background);
+            theme.draw_ground(canvas, whole, theme.body_radius)?;
             let mut ui = Ui::new(canvas, theme, attention);
             for card in &plan.cards {
                 if let Some(window) = windows.get(card.window) {

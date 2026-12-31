@@ -11,8 +11,9 @@ const TOOLS: [PanelKind; 16] = [
     PanelKind::YourDay,
     PanelKind::Timer,
     PanelKind::Calculator,
-    PanelKind::AiUsage,
     PanelKind::Music,
+    PanelKind::Settings,
+    PanelKind::AiUsage,
     PanelKind::Downloads,
     PanelKind::Mail,
     PanelKind::Phone,
@@ -21,7 +22,6 @@ const TOOLS: [PanelKind; 16] = [
     PanelKind::Tiling,
     PanelKind::Updates,
     PanelKind::Look,
-    PanelKind::Settings,
 ];
 
 /// The switch that hides a panel. `None` for a panel that is always there.

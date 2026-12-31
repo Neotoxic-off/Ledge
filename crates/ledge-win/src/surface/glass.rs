@@ -109,6 +109,11 @@ impl Glass {
     }
 
     pub fn pose(&self, pose: Pose) -> Result<()> {
+        self.root.SetOffset(Vector3 {
+            x: 0.0,
+            y: pose.shift,
+            z: 0.0,
+        })?;
         self.root.SetCenterPoint(Vector3 {
             x: pose.anchor.0,
             y: pose.anchor.1,

@@ -31,6 +31,7 @@ use super::{
 };
 use crate::{preferences::Preferences, worker::Worker};
 use target::{Catalogue, Target, Uses};
+use view::COLUMNS;
 pub use view::StartView;
 use worker::{FoundFiles, ShellRequest, ShellUpdate, serve_files, serve_shell};
 
@@ -142,6 +143,13 @@ impl Start {
     /// The panels that are switched on.
     fn tools(&self) -> Vec<PanelKind> {
         super::tools::available_tools(&self.preferences.get()).collect()
+    }
+
+    /// The first tools, on one line: the others are found by their name.
+    fn main_tools(&self) -> Vec<PanelKind> {
+        let mut tools = self.tools();
+        tools.truncate(COLUMNS);
+        tools
     }
 
     fn search(&self, query: &str, limit: usize) -> Vec<Target> {

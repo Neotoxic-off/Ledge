@@ -18,4 +18,4 @@ pub use geometry::{Point, Rows, to_dip};
 pub use nodes::{Place, control_ids, control_with_id, tree};
 pub use scroll::Scroll;
 pub use text_field::TextField;
-pub use theme::{TextRole, Theme, draw_hover, draw_icon};
+pub use theme::{TextRole, Theme, color, draw_hover, draw_icon};

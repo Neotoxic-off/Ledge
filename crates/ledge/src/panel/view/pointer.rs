@@ -10,6 +10,9 @@ impl<V: View> Hosted<V> {
         let control = |place: Option<Point>| place.and_then(|at| control_at(&self.controls, at));
         let has_moved = control(self.attention.pointer) != control(point);
         self.attention.pointer = point;
+        if has_moved {
+            self.light_up();
+        }
         if let (Some(point), Some(index)) = (point, self.pressed) {
             match self.role(Some(index)) {
                 Some(Role::Slider { .. }) => return self.slide(index, point),

@@ -7,6 +7,7 @@ use super::{super::Theme, floor, hatching::hatch};
 
 const HAIRLINE: f32 = 1.0;
 const SELECTED_ALPHA: f32 = 0.2;
+const OUTLINE_ALPHA: f32 = 0.45;
 const OUTLINE: f32 = 2.0;
 const HATCHED_STRIP: f32 = 12.0;
 const KEY_SIDE: f32 = 3.0;
@@ -48,13 +49,18 @@ pub fn draw_row(canvas: &Canvas, theme: Theme, area: Rect, is_selected: bool) {
     }
 }
 
-/// A button filled with one colour; the caller writes its label.
-pub fn draw_button(canvas: &Canvas, theme: Theme, area: Rect, fill: Color) {
-    let radius = match theme.style {
+/// The radius of a button, and of the light on it.
+pub fn button_radius(theme: Theme, area: Rect) -> f32 {
+    match theme.style {
         // Capsules.
         Style::Glass => area.height / 2.0,
         _ => theme.control_radius,
-    };
+    }
+}
+
+/// A button filled with one colour; the caller writes its label.
+pub fn draw_button(canvas: &Canvas, theme: Theme, area: Rect, fill: Color) {
+    let radius = button_radius(theme, area);
     canvas.fill(area, radius, fill);
     if theme.style == Style::Keybed {
         canvas.fill(floor(area, KEY_SIDE), 0.0, Color::BLACK.with_alpha(0.25));
@@ -66,7 +72,8 @@ fn draw_sheet(canvas: &Canvas, theme: Theme, area: Rect, is_selected: bool) {
     let radius = theme.control_radius.min(area.height / 2.0);
     if is_selected {
         canvas.fill(area, radius, theme.accent.with_alpha(SELECTED_ALPHA));
-        canvas.stroke(area.inset(HAIRLINE), radius, 1.5, theme.accent);
+        let outline = theme.accent.with_alpha(OUTLINE_ALPHA);
+        canvas.stroke(area, radius, HAIRLINE, outline);
     } else {
         canvas.fill(area, radius, theme.raised);
     }

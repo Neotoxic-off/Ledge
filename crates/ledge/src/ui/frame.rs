@@ -3,6 +3,7 @@
 mod editing;
 mod editor;
 
+use ledge_core::style::Style;
 use ledge_win::{
     Result,
     automation::FieldText,
@@ -11,13 +12,18 @@ use ledge_win::{
 
 use super::{
     Attention, Control, Point, Role, Scroll, Slot, TextRole, Theme, draw_hover, draw_icon,
-    skin::{ValueLabel, draw_button, draw_row, draw_slider, draw_toggle},
+    skin::{
+        ValueLabel, button_radius, draw_button, draw_row, draw_slider, draw_toggle, slider_shape,
+    },
 };
 
 const FOCUS_WIDTH: f32 = 2.0;
+const LARGEST_CIRCLE: f32 = 36.0;
 const PADDING: f32 = 12.0;
 const BUTTON_GAP: f32 = 6.0;
 const THUMB_WIDTH: f32 = 4.0;
+/// Beside the rows, in the margin of the panel.
+const THUMB_GAP: f32 = 6.0;
 
 /// One drawing of a view.
 pub struct Ui<'frame, 'painter, A> {
@@ -27,6 +33,8 @@ pub struct Ui<'frame, 'painter, A> {
     controls: Vec<Control<A>>,
     /// The focused control was out of sight: the list scrolled, so the view is drawn once more.
     must_repeat: bool,
+    /// The strength of the light under the pointer: 1 is the usual one.
+    glow: f32,
 }
 
 impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
@@ -37,7 +45,14 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
             attention,
             controls: Vec::new(),
             must_repeat: false,
+            glow: 1.0,
         }
+    }
+
+    /// For a light that grows, or that answers to a press.
+    pub const fn with_glow(mut self, glow: f32) -> Self {
+        self.glow = glow;
+        self
     }
 
     pub const fn must_repeat(&self) -> bool {
@@ -138,7 +153,8 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
 
     pub fn icon_button(&mut self, slot: Slot<'_, A>, glyph: char) -> Result<()> {
         self.icon(glyph, slot.area)?;
-        self.record(slot, Role::Button);
+        let shape = round_shape(slot.area);
+        self.record_shaped(slot, Role::Button, shape);
         Ok(())
     }
 
@@ -152,10 +168,25 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
         self.record(slot, Role::Choice { is_selected });
     }
 
+    /// Like [`Ui::record_choice`], for a round ground.
+    pub fn round_choice(&mut self, slot: Slot<'_, A>, is_selected: bool) {
+        let shape = round_shape(slot.area);
+        self.record_shaped(slot, Role::Choice { is_selected }, shape);
+    }
+
     /// A row that can be the selected one. The caller draws its content after this call.
     pub fn choice(&mut self, slot: Slot<'_, A>, is_selected: bool) {
         draw_row(self.canvas, self.theme, slot.area, is_selected);
         self.record(slot, Role::Choice { is_selected });
+    }
+
+    /// Like [`Ui::choice`], for long lists: on glass, only the selected row has a ground.
+    pub fn quiet_choice(&mut self, slot: Slot<'_, A>, is_selected: bool) {
+        if is_selected || self.theme.style != Style::Glass {
+            self.choice(slot, is_selected);
+        } else {
+            self.record_choice(slot, is_selected);
+        }
     }
 
     /// A label with its state, on or off.
@@ -173,7 +204,8 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
             value: shown,
         };
         draw_slider(self.canvas, self.theme, slot.area, value, label)?;
-        self.record(slot, Role::Slider { value });
+        let shape = slider_shape(self.theme, slot.area);
+        self.record_shaped(slot, Role::Slider { value }, shape);
         self.tell(|| FieldText::Line(shown.to_owned()));
         Ok(())
     }
@@ -206,7 +238,8 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
         draw_button(self.canvas, self.theme, slot.area, fill);
         let style = TextRole::Strong.style(text, Align::Center);
         self.canvas.text(slot.name, slot.area, &style)?;
-        self.record(slot, Role::Button);
+        let shape = (slot.area, button_radius(self.theme, slot.area));
+        self.record_shaped(slot, Role::Button, shape);
         Ok(())
     }
 
@@ -234,7 +267,7 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
     fn draw_thumb(&self, area: Rect, scroll: Scroll) {
         if let Some((top, height)) = scroll.thumb() {
             let thumb = Rect::new(
-                area.right() - THUMB_WIDTH,
+                area.right() + THUMB_GAP,
                 area.y + area.height * top,
                 THUMB_WIDTH,
                 area.height * height,
@@ -253,15 +286,21 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
     }
 
     fn record(&mut self, slot: Slot<'_, A>, role: Role) {
-        let radius = self.theme.control_radius;
+        let radius = self.theme.control_radius.min(slot.area.height / 2.0);
+        let shape = (slot.area, radius);
+        self.record_shaped(slot, role, shape);
+    }
+
+    /// The light of the pointer and the ring of the keyboard follow `shape`, not the area to click.
+    fn record_shaped(&mut self, slot: Slot<'_, A>, role: Role, (shape, radius): (Rect, f32)) {
         let is_pointed = |point: Point| point.is_in(slot.area);
         if self.attention.pointer.is_some_and(is_pointed) {
-            draw_hover(self.canvas, self.theme, slot.area, radius);
+            draw_hover(self.canvas, self.theme, shape, (radius, self.glow));
         }
         let has_focus = self.attention.focus == Some(self.controls.len());
         if has_focus && self.attention.shows_focus {
             self.canvas
-                .stroke(slot.area, radius, FOCUS_WIDTH, self.theme.text);
+                .stroke(shape, radius, FOCUS_WIDTH, self.theme.text);
         }
         self.controls.push(Control {
             area: slot.area,
@@ -271,4 +310,12 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
             action: slot.action,
         });
     }
+}
+
+/// The circle in the middle of the area of an icon.
+fn round_shape(area: Rect) -> (Rect, f32) {
+    let side = area.width.min(area.height).min(LARGEST_CIRCLE);
+    let left = area.x + (area.width - side) / 2.0;
+    let top = area.y + (area.height - side) / 2.0;
+    (Rect::new(left, top, side, side), side / 2.0)
 }

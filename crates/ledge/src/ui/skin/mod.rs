@@ -5,8 +5,8 @@ mod row;
 mod slider;
 mod toggle;
 
-pub use row::{draw_button, draw_row};
-pub use slider::{ValueLabel, draw_slider};
+pub use row::{button_radius, draw_button, draw_row};
+pub use slider::{ValueLabel, draw_slider, slider_shape};
 pub use toggle::draw_toggle;
 
 use ledge_win::canvas::Rect;

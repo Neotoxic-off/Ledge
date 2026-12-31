@@ -1,15 +1,28 @@
 //! The language the keyboard types in, shown only when there is a choice.
 
+use std::cell::Cell;
+
 use ledge_win::{
     Result,
     language::{self, InputLanguage},
     windows_list,
 };
 
-/// `None` when only one is installed.
-pub fn current() -> Option<InputLanguage> {
-    let has_choice = language::installed().len() > 1;
-    has_choice.then(language::current).flatten()
+/// Whether there is a choice, counted again now and then: the bar asks at every drawing.
+#[derive(Default)]
+pub struct InputLanguages {
+    has_choice: Cell<bool>,
+}
+
+impl InputLanguages {
+    pub fn count(&self) {
+        self.has_choice.set(language::installed().len() > 1);
+    }
+
+    /// `None` when only one is installed.
+    pub fn current(&self) -> Option<InputLanguage> {
+        self.has_choice.get().then(language::current).flatten()
+    }
 }
 
 /// Changes the language of the window in use.

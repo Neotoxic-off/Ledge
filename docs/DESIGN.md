@@ -3,7 +3,7 @@ Units: dip at 100% scale. P = primary 1920x1080, V = portrait 1080x1920, used on
 ## 0. Direction
 - **Floating glass (chosen).** Pills and panels are separate sheets of glass. A panel floats 10 above its pill and grows out of it; the pill stays, and so do its neighbours.
 - **Stretch in place (rejected).** The pill itself becomes the panel and pushes its neighbours. Proven, but it is the reference's signature.
-- **Glass.** The live blurred picture of what is behind, cut to the round shape of the sheet, under a tint of the body colour at the chosen opacity (80% at least, so that text stays readable on any wallpaper), with a rim of white at 20%.
+- **Glass.** The live blurred picture of what is behind, cut to the round shape of the sheet, under a tint of the body colour at the chosen opacity (80% at least, so that text stays readable on any wallpaper), with a rim of light that fades from white 34% at the top to 5% at the bottom, and a faint sheen over the top 48.
 ## 1. Reference: what works, what we beat
 | Works, keep the principle | Evidence |
 |---|---|
@@ -73,7 +73,7 @@ Tabular figures (`tnum`) for time, sizes, percentages, money. Sentence case. One
 Same hit rectangles in every style; a style only redraws five primitives (slider, tile, row, figure, button). Accent stays the user's choice.
 | Style | Idea | Slider (area 56 high) | Tile (56 high), on-state | List row | Big number |
 |---|---|---|---|---|---|
-| **Glass** (default) | Floating sheets of live glass | Capsule filled up to the value, thin accent marker | Capsule; on = accent tint and a word | White 8% rows, r 14 | 56/600 |
+| **Glass** (default) | Floating sheets of live glass | Name and value above a thick capsule filled with the accent | Sheet with a round badge; on = badge filled with the accent, and a word | White 8% rows, r 14 | 56/600 |
 | **Strata** | Shelves: every row rests on its floor | Row fill `s1`; its floor is the track, 4 high, full width, accent part = value; 4x16 upright marker; label left, value right | `s1` slab; on = floor 4 high accent + glyph accent | Slabs with 2 gap; outer corners r 12, inner r 3 | 56/600 sitting on a 4 floor |
 | **Vernier** | A moving ruler under a fixed index | Ruler tape slides under a central 2 px accent index; ticks every 8, tall each fifth; value above index | No box; 1 px frame `edge`; on = corner notch 10x10 accent + "On" | Hairline each row, columns aligned on tab stops | Bahnschrift 56/300, unit 14 raised |
 | **Ledger** | Cool white account sheet (light) | Value is a right-aligned figure underlined by 2 px over value%; minus and plus 32 at the ends | Checkbox column 20 + label; on = filled box with check | Label, dotted leader, right figure; no cards | 40/600 right-aligned, double rule below |
@@ -84,7 +84,7 @@ Same hit rectangles in every style; a style only redraws five primitives (slider
 
 | Style | body | row | text1 | text2 | text1 on row | body r / control r | gap |
 |---|---|---|---|---|---|---|---|
-| Glass | `#0C0D11` | white 8% | `#F7F8FA` | `#C4C8D0` | see the contrast test | 24 / 14 | 6 |
+| Glass | `#17191F` | white 8% | `#F7F8FA` | `#C4C8D0` | see the contrast test | 24 / 14 | 6 |
 | Strata | `#101214` | `#1B1E22` | `#F4F5F6` | `#B9BEC5` | 15.3 | 20 / 12 | 2 |
 | Vernier | `#0A0B0C` | none | `#EDEFF1` | `#A7ADB5` | 17.1 | 12 / 0 | 0 |
 | Ledger | `#ECEFF2` | `#FFFFFF` | `#17191C` | `#4F565F` | 17.6 | 8 / 2 | 0 |
@@ -101,7 +101,9 @@ Ledger state colours: danger `#C9302C`, ok = light Moss, warn = light Amber. The
 | Calm open | 520 | 45.6 (critical) | 90% at 171 ms, no overshoot |
 | Close, both modes | 700 | 52.9 (critical) | about 10% of the height left at 150 ms |
 | Quick (press, marker, toggle, reordered neighbours) | 900 | 54 | 90% at 114 ms |
-- **Opening.** The panel grows from 0.8 to 1 around the top of its pill and fades in, both on one spring.
+- **Opening.** The panel grows from 0.92 to 1 around the top of its pill and fades in, both on one spring.
+- **Hiding.** The bar slides out of the screen 2.5 s after its last use and slides back when the pointer touches the edge. It stays while a panel is open. Without the setting it keeps a strip of the screen for itself.
+- **Pointer.** The light of the pointer has the shape of the control: a circle for an icon, a capsule for a button and a slider, the radius of the row for a row.
 - **Content.** Drawn once at final size; it moves with its sheet, so no empty slab.
 - **Closing.** The same way back on the Close spring, without a bounce. Focus returns to the previous window at once, not after the animation.
 - **Reversal.** Keep position and velocity, change only the target and the constants. Opacity goes on from its current value. Never restart, never queue. Input is live from frame 1. **Page inside a panel.** Body resizes with Calm; old page out 60 ms, new page in 90 ms with 16 horizontal travel in the direction of navigation. Switch from pill A to B: A closes and B opens together, both bodies may overlap for under 150 ms, B on top.

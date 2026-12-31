@@ -256,8 +256,7 @@ impl Level {
         let mut read = None;
         self.surface.draw(|canvas| {
             let whole = Rect::new(0.0, 0.0, width, height);
-            canvas.fill(whole, RADIUS, theme.background);
-            canvas.stroke(whole, RADIUS, LINE, theme.border);
+            theme.draw_ground(canvas, whole, RADIUS)?;
             let round = Theme {
                 control_radius: ROW_RADIUS,
                 ..theme
@@ -268,7 +267,7 @@ impl Level {
                 for (index, ((row, image), area)) in rows.iter().zip(images).zip(areas).enumerate()
                 {
                     if selected == Some(index) {
-                        draw_hover(ui.canvas, theme, area, ROW_RADIUS);
+                        draw_hover(ui.canvas, theme, area, (ROW_RADIUS, 1.0));
                     }
                     draw_row(ui, row, image.as_ref(), (index, area))?;
                 }

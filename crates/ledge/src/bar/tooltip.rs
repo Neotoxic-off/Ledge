@@ -67,7 +67,7 @@ impl Tooltip {
     ) -> Result<()> {
         let Some(hint) = wanted else {
             if self.shown.take().is_some() {
-                self.surface.set_visible(false);
+                self.surface.put_away();
             }
             return Ok(());
         };
@@ -103,6 +103,7 @@ impl Tooltip {
             scale: SMALLEST + (1.0 - SMALLEST) * progress,
             anchor: (self.size.0 / 2.0, side),
             opacity: progress.clamp(0.0, 1.0),
+            shift: 0.0,
         })?;
         Ok(!self.progress.is_settled(now))
     }
@@ -119,8 +120,7 @@ impl Tooltip {
         let area = Rect::new(0.0, 0.0, self.size.0, HEIGHT);
         let radius = HEIGHT / 2.0;
         self.surface.draw(|canvas| {
-            canvas.fill(area, radius, theme.background);
-            canvas.stroke(area.inset(0.5), radius, 1.0, theme.border);
+            theme.draw_ground(canvas, area, radius)?;
             let style = TextRole::Label.style(theme.text, Align::Center);
             canvas.text(&hint.name, area.inset(PADDING / 2.0), &style)
         })?;

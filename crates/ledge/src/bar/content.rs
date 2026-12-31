@@ -12,6 +12,7 @@ use super::{
     desktops::{DesktopAction, DesktopsPill},
     layout::BAR_HEIGHT,
     live::LivePill,
+    meter::{self, Meter},
     status::{Status, StatusAction},
     tray::TrayPill,
 };
@@ -33,7 +34,7 @@ pub enum Content {
     Desktops(DesktopsPill),
     Status(Status),
     /// The load of the PC: a click opens the Task Manager.
-    Meter(LivePill),
+    Meter(Meter),
     /// Something that runs now, such as music.
     Live(LivePill),
     /// A login code: a click copies it.
@@ -78,7 +79,8 @@ impl Content {
             Self::Tray(tray) => Ok(tray.width()),
             Self::Desktops(desktops) => Ok(desktops.width()),
             Self::Status(status) => status.width(surface),
-            Self::Live(live) | Self::Code(live) | Self::Meter(live) => Ok(live.width),
+            Self::Live(live) | Self::Code(live) => Ok(live.width),
+            Self::Meter(_) => Ok(meter::WIDTH),
             Self::Clock { time, date } => {
                 let measure = |text: &str, role: TextRole| {
                     surface.measure(text, &role.style(Color::WHITE, Align::Left), f32::MAX)
@@ -101,10 +103,7 @@ impl Content {
             Self::Tray(tray) => tray.draw(ui),
             Self::Desktops(desktops) => desktops.draw(ui, moment),
             Self::Status(status) => status.draw(ui, width),
-            Self::Meter(meter) => {
-                let action = PillAction::Status(StatusAction::OpenTaskManager);
-                meter.draw(ui, &meter.name(), action)
-            }
+            Self::Meter(meter) => meter.draw(ui),
             Self::Live(live) => live.draw(ui, &live.name(), PillAction::TogglePanel(live.panel)),
             // Without its title, which holds the code: other programs can read a name.
             Self::Code(code) => code.draw(ui, code.subject, PillAction::CopyCode),

@@ -2,7 +2,7 @@
 
 use anyhow::Context;
 use ledge_core::{settings::Feature, switch::Switch};
-use ledge_win::{ease_of_access, keyboard::StartKey};
+use ledge_win::keyboard::StartKey;
 
 use super::{App, bar_theme};
 use crate::{
@@ -75,7 +75,7 @@ impl App {
             self.drop_zone.clear();
             return Ok(());
         };
-        let theme = bar_theme(&self.preferences.get().look, ease_of_access::read()?);
+        let theme = bar_theme(&self.preferences.get().look, self.ease);
         self.drop_zone.follow(&self.compositor, zone, theme)
     }
 }

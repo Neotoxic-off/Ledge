@@ -52,7 +52,7 @@ use ledge_win::{
     Result,
     audio::{Cue, play_cue},
     canvas::Painter,
-    ease_of_access::{self, EaseOfAccess},
+    ease_of_access::EaseOfAccess,
     shell::Waker,
     surface::Compositor,
 };
@@ -79,6 +79,7 @@ use context_menu::{ContextMenu, Stage};
 use desktops::Desktops;
 use discord::Calls;
 use downloads::Downloads;
+use input_language::InputLanguages;
 use look::Looks;
 use mail::Mail;
 use meters::Meters;
@@ -138,6 +139,7 @@ pub struct Features {
     planner: Rc<Planner>,
     timers: Rc<Timers>,
     meters: Meters,
+    languages: InputLanguages,
     notes: Rc<Notes>,
     calculator: Rc<Calculator>,
     ai_usage: Rc<AiUsage>,
@@ -151,10 +153,9 @@ impl Features {
         waker: Waker,
         preferences: Rc<Preferences>,
     ) -> anyhow::Result<Self> {
-        let sound = Rc::new(Sound::start(waker)?);
+        let (sound, alarm) = (Rc::new(Sound::start(waker)?), Rc::new(Alarm::start(waker)));
         let notifications = Rc::new(Notifications::start(waker, folder, Rc::clone(&preferences)));
-        let kept = |file| folder.join(file);
-        let (outbox, alarm) = (Rc::default(), Rc::new(Alarm::start(waker)));
+        let (outbox, kept) = (Rc::default(), |file| folder.join(file));
         let (opener, spaces) = start_spaces(folder, waker);
         Ok(Self {
             apps: Rc::new(Apps::start(waker, &preferences, &spaces, &alarm)),
@@ -183,6 +184,7 @@ impl Features {
             planner: Rc::new(Planner::open(folder, waker)),
             timers: Rc::new(Timers::new(Rc::clone(&outbox), Rc::clone(&alarm))),
             meters: Meters::default(),
+            languages: InputLanguages::default(),
             alarm,
             notes: Rc::new(Notes::start(folder, waker)),
             calculator: Rc::new(Calculator::open(folder, waker)),
@@ -201,7 +203,6 @@ impl Features {
 
     /// Takes what the workers reported.
     pub fn poll(&self) {
-        hour::follow_windows();
         self.calls.poll();
         self.desktops.poll();
         self.downloads.poll();
@@ -245,6 +246,8 @@ impl Features {
 
     /// Looks at the clock: call it every few seconds.
     pub fn tick(&self, now: DateTime) {
+        hour::follow_windows();
+        self.languages.count();
         let (has_timer, has_calendar) = {
             let settings = self.preferences.get();
             (
@@ -289,8 +292,7 @@ impl Features {
     }
 
     /// Applies the switches that act on Windows itself or on a worker.
-    pub fn follow_settings(&self, painter: &Painter, scale: f32) -> Result<()> {
-        let ease = ease_of_access::read()?;
+    pub fn follow_settings(&self, painter: &Painter, scale: f32, ease: EaseOfAccess) -> Result<()> {
         let settings = self.preferences.get();
         self.looks.follow();
         self.desktops

@@ -3,14 +3,16 @@
 use std::cell::RefCell;
 
 use windows::Win32::Graphics::Direct2D::{
-    Common::{D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED},
+    Common::{D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D1_GRADIENT_STOP},
     ID2D1GeometrySink, ID2D1PathGeometry,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_DRAW_TEXT_OPTIONS_CLIP,
-    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BUFFER_PRECISION_8BPC_UNORM,
+    D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED, D2D1_COLOR_SPACE_SRGB,
+    D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_EXTEND_MODE_CLAMP,
+    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
     D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, ID2D1DeviceContext,
-    ID2D1SolidColorBrush,
+    ID2D1LinearGradientBrush, ID2D1SolidColorBrush,
 };
 use windows_numerics::{Matrix3x2, Vector2};
 
@@ -78,6 +80,77 @@ impl<'painter> Canvas<'painter> {
             self.context
                 .DrawRoundedRectangle(&raw const shape, brush, width, None);
         };
+    }
+
+    /// Fills `area` with colours that change from its top to its bottom. The stops go from 0 to 1.
+    ///
+    /// # Errors
+    /// Fails when the drawing device is lost.
+    pub fn shade(&self, area: Rect, radius: f32, stops: &[(f32, Color)]) -> Result<()> {
+        let brush = self.falling(area, stops)?;
+        let shape = rounded(area, radius);
+        // SAFETY: `shape` and `brush` outlive the call and the context is drawing.
+        unsafe {
+            self.context.FillRoundedRectangle(&raw const shape, &brush);
+        };
+        Ok(())
+    }
+
+    /// Outlines `area` like [`Canvas::stroke`], with the colours of [`Canvas::shade`].
+    ///
+    /// # Errors
+    /// Fails when the drawing device is lost.
+    pub fn shaded_stroke(
+        &self,
+        area: Rect,
+        radius: f32,
+        width: f32,
+        stops: &[(f32, Color)],
+    ) -> Result<()> {
+        let brush = self.falling(area, stops)?;
+        let shape = rounded(area.inset(width / 2.0), (radius - width / 2.0).max(0.0));
+        // SAFETY: `shape` and `brush` outlive the call and the context is drawing.
+        unsafe {
+            self.context
+                .DrawRoundedRectangle(&raw const shape, &brush, width, None);
+        };
+        Ok(())
+    }
+
+    fn falling(&self, area: Rect, stops: &[(f32, Color)]) -> Result<ID2D1LinearGradientBrush> {
+        let stops: Vec<D2D1_GRADIENT_STOP> = stops
+            .iter()
+            .map(|&(position, color)| D2D1_GRADIENT_STOP {
+                position,
+                color: color.to_d2d(),
+            })
+            .collect();
+        // SAFETY: the stops outlive the call, which copies them.
+        let stops = unsafe {
+            self.context.CreateGradientStopCollection(
+                &stops,
+                D2D1_COLOR_SPACE_SRGB,
+                D2D1_COLOR_SPACE_SRGB,
+                D2D1_BUFFER_PRECISION_8BPC_UNORM,
+                D2D1_EXTEND_MODE_CLAMP,
+                D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED,
+            )
+        }?;
+        let line = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+            startPoint: Vector2 {
+                x: area.x,
+                y: area.y,
+            },
+            endPoint: Vector2 {
+                x: area.x,
+                y: area.bottom(),
+            },
+        };
+        // SAFETY: `line` outlives the call, which copies it.
+        Ok(unsafe {
+            self.context
+                .CreateLinearGradientBrush(&raw const line, None, &stops)
+        }?)
     }
 
     /// Makes an area transparent again, so that what lies under the surface shows through.

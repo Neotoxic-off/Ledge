@@ -81,7 +81,7 @@ pub fn draw_timeline(
         let label = Rect::new(area.x, y, LABEL - GAP, 16.0);
         ui.note(&hour(time(number, 0, 0, 0)), label, Align::Left)?;
         let line = Rect::new(area.x + LABEL, y, area.width - LABEL, 1.0);
-        ui.canvas.fill(line, 0.0, ui.theme.border);
+        ui.canvas.fill(line, 0.0, ui.theme.raised);
     }
     let blocks = timed_on(agenda, day);
     let spans: Vec<Span> = blocks.iter().map(|timed| Span::of(day, timed)).collect();

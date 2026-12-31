@@ -44,7 +44,7 @@ impl View for Recorder {
 
 /// Three controls of 100 by 20, one under the other: a button, a slider and a text field.
 fn host() -> Hosted<Recorder> {
-    let mut host = Hosted::new(Recorder::default());
+    let mut host = Hosted::new(Recorder::default(), Instant::now());
     let roles = [Role::Button, Role::Slider { value: 0.0 }, Role::TextField];
     host.controls = roles
         .into_iter()

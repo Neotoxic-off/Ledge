@@ -13,11 +13,14 @@ mod hover;
 mod input;
 mod keyboard;
 mod layout;
+mod leaving;
 mod live;
+mod meter;
 mod pill;
 mod places;
 mod preview;
 mod reorder;
+mod retreat;
 mod slide;
 mod status;
 mod tooltip;
@@ -37,7 +40,7 @@ use ledge_win::{
     fullscreen::{self, FullScreenWatcher},
     monitors::Monitor,
     shell::Waker,
-    surface::Compositor,
+    surface::{Compositor, Surface},
 };
 
 use crate::{
@@ -56,12 +59,15 @@ use hover::Hover;
 pub use input::BarRequest;
 use keyboard::Keyboard;
 pub use layout::to_pixels;
-use layout::{BAR_HEIGHT, EDGE_GAP, beside, row};
+use layout::{BAR_HEIGHT, EDGE_GAP, beside, row, width_of_row};
+use leaving::brink_of;
 pub use live::{LivePill, Percent, Picture};
+pub use meter::Meter;
 use pill::Pill;
 pub use pill::PillKind;
 use preview::{Card, Preview, Shown, fitting, size_of};
 pub use reorder::position_of;
+use retreat::Retreat;
 pub use status::{PanelSign, Status, StatusAction};
 use tooltip::{Hint, Tooltip};
 use tray::TrayPill;
@@ -77,6 +83,8 @@ pub struct Scene<'a> {
     pub now: DateTime,
     pub theme: Theme,
     pub motion: Motion,
+    /// Whether the bar hides when it is not used.
+    pub hides: Switch,
 }
 
 pub struct Bar {
@@ -99,7 +107,11 @@ pub struct Bar {
     is_aside: bool,
     /// Wakes Ledge when an app enters or leaves full screen.
     full_screen: FullScreenWatcher,
+    /// `None` while the bar hides by itself: windows then use the whole screen.
     reservation: Option<Reservation>,
+    retreat: Retreat,
+    /// A thin window along the edge, which calls the bar back.
+    brink: Surface,
 }
 
 impl Bar {
@@ -114,12 +126,10 @@ impl Bar {
             .map(|kind| Pill::open(compositor, kind, &monitor))
             .collect::<Result<Vec<_>>>()?;
         let apps = pills.iter().find(|pill| pill.kind == PillKind::Apps);
-        let reservation = apps
-            .map(|pill| Reservation::new(pill.surface()))
-            .transpose()?;
         let files = Files::accept(apps, waker);
         let full_screen = fullscreen::watch(monitor.clone(), move || waker.wake())?;
-        let bar = Self {
+        let brink = compositor.surface("Ledge edge", brink_of(&monitor, edge), monitor.scale)?;
+        Ok(Self {
             banner: Banner::open(compositor, &monitor)?,
             preview: Preview::open(compositor, &monitor)?,
             tooltip: Tooltip::open(compositor, &monitor)?,
@@ -135,10 +145,10 @@ impl Bar {
             is_tray_open: false,
             is_aside: false,
             full_screen,
-            reservation,
-        };
-        bar.reserve_space();
-        Ok(bar)
+            reservation: None,
+            retreat: Retreat::new(Instant::now()),
+            brink,
+        })
     }
 
     pub const fn scale(&self) -> f32 {
@@ -146,13 +156,19 @@ impl Bar {
     }
 
     /// Goes to the other side of the screen. Returns false when the bar is already there.
-    pub fn follow_edge(&mut self, edge: Edge) -> bool {
+    ///
+    /// # Errors
+    /// Fails when Windows refuses the new place.
+    pub fn follow_edge(&mut self, edge: Edge) -> Result<bool> {
         if self.edge == edge {
-            return false;
+            return Ok(false);
         }
+        let brink = brink_of(&self.monitor, edge);
+        self.brink.place(brink, self.monitor.scale)?;
+        self.call_back();
         self.edge = edge;
         self.reserve_space();
-        true
+        Ok(true)
     }
 
     /// Leaves the screen to a full-screen app, and comes back after it. Returns true while the bar is
@@ -161,9 +177,7 @@ impl Bar {
         let is_aside = switch.is_on() && self.full_screen.is_covered();
         if self.is_aside != is_aside {
             self.is_aside = is_aside;
-            for pill in self.pills.iter().filter(|pill| pill.has_content()) {
-                pill.surface().set_visible(!is_aside);
-            }
+            self.show_pills(Instant::now());
             if is_aside {
                 self.banner.hide();
                 self.preview.hide();
@@ -188,18 +202,39 @@ impl Bar {
                 .sort_by_key(|pill| rank(order.iter().position(|one| *one == pill.kind.module())));
         }
         let now = Instant::now();
+        self.follow_use(scene, now)?;
         let mut widths = Vec::with_capacity(self.pills.len());
         for pill in &mut self.pills {
             let content = content_of(pill.kind, scene, self.is_tray_open);
             widths.extend(pill.update(content, scene.theme)?);
         }
+        self.make_room(&mut widths);
         let places = row(&widths, &self.monitor, self.edge);
-        let shown = self.pills.iter_mut().filter(|pill| pill.has_content());
-        for (pill, place) in shown.zip(places) {
-            pill.show_at(place, self.monitor.scale, (scene.motion, now))?;
+        if !self.retreat.is_gone(now) {
+            let shown = self.pills.iter_mut().filter(|pill| pill.has_content());
+            for (pill, place) in shown.zip(places) {
+                pill.show_at(place, self.monitor.scale, (scene.motion, now))?;
+            }
         }
         self.refresh_banner(scene.features, scene.theme)?;
         self.refresh_preview(scene, now)
+    }
+
+    /// Hides what matters least while the row is wider than the screen.
+    fn make_room(&mut self, widths: &mut Vec<f32>) {
+        let screen = to_dip(self.monitor.bounds.width.cast_signed(), self.monitor.scale);
+        for kind in [PillKind::Greeting, PillKind::Processor, PillKind::Memory] {
+            if width_of_row(widths) <= screen {
+                return;
+            }
+            let mut shown = self.pills.iter_mut().filter(|pill| pill.has_content());
+            if let Some(index) = shown.position(|pill| pill.kind == kind) {
+                widths.remove(index);
+            }
+            if let Some(pill) = self.pills.iter_mut().find(|pill| pill.kind == kind) {
+                pill.hide();
+            }
+        }
     }
 
     /// Moves what slides. Returns true while another frame is needed.
@@ -209,6 +244,7 @@ impl Bar {
         for pill in &mut self.pills {
             is_moving |= pill.animate(now)?;
         }
+        is_moving |= self.slide(now)?;
         Ok(self.tooltip.animate(now)? || is_moving)
     }
 

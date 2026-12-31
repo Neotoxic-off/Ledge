@@ -53,6 +53,9 @@ impl Bar {
         if input == Input::ReservationMoved {
             self.reserve_space();
         }
+        if self.brink.id() == surface && matches!(input, Input::Move { .. }) {
+            self.call_back();
+        }
         if self.banner.id() == surface {
             self.banner.handle(input);
         }

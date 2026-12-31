@@ -23,9 +23,10 @@ const GROOVE: f32 = 6.0;
 const CAP: (f32, f32) = (20.0, 14.0);
 const BEACON_FIGURE: f32 = 28.0;
 const HAIRLINE: f32 = 1.0;
-const LEVEL_ALPHA: f32 = 0.16;
-const LEVEL_INSET: f32 = 6.0;
-const HANDLE: (f32, f32) = (4.0, 22.0);
+const CAPSULE_TOP: f32 = 26.0;
+/// The least and the greatest height.
+const CAPSULE: (f32, f32) = (10.0, 26.0);
+const EMPTY_ALPHA: f32 = 0.12;
 
 /// What a slider is about, and its value in words.
 #[derive(Debug, Clone, Copy)]
@@ -42,12 +43,16 @@ pub fn draw_slider(
     value: f32,
     label: ValueLabel<'_>,
 ) -> Result<()> {
+    if theme.style == Style::Glass {
+        return draw_capsule(canvas, theme, area, value, label);
+    }
     if theme.style != Style::Vernier && theme.style != Style::Ledger {
         draw_row(canvas, theme, area, false);
     }
     let inner = text_area(area);
     match theme.style {
-        Style::Glass => draw_level(canvas, theme, area, value),
+        // Drawn above, with its own label.
+        Style::Glass => {}
         Style::Strata => {
             let track = floor(area, FLOOR);
             canvas.fill(track, 0.0, theme.track);
@@ -92,23 +97,41 @@ fn draw_label(canvas: &Canvas, theme: Theme, area: Rect, label: ValueLabel<'_>) 
     canvas.text(label.value, area, &value_style)
 }
 
-/// The row itself fills up, to an upright handle.
-fn draw_level(canvas: &Canvas, theme: Theme, area: Rect, value: f32) {
-    let radius = theme.control_radius.min(area.height / 2.0);
-    let reached = part(area, value);
-    // Narrower than its corners, the level would not follow those of the row.
-    let level = Rect::new(area.x, area.y, reached.width.max(2.0 * radius), area.height);
-    canvas.clipped(reached, |canvas| {
-        canvas.fill(level, radius, theme.text.with_alpha(LEVEL_ALPHA));
-    });
-    let room = area.width - 2.0 * LEVEL_INSET;
-    let handle = Rect::new(
-        area.x + LEVEL_INSET + room * value - HANDLE.0 / 2.0,
-        area.y + (area.height - HANDLE.1) / 2.0,
-        HANDLE.0,
-        HANDLE.1,
-    );
-    canvas.fill(handle, HANDLE.0 / 2.0, theme.accent);
+/// The part of a slider that answers to the pointer, and its radius.
+pub fn slider_shape(theme: Theme, area: Rect) -> (Rect, f32) {
+    if theme.style != Style::Glass {
+        return (area, theme.control_radius.min(area.height / 2.0));
+    }
+    let track = capsule(area);
+    (track, track.height / 2.0)
+}
+
+fn capsule(area: Rect) -> Rect {
+    let height = (area.height - CAPSULE_TOP).clamp(CAPSULE.0, CAPSULE.1);
+    Rect::new(area.x, area.y + CAPSULE_TOP, area.width, height)
+}
+
+/// The name and the value, above a thick capsule that fills with the accent.
+fn draw_capsule(
+    canvas: &Canvas,
+    theme: Theme,
+    area: Rect,
+    value: f32,
+    label: ValueLabel<'_>,
+) -> Result<()> {
+    let words = Rect::new(area.x, area.y, area.width, CAPSULE_TOP - 2.0);
+    let name = TextRole::Label.style(theme.text, Align::Left);
+    canvas.text(label.name, words, &name)?;
+    let shown = TextRole::Label.style(theme.muted, Align::Right);
+    canvas.text(label.value, words, &shown)?;
+    let track = capsule(area);
+    let (height, radius) = (track.height, track.height / 2.0);
+    canvas.fill(track, radius, theme.text.with_alpha(EMPTY_ALPHA));
+    // Never narrower than its round ends.
+    let reached = height + (area.width - height) * value;
+    let level = Rect::new(track.x, track.y, reached, height);
+    canvas.fill(level, radius, theme.accent);
+    Ok(())
 }
 
 /// A tape that slides under a fixed index.

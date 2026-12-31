@@ -2,6 +2,8 @@
 
 mod draw;
 
+pub use draw::COLUMNS;
+
 use std::rc::Rc;
 
 use ledge_win::Result;

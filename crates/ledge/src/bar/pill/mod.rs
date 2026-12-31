@@ -35,8 +35,7 @@ use touch::Touch;
 use travel::Travel;
 
 const RADIUS: f32 = BAR_HEIGHT / 2.0;
-const BORDER_WIDTH: f32 = 1.0;
-const LIGHT_INSET: f32 = 4.0;
+const LIGHT_INSET: f32 = 6.0;
 const LIGHT_ALPHA: f32 = 0.14;
 
 pub struct Pill {
@@ -59,6 +58,8 @@ pub struct Pill {
     travel: Travel,
     is_visible: bool,
     is_stale: bool,
+    /// Where the left button went down.
+    pressed: Option<PillAction>,
 }
 
 impl Pill {
@@ -85,6 +86,7 @@ impl Pill {
             travel: Travel::AtRest,
             is_visible: false,
             is_stale: true,
+            pressed: None,
         })
     }
 
@@ -121,7 +123,7 @@ impl Pill {
         self.content.is_some()
     }
 
-    fn hide(&mut self) {
+    pub fn hide(&mut self) {
         if self.content.take().is_some() {
             self.surface.set_visible(false);
             self.controls.clear();
@@ -250,17 +252,28 @@ impl Pill {
         })
     }
 
+    fn release(&mut self, at: Point, button: Button) -> Option<PillAction> {
+        self.touch.press(false, Instant::now());
+        let released = self.action_at(at);
+        let pressed = self.pressed.take();
+        // The pill may have moved in between: another control must not be used.
+        let is_meant = button != Button::Left || pressed == released;
+        on_click(released.filter(|_| is_meant), button)
+    }
+
     /// Follows the pointer and returns what a click asks for.
     pub fn handle(&mut self, input: Input) -> Option<PillAction> {
         let scale = self.surface.scale();
         let point = |x, y| on_pill(Point::from_pixels(x, y, scale));
         match input {
-            Input::Press { .. } => self.touch.press(true, Instant::now()),
+            Input::Press { x, y, .. } => {
+                self.pressed = self.action_at(point(x, y));
+                self.touch.press(true, Instant::now());
+            }
             Input::Move { x, y } => self.set_pointer(Some(point(x, y))),
             Input::Leave => self.set_pointer(None),
             Input::Release { x, y, button } => {
-                self.touch.press(false, Instant::now());
-                return on_click(self.action_at(point(x, y)), button);
+                return self.release(point(x, y), button);
             }
             Input::Wheel {
                 x,
@@ -339,7 +352,7 @@ impl Pill {
         let area = Rect::new(0.0, 0.0, width, BAR_HEIGHT);
         self.surface.draw(|canvas| {
             canvas.shifted(0.0, EDGE_GAP, |canvas| {
-                draw_ground(canvas, theme, area);
+                theme.draw_ground(canvas, area, RADIUS)?;
                 if has_light {
                     draw_light(canvas, theme, moment.feel.light(area, LIGHT_INSET));
                 }
@@ -383,14 +396,9 @@ fn on_pill(at: Point) -> Point {
     }
 }
 
-fn draw_ground(canvas: &Canvas<'_>, theme: Theme, area: Rect) {
-    canvas.fill(area, RADIUS, theme.background);
-    let rim = area.inset(BORDER_WIDTH / 2.0);
-    canvas.stroke(rim, RADIUS, BORDER_WIDTH, theme.border);
-}
-
 fn draw_light(canvas: &Canvas<'_>, theme: Theme, (area, strength): (Rect, f32)) {
     let color = theme.text.with_alpha(LIGHT_ALPHA * strength);
+    // Same centre as the corners of the pill.
     canvas.fill(area, area.height / 2.0, color);
 }
 

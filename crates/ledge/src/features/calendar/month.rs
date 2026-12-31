@@ -17,7 +17,6 @@ const HEADER: f32 = 40.0;
 const WEEKDAYS: f32 = 28.0;
 const BUTTON: f32 = 32.0;
 const DAY_INSET: f32 = 3.0;
-const DAY_RADIUS: f32 = 10.0;
 const MARK_WIDTH: f32 = 6.0;
 const MARK_HEIGHT: f32 = 2.0;
 const MARK_GAP: f32 = 2.0;
@@ -92,11 +91,12 @@ fn draw_day(
     let (canvas, theme) = (ui.canvas, ui.theme);
     let inside = place.inset(DAY_INSET);
     let is_today = day == days.today;
-    if is_today {
-        canvas.fill(inside, DAY_RADIUS, theme.accent);
-    }
-    if day == days.selected {
-        canvas.stroke(inside, DAY_RADIUS, OUTLINE, theme.text);
+    let is_selected = day == days.selected;
+    let radius = inside.height / 2.0;
+    match (is_today, is_selected) {
+        (true, _) => canvas.fill(inside, radius, theme.accent),
+        (false, true) => canvas.stroke(inside, radius, OUTLINE, theme.accent),
+        (false, false) => {}
     }
     let (role, color) = if is_today {
         (TextRole::Strong, theme.on_accent)
@@ -115,7 +115,7 @@ fn draw_day(
         name: &day.strftime("%A %-d %B").to_string(),
         action: CalendarAction::Day(day),
     };
-    ui.record_choice(slot, day == days.selected);
+    ui.round_choice(slot, is_selected);
     Ok(())
 }
 

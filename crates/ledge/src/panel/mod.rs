@@ -38,7 +38,6 @@ const CLOSED: f64 = 0.0;
 const OPEN: f64 = 1.0;
 /// What the opening stands for on the screen, which gives it its bounce.
 const TRAVEL: Dip = Dip(60.0);
-const BORDER_WIDTH: f32 = 1.0;
 
 /// The motion of the look, unless the user turned the animations of Windows off.
 pub const fn allowed_motion(motion: Motion, ease: EaseOfAccess) -> Motion {
@@ -79,6 +78,8 @@ pub struct Panel {
     view: Box<dyn Host>,
     backdrop: Option<Rc<Backdrop>>,
     is_stale: bool,
+    /// The view moved at the last frame: its final state is still to be drawn.
+    was_moving: bool,
 }
 
 impl Panel {
@@ -108,7 +109,9 @@ impl Panel {
             view,
             backdrop,
             is_stale: true,
+            was_moving: false,
         };
+        panel.view.set_motion(appearance.motion);
         // Screen readers ignore what a hidden window says. Nothing shows before the next commit.
         panel.body.set_visible(true);
         panel.animate(now)?;
@@ -154,7 +157,7 @@ impl Panel {
     }
 
     pub fn is_moving(&self) -> bool {
-        !self.progress.is_settled(Instant::now())
+        !self.progress.is_settled(Instant::now()) || self.view.is_moving()
     }
 
     pub fn handle(&mut self, input: Input) {
@@ -178,6 +181,7 @@ impl Panel {
     /// Takes a new look at once.
     pub fn restyle(&mut self, appearance: Appearance) {
         self.progress.set_motion(appearance.motion, Instant::now());
+        self.view.set_motion(appearance.motion);
         if self.theme != appearance.theme {
             self.theme = appearance.theme;
             self.is_stale = true;
@@ -201,10 +205,13 @@ impl Panel {
 
     /// Redraws what changed and shows the panel as it is at `now`.
     pub fn animate(&mut self, now: Instant) -> Result<()> {
-        if self.is_stale {
+        // Asked first, so that the last step of a move is drawn too.
+        let is_moving = self.view.is_moving();
+        if self.is_stale || is_moving || self.was_moving {
             self.fit()?;
             self.draw_body()?;
             self.is_stale = false;
+            self.was_moving = is_moving;
         }
         let progress = self.progress.sample(now).position;
         self.body.set_pose(self.placement.pose(progress))
@@ -256,13 +263,7 @@ impl Panel {
             if let Some(backdrop) = backdrop {
                 backdrop.draw(canvas, area)?;
             }
-            canvas.fill(area, 0.0, theme.background);
-            canvas.stroke(
-                area.inset(BORDER_WIDTH / 2.0),
-                radius,
-                BORDER_WIDTH,
-                theme.border,
-            );
+            theme.draw_ground(canvas, area, radius)?;
             canvas.shifted(MARGIN, MARGIN, |canvas| view.draw(canvas, theme))
         })?;
         self.body.set_clip(area, radius)?;

@@ -26,7 +26,7 @@ use std::{
 
 use anyhow::{Context, bail};
 use app::App;
-use ledge_win::{instance::InstanceLock, question, shell};
+use ledge_win::{instance::InstanceLock, process::ProcessId, question, shell};
 
 const JOURNAL_FILE: &str = "restore.json";
 /// Ten seconds in all.
@@ -59,7 +59,10 @@ fn start(arguments: &[String]) -> anyhow::Result<()> {
     match arguments.first().map(String::as_str) {
         None => run(&folder, &journal, InstanceLock::acquire()?),
         Some(features::RESTARTED) => run(&folder, &journal, wait_for_lock()?),
-        Some(guardian::ARGUMENT) => guardian::watch(&journal),
+        Some(guardian::ARGUMENT) => {
+            let ledge = arguments.get(1).and_then(|id| id.parse().ok());
+            guardian::watch(&journal, ledge.map(ProcessId))
+        }
         Some("restore") => {
             shell::request_close()?;
             // A Ledge that does not answer keeps the lock; the taskbar comes back all the same.

@@ -5,6 +5,7 @@ mod requests;
 mod windowing;
 
 use std::{
+    mem,
     path::{Path, PathBuf},
     rc::Rc,
 };
@@ -17,7 +18,7 @@ use ledge_win::{
     canvas::Painter,
     ease_of_access::{self, EaseOfAccess, TextScale},
     monitors::Monitor,
-    shell::{Application, Event, Waker},
+    shell::{self, Application, Event, Waker},
     surface::{Compositor, Input, SurfaceId},
 };
 
@@ -57,7 +58,18 @@ pub struct App {
     waker: Waker,
     guardian: Guardian,
     journal: PathBuf,
+    /// Read again at each beat: a frame must not wait for the registry.
+    ease: EaseOfAccess,
+    /// Something happened since the last refresh.
+    needs_refresh: bool,
+    /// The screens changed: every window of Ledge hears it, but the bar opens again only once.
+    needs_bar: bool,
+    /// How many refreshes failed one after the other.
+    failures: u32,
 }
+
+/// About half a minute of heartbeats: Explorer may need a while to start again.
+const MOST_FAILURES: u32 = 15;
 
 impl App {
     pub fn start(folder: &Path, waker: Waker) -> anyhow::Result<Self> {
@@ -82,6 +94,10 @@ impl App {
             waker,
             guardian: Guardian::start()?,
             journal: folder.join(JOURNAL_FILE),
+            ease: ease_of_access::read()?,
+            needs_refresh: false,
+            needs_bar: false,
+            failures: 0,
         };
         app.open_bar()?;
         app.refresh()?;
@@ -89,9 +105,12 @@ impl App {
     }
 
     fn react(&mut self, event: Event) -> anyhow::Result<()> {
+        // Once for all the events of a frame, even when this one fails.
+        self.needs_refresh = true;
         match event {
             Event::Heartbeat => {
                 self.guardian.beat(&self.journal)?;
+                self.ease = ease_of_access::read()?;
                 self.shortcuts.keep_alive();
                 // A release of Alt that already arrived comes first.
                 self.run_commands();
@@ -99,15 +118,11 @@ impl App {
                 self.features.tiling.forget_closed();
                 self.features.tick(ZonedDateTime::now().datetime());
                 self.panels.refresh();
-                if self.bar.is_none() {
-                    // Nothing else opens it again: its windows hear about the screens.
-                    self.open_bar()?;
-                }
+                // A new scale is not always announced, and nothing else opens a missing bar.
+                self.needs_bar |= self.bar.is_none() || self.has_moved_screen()?;
             }
             Event::Input(_, Input::DisplayChanged) | Event::TaskbarHidden => {
-                self.panels.clear();
-                self.features.context_menu.close();
-                self.open_bar()?;
+                self.needs_bar = true;
             }
             Event::Input(surface, input) => self.react_to_input(surface, input)?,
             Event::Woken => {
@@ -119,8 +134,7 @@ impl App {
                 self.switcher.poll(&self.compositor)?;
             }
         }
-        self.serve_features()?;
-        self.refresh()
+        self.serve_features()
     }
 
     /// Does what the features asked for.
@@ -172,29 +186,54 @@ impl App {
         let (Some(origin), Some(view)) = (origin, self.features.view(kind)) else {
             return Ok(());
         };
-        let appearance = self.appearance(kind)?;
+        let appearance = self.appearance(kind);
         let origin = on_screen(self.screen.as_ref(), origin);
         Ok(self
             .panels
             .open(&self.compositor, &origin, (kind, view), appearance)?)
     }
 
-    fn appearance(&self, kind: PanelKind) -> ledge_win::Result<Appearance> {
-        let look = &self.preferences.get().look;
-        Ok(Appearance::new(look, kind, ease_of_access::read()?))
+    fn appearance(&self, kind: PanelKind) -> Appearance {
+        Appearance::new(&self.preferences.get().look, kind, self.ease)
+    }
+
+    /// Does once what the events of a frame made necessary.
+    fn catch_up(&mut self) -> anyhow::Result<()> {
+        if mem::take(&mut self.needs_bar) {
+            self.panels.clear();
+            self.features.context_menu.close();
+            self.open_bar()?;
+        }
+        if self.needs_refresh {
+            self.refresh()?;
+        }
+        Ok(())
+    }
+
+    /// Without a drawing device there would be no bar and no taskbar: the guardian gives the taskbar back.
+    fn count_failure(&mut self, error: &anyhow::Error) {
+        eprintln!("ledge: {error:#}");
+        self.failures += 1;
+        if self.failures == MOST_FAILURES
+            && let Err(refused) = shell::request_close()
+        {
+            eprintln!("ledge: cannot stop: {refused}");
+        }
     }
 
     fn refresh(&mut self) -> anyhow::Result<()> {
-        let ease = ease_of_access::read()?;
+        self.needs_refresh = false;
+        let ease = self.ease;
         self.follow_text_size(ease.text_scale)?;
         self.follow_shortcuts();
         let settings = self.preferences.get();
         if let Some(bar) = &mut self.bar {
-            if bar.follow_edge(edge_of(settings.edge)) {
+            if bar.follow_edge(edge_of(settings.edge))? {
                 // They grew from the other side of the screen.
                 self.panels.clear();
             }
-            self.features.follow_settings(&self.painter, bar.scale())?;
+            self.features
+                .follow_settings(&self.painter, bar.scale(), ease)?;
         }
         let switch = settings.feature(Feature::FullScreen);
         if self.bar.as_mut().is_some_and(|bar| bar.step_aside(switch)) {
@@ -216,6 +255,7 @@ impl App {
                 now: ZonedDateTime::now().datetime(),
                 theme: bar_theme(look, ease),
                 motion: allowed_motion(look.motion, ease),
+                hides: settings.feature(Feature::AutoHide),
             })?;
             self.features.window_motion.set_icons(|| bar.window_icons());
         }
@@ -224,9 +264,9 @@ impl App {
 
     /// Returns true while a panel or a pill moves.
     fn animate_panels(&mut self) -> anyhow::Result<bool> {
-        let has_features_moving =
-            self.features
-                .animate(&self.compositor, &self.painter, ease_of_access::read()?);
+        let has_features_moving = self
+            .features
+            .animate(&self.compositor, &self.painter, self.ease);
         let is_bar_moving = match &mut self.bar {
             Some(bar) => bar.animate()?,
             None => false,
@@ -250,6 +290,10 @@ impl Application for App {
 
     fn animate(&mut self) -> bool {
         let is_dragging = self.follow_drag();
+        match self.catch_up() {
+            Ok(()) => self.failures = 0,
+            Err(error) => self.count_failure(&error),
+        }
         let is_moving = self.animate_panels().unwrap_or_else(|error| {
             eprintln!("ledge: cannot animate the panels: {error:#}");
             self.panels.clear();

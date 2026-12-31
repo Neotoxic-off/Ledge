@@ -113,8 +113,7 @@ fn draw_style(
         ui,
         Rect::new(left, label.y, SAMPLE_WIDTH, label.height),
         theme,
-    );
-    Ok(())
+    )
 }
 
 /// One row per style: its name, and its own slider drawn with its own colours.
@@ -142,10 +141,9 @@ pub fn draw_styles(
     Ok(())
 }
 
-fn draw_sample(ui: &LookUi<'_, '_>, area: Rect, theme: Theme) {
+fn draw_sample(ui: &LookUi<'_, '_>, area: Rect, theme: Theme) -> Result<()> {
     let radius = theme.control_radius.min(area.height / 2.0);
-    ui.canvas.fill(area, radius, theme.background);
-    ui.canvas.stroke(area, radius, 1.0, ui.theme.border);
+    theme.draw_ground(ui.canvas, area, radius)?;
     let track = Rect::new(
         area.x + SECTION,
         area.y + (area.height - SAMPLE_TRACK) / 2.0,
@@ -155,6 +153,7 @@ fn draw_sample(ui: &LookUi<'_, '_>, area: Rect, theme: Theme) {
     ui.canvas.fill(track, 0.0, theme.raised);
     let filled = Rect::new(track.x, track.y, track.width * SAMPLE_VALUE, track.height);
     ui.canvas.fill(filled, 0.0, theme.accent);
+    Ok(())
 }
 
 pub fn draw_accents(ui: &mut LookUi<'_, '_>, area: Rect, look: &Look) {

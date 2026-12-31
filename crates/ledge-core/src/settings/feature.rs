@@ -26,6 +26,7 @@ choices! {
         ContextMenu => "Right-click menu",
         WindowAnimations => "Windows that open from their icon",
         Pointers => "White pointers",
+        AutoHide => "Hide the bar when it is not used",
         FullScreen => "Step aside in full screen",
         Updates => "Look for new versions",
     }

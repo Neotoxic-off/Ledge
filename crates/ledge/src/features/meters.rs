@@ -7,14 +7,10 @@ use std::{
 
 use ledge_win::load::{self, ProcessorTimes};
 
-use super::PanelKind;
-use crate::bar::{LivePill, Percent, Picture};
+use crate::bar::{Meter, Percent};
 
 /// A little less than the time between two beats, so that none is skipped.
 const PERIOD: Duration = Duration::from_millis(1500);
-const MEMORY_ICON: char = '\u{EEA0}';
-const PROCESSOR_ICON: char = '\u{EEA1}';
-const WIDTH: f32 = 104.0;
 
 #[derive(Default)]
 pub struct Meters {
@@ -31,12 +27,20 @@ struct Reading {
 }
 
 impl Meters {
-    pub fn memory(&self) -> LivePill {
-        pill("Memory", MEMORY_ICON, self.read().memory)
+    pub fn memory(&self) -> Meter {
+        Meter {
+            name: "Memory",
+            caption: "RAM",
+            load: self.read().memory,
+        }
     }
 
-    pub fn processor(&self) -> LivePill {
-        pill("Processor", PROCESSOR_ICON, self.read().processor)
+    pub fn processor(&self) -> Meter {
+        Meter {
+            name: "Processor",
+            caption: "CPU",
+            load: self.read().processor,
+        }
     }
 
     /// Both meters share a reading, so they change together.
@@ -64,17 +68,5 @@ fn take(earlier: Option<Reading>, now: Instant) -> Reading {
         times,
         memory: percent(memory.unwrap_or_default()),
         processor: percent(spent.unwrap_or_default()),
-    }
-}
-
-fn pill(subject: &'static str, icon: char, load: Percent) -> LivePill {
-    LivePill {
-        // Never opened: a click on a meter opens the Task Manager.
-        panel: PanelKind::QuickSettings,
-        subject,
-        picture: Picture::Glyph(icon),
-        title: format!("{}%", load.get()),
-        progress: Some(load),
-        width: WIDTH,
     }
 }

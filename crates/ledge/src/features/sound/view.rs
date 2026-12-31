@@ -89,7 +89,6 @@ impl View for SoundView {
         let state = &self.state;
         ui.scrolled(rows.rest(), height, &mut self.scroll, |ui, content| {
             let mut places = Rows::new(content, GAP);
-            draw_devices(ui, &mut places, Direction::Output, &state.outputs)?;
             match state.master {
                 Some(level) => {
                     draw_channel(ui, places.row(ROW), Channel::Master, ("Volume", level))?;
@@ -100,6 +99,7 @@ impl View for SoundView {
                 let channel = Channel::App(app.process);
                 draw_channel(ui, places.row(ROW), channel, (&app.name, app.level))
             })?;
+            draw_devices(ui, &mut places, Direction::Output, &state.outputs)?;
             draw_devices(ui, &mut places, Direction::Input, &state.inputs)?;
             draw_refusal(ui, &mut places, state.choice)
         })
@@ -152,6 +152,18 @@ impl Drop for SoundView {
 }
 
 /// The devices of one kind, the one in use marked with a check.
+/// Two screens of the same model have the same name: the next ones get a number.
+fn numbered(devices: &[AudioDevice], index: usize) -> String {
+    let Some(device) = devices.get(index) else {
+        return String::new();
+    };
+    let before = devices.iter().take(index);
+    match before.filter(|other| other.name == device.name).count() {
+        0 => device.name.clone(),
+        earlier => format!("{} {}", device.name, earlier + 1),
+    }
+}
+
 fn draw_devices(
     ui: &mut Ui<'_, '_, SoundAction>,
     places: &mut Rows,
@@ -166,12 +178,13 @@ fn draw_devices(
     for (index, device) in devices.iter().enumerate() {
         let area = places.row(DEVICE_ROW);
         let is_used = device.role == DeviceRole::Default;
+        let name = numbered(devices, index);
         let slot = Slot {
             area,
-            name: &device.name,
+            name: &name,
             action: SoundAction::UseDevice(direction, index),
         };
-        ui.choice(slot, is_used);
+        ui.quiet_choice(slot, is_used);
         let mark = Rect::new(area.right() - BUTTON, area.y, BUTTON, area.height);
         let label = Rect::new(
             area.x + LABEL_INSET,
@@ -179,7 +192,7 @@ fn draw_devices(
             area.width - LABEL_INSET - BUTTON,
             area.height,
         );
-        ui.text(&device.name, label, TextRole::Label)?;
+        ui.text(&name, label, TextRole::Label)?;
         if is_used {
             ui.icon(CHECK_ICON, mark)?;
         }
@@ -232,4 +245,23 @@ fn draw_channel(
 
 fn percentage(level: Level) -> String {
     format!("{:.0}%", level.volume.value() * 100.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use ledge_win::audio::AudioDeviceId;
+
+    use super::*;
+
+    #[test]
+    fn devices_with_the_same_name_are_told_apart() {
+        let device = |name: &str| AudioDevice {
+            id: AudioDeviceId(String::new()),
+            name: name.to_owned(),
+            role: DeviceRole::Other,
+        };
+        let devices = ["Screen", "Speakers", "Screen"].map(device);
+        let names = [0, 1, 2].map(|index| numbered(&devices, index));
+        assert_eq!(names, ["Screen", "Speakers", "Screen 2"]);
+    }
 }

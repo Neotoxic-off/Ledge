@@ -63,6 +63,8 @@ pub struct Pose {
     /// The point that stays in place, from the top left corner of the surface.
     pub anchor: (f32, f32),
     pub opacity: f32,
+    /// How far down it is from its real place. What leaves the window is cut.
+    pub shift: f32,
 }
 
 /// Waits until the screen shows its next frame. It works on any thread.
@@ -274,14 +276,13 @@ impl Surface {
         drawn
     }
 
-    /// Frees the pixels. The next [`Surface::draw`] allocates them again.
-    ///
-    /// # Errors
-    /// Fails when the composition device is lost.
-    pub fn release_pixels(&mut self) -> Result<()> {
+    /// Hides the surface and gives its pixels back. It must be drawn again before it is shown.
+    pub fn put_away(&mut self) {
+        self.set_visible(false);
         self.content = None;
         // SAFETY: a null content is allowed and detaches the surface.
-        Ok(unsafe { self.visual.SetContent(None) }?)
+        // A failure only keeps the pixels until the next drawing.
+        let _is_released = unsafe { self.visual.SetContent(None) };
     }
 
     /// Blurs what is behind this part of the surface, under what is drawn. An empty part takes the glass away.
@@ -310,13 +311,14 @@ impl Surface {
     /// Fails when the composition device is lost.
     pub fn set_pose(&self, pose: Pose) -> Result<()> {
         let anchor = (pose.anchor.0 * self.scale, pose.anchor.1 * self.scale);
+        let shift = pose.shift * self.scale;
         let matrix = Matrix3x2 {
             m11: pose.scale,
             m12: 0.0,
             m21: 0.0,
             m22: pose.scale,
             m31: anchor.0 * (1.0 - pose.scale),
-            m32: anchor.1 * (1.0 - pose.scale),
+            m32: anchor.1.mul_add(1.0 - pose.scale, shift),
         };
         // The third version of a visual hides this function behind one in three dimensions.
         let flat: &IDCompositionVisual = &self.visual;
@@ -325,7 +327,11 @@ impl Surface {
         // SAFETY: the visual is live.
         unsafe { self.visual.SetOpacity2(pose.opacity) }?;
         match &self.glass {
-            Some(glass) => glass.pose(Pose { anchor, ..pose }),
+            Some(glass) => glass.pose(Pose {
+                anchor,
+                shift,
+                ..pose
+            }),
             None => Ok(()),
         }
     }

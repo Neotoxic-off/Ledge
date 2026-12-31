@@ -13,8 +13,12 @@ use ledge_win::{
     ease_of_access::ContrastColors,
 };
 
-/// The bright edge of a sheet of glass.
-const GLASS_RIM: f32 = 0.2;
+/// The light that falls on the edge of a sheet of glass, from its top to its bottom.
+const GLASS_RIM: [(f32, f32); 3] = [(0.0, 0.34), (0.4, 0.1), (1.0, 0.05)];
+/// The light on the top of the sheet itself, which fades over this height.
+const GLASS_SHEEN: f32 = 0.05;
+const SHEEN_HEIGHT: f32 = 48.0;
+const RIM_WIDTH: f32 = 1.0;
 
 /// Colours and shapes of a style, ready to draw.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -52,10 +56,7 @@ impl Theme {
         Self {
             style,
             background: color(look.panel_opacity.body_color(&spec)),
-            border: match style {
-                Style::Glass => Color::WHITE.with_alpha(GLASS_RIM),
-                _ => color(border),
-            },
+            border: color(border),
             raised: color(spec.control()),
             text: color(spec.text),
             edge: color(spec.edge()),
@@ -78,6 +79,21 @@ impl Theme {
         } else {
             Rect::new(area.x, area.y, 0.0, 0.0)
         }
+    }
+
+    /// Draws the sheet that a pill or a panel is made of.
+    pub fn draw_ground(&self, canvas: &Canvas, area: Rect, radius: f32) -> Result<()> {
+        canvas.fill(area, radius, self.background);
+        if self.style != Style::Glass || self.background.alpha >= 1.0 {
+            canvas.stroke(area, radius, RIM_WIDTH, self.border);
+            return Ok(());
+        }
+        let light = |alpha| Color::WHITE.with_alpha(alpha);
+        let end = (SHEEN_HEIGHT / area.height.max(1.0)).min(1.0);
+        let sheen = [(0.0, light(GLASS_SHEEN)), (end, light(0.0))];
+        canvas.shade(area, radius, &sheen)?;
+        let rim = GLASS_RIM.map(|(place, alpha)| (place, light(alpha)));
+        canvas.shaded_stroke(area, radius, RIM_WIDTH, &rim)
     }
 
     /// Keeps the shapes of the style, with the colours of a contrast theme when there is one.
@@ -103,7 +119,7 @@ impl Theme {
     }
 }
 
-fn color(value: Rgba) -> Color {
+pub fn color(value: Rgba) -> Color {
     Color::from_rgb(value.r, value.g, value.b).with_alpha(f32::from(value.a) / 255.0)
 }
 
@@ -151,9 +167,9 @@ impl TextRole {
     }
 }
 
-/// Lightens a control while the pointer is over it.
-pub fn draw_hover(canvas: &Canvas, theme: Theme, area: Rect, radius: f32) {
-    let alpha = f32::from(tokens::HOVER_ALPHA) / 255.0;
+/// Lightens a control while the pointer is over it. A strength of 1 is the usual one.
+pub fn draw_hover(canvas: &Canvas, theme: Theme, area: Rect, (radius, strength): (f32, f32)) {
+    let alpha = strength * f32::from(tokens::HOVER_ALPHA) / 255.0;
     canvas.fill(area, radius, theme.text.with_alpha(alpha));
 }
 

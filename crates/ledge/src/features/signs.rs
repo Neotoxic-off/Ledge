@@ -9,7 +9,7 @@ use super::{
     Features, PanelKind, TrayItem, input_language, mail::MAIL_ICON, phone::PHONE_ICON,
     quick::Command, sound::Channel, updates::UPDATE_ICON,
 };
-use crate::bar::{LivePill, PanelSign, PillKind, Status, StatusAction};
+use crate::bar::{LivePill, Meter, PanelSign, PillKind, Status, StatusAction};
 
 /// The features whose sign is there while something waits for the user, from left to right.
 const PANELS: [(Feature, PanelKind, &str, char); 2] = [
@@ -27,7 +27,7 @@ impl Features {
     pub fn status(&self) -> Status {
         Status {
             question: self.session.offer().map(|offer| offer.question()),
-            language: input_language::current(),
+            language: self.languages.current(),
             panels: self.panel_signs(),
             sound_icon: self.sound.icon(),
             unseen: self.notifications.unseen(),
@@ -50,7 +50,7 @@ impl Features {
     }
 
     /// The load of the PC, for the two pills that show it.
-    pub fn meter(&self, pill: PillKind) -> Option<LivePill> {
+    pub fn meter(&self, pill: PillKind) -> Option<Meter> {
         match pill {
             PillKind::Memory => Some(self.meters.memory()),
             PillKind::Processor => Some(self.meters.processor()),

@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use ledge_core::style::Style;
 use ledge_win::{
     Result,
     audio::Mute,
@@ -13,7 +14,7 @@ use super::{Command, Quick, QuickState, Tile};
 use crate::{
     features::sound::Channel,
     panel::{PanelSize, Response, View},
-    ui::{Gesture, Rows, Slot, TextRole, Ui},
+    ui::{Gesture, Rows, Slot, TextRole, Ui, draw_icon},
 };
 
 const WIDTH: f32 = 400.0;
@@ -24,7 +25,9 @@ const ROW: f32 = 56.0;
 const FOOT: f32 = 44.0;
 /// The right end of a tile, which opens its page.
 const PAGE_WIDTH: f32 = 40.0;
-const TEXT_LEFT: f32 = 44.0;
+const TEXT_LEFT: f32 = 52.0;
+const BADGE: f32 = 32.0;
+const BADGE_LEFT: f32 = 10.0;
 const LINE: f32 = 20.0;
 const CHEVRON: char = '\u{E76C}';
 const LIGHT_STEP: f32 = 0.05;
@@ -109,7 +112,9 @@ impl View for QuickView {
 
     fn size(&self) -> PanelSize {
         let tile_rows = Tile::ALL.chunks(2).map(|_| ROW + GAP);
-        let light = self.state.brightness.map(|_| ROW + GAP);
+        // Kept free until Windows answers, so that the panel does not grow while it opens.
+        let has_light = self.state.brightness.is_some() || self.state.is_waiting;
+        let light = has_light.then_some(ROW + GAP);
         PanelSize {
             width: WIDTH,
             height: 2.0 * PADDING + tile_rows.chain(light).sum::<f32>() + ROW + GAP + FOOT,
@@ -207,30 +212,54 @@ fn draw_tile(
     state: &QuickState,
 ) -> Result<()> {
     let words = tile.state(state);
-    ui.canvas
-        .fill(area, ui.theme.control_radius, ui.theme.raised);
-    let main = Rect::new(area.x, area.y, area.width - PAGE_WIDTH, area.height);
+    let is_on = tile.is_on(state);
+    let name = format!("{}: {words}", tile.name());
     let slot = Slot {
-        area: main,
-        name: &format!("{}: {words}", tile.name()),
+        area,
+        name: &name,
         action: QuickAction::Use(tile),
     };
-    ui.choice(slot, tile.is_on(state));
-    ui.icon(
-        tile.icon(),
-        Rect::new(area.x, area.y, TEXT_LEFT, area.height),
-    )?;
+    if ui.theme.style == Style::Glass {
+        ui.canvas
+            .fill(area, ui.theme.control_radius, ui.theme.raised);
+        ui.record_choice(slot, is_on);
+        draw_badge(ui, tile, area, is_on)?;
+    } else {
+        ui.choice(slot, is_on);
+        ui.icon(
+            tile.icon(),
+            Rect::new(area.x, area.y, TEXT_LEFT, area.height),
+        )?;
+    }
     let top = area.y + (area.height - 2.0 * LINE) / 2.0;
-    let line = Rect::new(area.x + TEXT_LEFT, top, main.width - TEXT_LEFT, LINE);
+    let width = area.width - TEXT_LEFT - PAGE_WIDTH;
+    let line = Rect::new(area.x + TEXT_LEFT, top, width, LINE);
     ui.text(tile.name(), line, TextRole::Strong)?;
-    let below = Rect::new(line.x, line.bottom(), line.width, LINE);
-    ui.note(words, below, Align::Left)?;
+    ui.note(
+        words,
+        Rect::new(line.x, line.bottom(), width, LINE),
+        Align::Left,
+    )?;
+    // After the tile: where two controls overlap, the last one gets the click.
     let page = Slot {
-        area: Rect::new(main.right(), area.y, PAGE_WIDTH, area.height),
+        area: Rect::new(area.right() - PAGE_WIDTH, area.y, PAGE_WIDTH, area.height),
         name: &format!("{} settings", tile.name()),
         action: QuickAction::OpenPage(tile),
     };
     ui.icon_button(page, CHEVRON)
+}
+
+/// The sign of a tile in a circle, which the accent fills when the tile is on.
+fn draw_badge(ui: &Ui<'_, '_, QuickAction>, tile: Tile, area: Rect, is_on: bool) -> Result<()> {
+    let top = area.y + (area.height - BADGE) / 2.0;
+    let circle = Rect::new(area.x + BADGE_LEFT, top, BADGE, BADGE);
+    let (fill, ink) = if is_on {
+        (ui.theme.accent, ui.theme.on_accent)
+    } else {
+        (ui.theme.track, ui.theme.text)
+    };
+    ui.canvas.fill(circle, BADGE / 2.0, fill);
+    draw_icon(ui.canvas, tile.icon(), circle, ink)
 }
 
 fn draw_foot(ui: &mut Ui<'_, '_, QuickAction>, area: Rect, state: &QuickState) -> Result<()> {

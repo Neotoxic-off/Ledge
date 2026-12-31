@@ -5,6 +5,9 @@ mod pointer;
 #[cfg(test)]
 mod tests;
 
+use std::time::Instant;
+
+use ledge_core::spring::{Motion, Purpose, Spring};
 use ledge_win::{
     Result,
     automation::{Assist, Tree},
@@ -14,12 +17,15 @@ use ledge_win::{
 
 use super::{
     PanelSize,
+    geometry::to_single,
     keys::{KeyHint, draw_keys},
 };
 use crate::ui::{Attention, Control, Gesture, Place, Point, Role, Theme, Ui};
 
 /// How far an arrow key moves a slider.
 const KEY_STEP: f32 = 1.0;
+/// The light under the pointer, when the button is down.
+const PRESSED: f32 = 2.0;
 /// How many notches of the wheel a page key is worth.
 const PAGE_STEPS: f32 = 5.0;
 
@@ -92,6 +98,9 @@ pub trait Host {
     fn draw(&mut self, canvas: &Canvas, theme: Theme) -> Result<()>;
     fn handle(&mut self, input: ViewInput) -> Response;
     fn refresh(&mut self) -> bool;
+    fn set_motion(&mut self, motion: Motion);
+    /// The light under the pointer still grows: the view must be drawn again.
+    fn is_moving(&self) -> bool;
     /// What the last drawing says. `None` while nobody reads the panel.
     fn tree(&self, place: Place) -> Option<Tree>;
 }
@@ -103,18 +112,21 @@ pub struct Hosted<V: View> {
     attention: Attention,
     /// The control under the pointer when the left button went down.
     pressed: Option<usize>,
+    /// How bright the control under the pointer is, from 0 to 1.
+    glow: Spring,
+    motion: Motion,
     shows_keys: bool,
     heard: Option<Heard>,
 }
 
 impl<V: View + 'static> Hosted<V> {
     pub fn boxed(view: V) -> Box<dyn Host> {
-        Box::new(Self::new(view))
+        Box::new(Self::new(view, Instant::now()))
     }
 }
 
 impl<V: View> Hosted<V> {
-    const fn new(view: V) -> Self {
+    const fn new(view: V, now: Instant) -> Self {
         Self {
             view,
             controls: Vec::new(),
@@ -124,6 +136,8 @@ impl<V: View> Hosted<V> {
                 shows_focus: false,
             },
             pressed: None,
+            glow: Spring::new(1.0, Motion::Off, now),
+            motion: Motion::Off,
             shows_keys: false,
             heard: None,
         }
@@ -131,7 +145,9 @@ impl<V: View> Hosted<V> {
 
     /// Returns true when the view asked to be drawn once more.
     fn draw_once(&mut self, canvas: &Canvas, theme: Theme) -> Result<bool> {
-        let mut ui = Ui::new(canvas, theme, self.attention);
+        let glow = to_single(self.glow.sample(Instant::now()).position);
+        let strength = if self.pressed.is_some() { PRESSED } else { 1.0 };
+        let mut ui = Ui::new(canvas, theme, self.attention).with_glow(glow * strength);
         if self.shows_keys {
             return draw_keys(&ui, self.view.size(), self.view.keys()).map(|()| false);
         }
@@ -140,6 +156,13 @@ impl<V: View> Hosted<V> {
         self.attention.focus = ui.focus();
         self.controls = ui.into_controls();
         Ok(must_repeat)
+    }
+
+    /// The light starts again from nothing on another control.
+    fn light_up(&mut self) {
+        let now = Instant::now();
+        self.glow = Spring::new(0.0, self.motion, now);
+        self.glow.retarget_for(Purpose::Quick, 1.0, now);
     }
 
     fn use_control(&mut self, index: usize, gesture: Gesture) -> Response {
@@ -285,6 +308,14 @@ impl<V: View> Host for Hosted<V> {
 
     fn refresh(&mut self) -> bool {
         self.view.refresh()
+    }
+
+    fn set_motion(&mut self, motion: Motion) {
+        self.motion = motion;
+    }
+
+    fn is_moving(&self) -> bool {
+        !self.glow.is_settled(Instant::now())
     }
 
     fn tree(&self, place: Place) -> Option<Tree> {

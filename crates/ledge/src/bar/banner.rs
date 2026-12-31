@@ -137,7 +137,7 @@ impl Banner {
 
     pub fn hide(&mut self) {
         if self.shown.take().is_some() {
-            self.surface.set_visible(false);
+            self.surface.put_away();
             self.pointer = None;
         }
     }
@@ -166,8 +166,7 @@ impl Banner {
         let mut heard = None;
         self.surface.draw(|canvas| {
             let area = Rect::new(0.0, 0.0, WIDTH, HEIGHT);
-            canvas.fill(area, RADIUS, theme.background);
-            canvas.stroke(area, RADIUS, 1.0, theme.border);
+            theme.draw_ground(canvas, area, RADIUS)?;
             let mut ui = Ui::new(canvas, *theme, attention);
             draw_banner(&mut ui, banner)?;
             *controls = ui.into_controls();

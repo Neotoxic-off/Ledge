@@ -8,6 +8,11 @@ pub const BAR_HEIGHT: f32 = 48.0;
 pub const EDGE_GAP: f32 = 8.0;
 const PILL_GAP: f32 = 8.0;
 
+/// The room that pills of these widths need, with the gaps around them.
+pub fn width_of_row(widths: &[f32]) -> f32 {
+    widths.iter().map(|width| width + PILL_GAP).sum::<f32>() + PILL_GAP
+}
+
 /// Centres pills of these widths on the screen and returns their places in real pixels.
 pub fn row(widths: &[f32], monitor: &Monitor, edge: Edge) -> Vec<Bounds> {
     let scale = monitor.scale;
@@ -86,6 +91,13 @@ mod tests {
             },
             scale: 1.0,
         }
+    }
+
+    #[test]
+    fn a_row_is_as_wide_as_its_pills_and_the_gaps_between_them() {
+        let alone = width_of_row(&[100.0]);
+        let both = width_of_row(&[100.0, 50.0]);
+        assert!(alone >= 100.0 && both > alone + 50.0, "{alone} {both}");
     }
 
     #[test]

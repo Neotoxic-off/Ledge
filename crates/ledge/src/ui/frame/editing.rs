@@ -38,7 +38,14 @@ impl<A> Ui<'_, '_, A> {
         );
         if field.text().is_empty() {
             let faint = role.style(self.theme.faint, Align::Left);
-            self.canvas.text(hint, inner, &faint)?;
+            // The caret stands before the first letter, not on it.
+            let after = Rect::new(
+                inner.x + 2.0 * CARET_WIDTH,
+                inner.y,
+                inner.width,
+                inner.height,
+            );
+            self.canvas.text(hint, after, &faint)?;
         }
         self.draw_line(field, inner, role)?;
         self.record(slot, Role::TextField);

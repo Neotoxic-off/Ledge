@@ -145,7 +145,7 @@ impl Preview {
 
     pub fn hide(&mut self) {
         if self.shown.take().is_some() {
-            self.surface.set_visible(false);
+            self.surface.put_away();
             self.thumbnails.clear();
             self.pointer = None;
         }
@@ -170,8 +170,7 @@ impl Preview {
         let controls = &mut self.controls;
         let mut heard = None;
         self.surface.draw(|canvas| {
-            canvas.fill(area, theme.body_radius, theme.background);
-            canvas.stroke(area, theme.body_radius, 1.0, theme.border);
+            theme.draw_ground(canvas, area, theme.body_radius)?;
             let mut ui = Ui::new(canvas, theme, attention);
             for ((card, picture), place) in shown.cards.iter().zip(pictures).zip(places()) {
                 draw_card(&mut ui, card, picture, place)?;

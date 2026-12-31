@@ -15,9 +15,9 @@ const GAP: f32 = 10.0;
 /// The window is larger than the panel, so that a bounce is not cut.
 pub const MARGIN: f32 = 8.0;
 /// The size of a panel that starts to open.
-const SMALLEST: f32 = 0.8;
+const SMALLEST: f32 = 0.92;
 /// The panel is solid long before it has its size.
-const FADE: f32 = 2.5;
+const FADE: f32 = 4.0;
 const SCREEN_MARGIN: f32 = 8.0;
 
 /// Size of a panel, in device-independent pixels.
@@ -116,6 +116,7 @@ impl Placement {
             scale: SMALLEST + (1.0 - SMALLEST) * progress,
             anchor: (self.source, side),
             opacity: (progress * FADE).min(1.0),
+            shift: 0.0,
         }
     }
 }

@@ -1,25 +1,26 @@
 //! How the Start panel is drawn.
 
+use ledge_core::{accent::Accent, style::Scheme};
 use ledge_win::Result;
 use ledge_win::canvas::{Align, Rect, TextStyle};
 
 use super::super::target::Target;
 use super::{GAP, StartAction, StartView};
 use crate::features::PanelKind;
-use crate::ui::{Slot, TextRole, Ui};
+use crate::ui::{Slot, TextRole, Ui, color};
 
 const BEST: f32 = 64.0;
 const ROW: f32 = 44.0;
 const GROUP: f32 = 96.0;
 const ICON: f32 = 24.0;
-const LARGE_ICON: f32 = 40.0;
+const LARGE_ICON: f32 = 48.0;
 const DETAIL: f32 = 260.0;
 /// Width and height.
-const CELL: (f32, f32) = (86.0, 80.0);
-const SECTION: f32 = 17.0;
-const TILE_RADIUS: f32 = 11.0;
-const TOOL_SIGN: f32 = 20.0;
-const COLUMNS: usize = 8;
+const CELL: (f32, f32) = (98.0, 88.0);
+const SECTION: f32 = 12.0;
+const TILE_RADIUS: f32 = 12.0;
+const TOOL_SIGN: f32 = 22.0;
+pub const COLUMNS: usize = 7;
 
 impl StartView {
     pub(super) fn draw_results(&self, ui: &mut Ui<'_, '_, StartAction>, area: Rect) -> Result<()> {
@@ -52,7 +53,7 @@ impl StartView {
         is_selected: bool,
     ) -> Result<()> {
         let name = target.name();
-        ui.choice(
+        ui.quiet_choice(
             Slot {
                 area: row,
                 name: &name,
@@ -88,7 +89,7 @@ impl StartView {
 
     /// The height of what is there before the user types.
     pub(super) fn home_height(&self) -> f32 {
-        let (pinned, tools) = (self.start.pinned().len(), self.start.tools().len());
+        let (pinned, tools) = (self.start.pinned().len(), self.start.main_tools().len());
         let apps = if pinned == 0 {
             ROW
         } else {
@@ -115,14 +116,7 @@ impl StartView {
             }
             top += grid_height(pinned.len());
         }
-        let line = Rect::new(
-            area.x + GAP,
-            top + SECTION / 2.0,
-            area.width - 2.0 * GAP,
-            1.0,
-        );
-        ui.canvas.fill(line, 0.0, ui.theme.track);
-        let tools = self.start.tools().into_iter();
+        let tools = self.start.main_tools().into_iter();
         for (tool, cell) in tools.zip(cells(area, top + SECTION)) {
             self.draw_cell(ui, (&Target::Tool(tool), StartAction::Tool(tool)), cell)?;
         }
@@ -171,10 +165,14 @@ fn grid_height(count: usize) -> f32 {
 
 /// A panel of Ledge looks like an app: its sign on a tile.
 fn draw_tool(ui: &Ui<'_, '_, StartAction>, panel: PanelKind, tile: Rect) -> Result<()> {
-    ui.canvas.fill(tile, TILE_RADIUS, ui.theme.raised);
+    let (fill, ink) = tool_color(panel).map_or((ui.theme.raised, ui.theme.text), |accent| {
+        let scheme = Scheme::Dark;
+        (color(accent.color(scheme)), color(Accent::ink(scheme)))
+    });
+    ui.canvas.fill(tile, TILE_RADIUS, fill);
     let style = TextStyle {
         size: TOOL_SIGN,
-        ..TextRole::Icon.style(ui.theme.text, Align::Center)
+        ..TextRole::Icon.style(ink, Align::Center)
     };
     let mut sign = [0; 4];
     ui.canvas
@@ -194,7 +192,8 @@ const fn glyph_of(target: &Target) -> char {
 const fn tool_glyph(panel: PanelKind) -> char {
     match panel {
         PanelKind::Notes => '\u{E70B}',
-        PanelKind::Calendar | PanelKind::YourDay => '\u{E787}',
+        PanelKind::Calendar => '\u{E787}',
+        PanelKind::YourDay => '\u{E706}',
         PanelKind::Timer => '\u{E916}',
         PanelKind::Calculator => '\u{E8EF}',
         PanelKind::Sound => '\u{E767}',
@@ -211,5 +210,19 @@ const fn tool_glyph(panel: PanelKind) -> char {
         PanelKind::Power => '\u{E7E8}',
         PanelKind::Session => '\u{E777}',
         _ => '\u{E713}',
+    }
+}
+
+/// A colour of its own, so that a tool is found before its name is read.
+const fn tool_color(panel: PanelKind) -> Option<Accent> {
+    match panel {
+        PanelKind::Notes => Some(Accent::Amber),
+        PanelKind::Calendar => Some(Accent::Coral),
+        PanelKind::YourDay => Some(Accent::Rose),
+        PanelKind::Timer => Some(Accent::Teal),
+        PanelKind::Music => Some(Accent::Iris),
+        PanelKind::Downloads => Some(Accent::Azure),
+        PanelKind::Calculator => Some(Accent::Moss),
+        _ => None,
     }
 }

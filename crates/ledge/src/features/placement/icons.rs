@@ -26,8 +26,9 @@ const SIZE: IconSize = IconSize(48);
 const UNKNOWN_APP: char = '\u{ECAA}';
 
 enum Picture {
-    /// Asked for, or absent.
-    Missing,
+    Asked,
+    /// Windows has none, or it cannot be used.
+    Absent,
     Loaded(Icon),
     Ready(Image),
 }
@@ -58,12 +59,10 @@ impl AppIcons {
 
     pub fn poll(&self) {
         for answer in self.worker.updates() {
-            if let Some(icon) = answer.icon {
-                let mut pictures = self.pictures.borrow_mut();
-                pictures.insert(answer.app, Picture::Loaded(icon));
-                self.version
-                    .set(IconsVersion(self.version.get().0.wrapping_add(1)));
-            }
+            let picture = answer.icon.map_or(Picture::Absent, Picture::Loaded);
+            self.pictures.borrow_mut().insert(answer.app, picture);
+            self.version
+                .set(IconsVersion(self.version.get().0.wrapping_add(1)));
         }
     }
 
@@ -89,6 +88,11 @@ impl AppIcons {
         })
     }
 
+    /// Whether Windows answered that this app has no icon.
+    pub fn is_absent(&self, app: &AppId) -> bool {
+        matches!(self.pictures.borrow().get(app), Some(Picture::Absent))
+    }
+
     /// Asks for the icon the first time.
     fn ready(
         &self,
@@ -97,7 +101,7 @@ impl AppIcons {
     ) -> Result<Option<Image>> {
         let mut pictures = self.pictures.borrow_mut();
         let Some(picture) = pictures.get_mut(app) else {
-            pictures.insert(app.clone(), Picture::Missing);
+            pictures.insert(app.clone(), Picture::Asked);
             if !self.worker.send(app.clone()) {
                 eprintln!("ledge: the icon thread has stopped");
             }
@@ -106,7 +110,7 @@ impl AppIcons {
         if let Picture::Loaded(icon) = picture {
             let loaded = load(icon);
             // A picture that cannot be used is not tried again at each drawing.
-            *picture = Picture::Missing;
+            *picture = Picture::Absent;
             *picture = Picture::Ready(loaded?);
         }
         Ok(match picture {

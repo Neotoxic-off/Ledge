@@ -12,7 +12,8 @@ use windows::{
         Storage::Packaging::Appx::GetApplicationUserModelId,
         System::Threading::{
             GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
-            PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+            PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, QueryFullProcessImageNameW,
+            TerminateProcess,
         },
     },
     core::{Owned, PWSTR},
@@ -37,6 +38,19 @@ pub struct ProcessId(pub u32);
 pub enum Elevation {
     Standard,
     Elevated,
+}
+
+/// Ends a process that does not answer any more, without asking it.
+///
+/// # Errors
+/// Fails when the process is gone or belongs to someone else.
+pub fn end(id: ProcessId) -> Result<()> {
+    // SAFETY: takes no pointer; a stale id makes the call fail.
+    let handle = unsafe { OpenProcess(PROCESS_TERMINATE, false, id.0) }?;
+    // SAFETY: the handle was just opened and nothing else owns it.
+    let process = unsafe { Owned::new(handle) };
+    // SAFETY: the handle is live and was opened with the right to end the process.
+    Ok(unsafe { TerminateProcess(*process, 1) }?)
 }
 
 /// A process opened with the least rights that allow reading its identity.

@@ -73,7 +73,7 @@ impl App {
         let (Some(origin), Some(view)) = (origin, view) else {
             return Ok(());
         };
-        let appearance = self.appearance(PanelKind::AppMenu)?;
+        let appearance = self.appearance(PanelKind::AppMenu);
         let shown = (PanelKind::AppMenu, view);
         let origin = on_screen(self.screen.as_ref(), origin);
         self.panels
