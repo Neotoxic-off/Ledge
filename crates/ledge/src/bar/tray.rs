@@ -7,16 +7,19 @@ use super::{
     entry::{Entry, Sign, draw_entries, width_of},
     status::StatusAction,
 };
-use crate::{features::TrayItem, ui::Ui};
+use crate::{
+    features::{Pinning, TrayItem, unfolded},
+    ui::Ui,
+};
 
 const UNFOLD: char = '\u{E76B}';
 const FOLD: char = '\u{E76C}';
-/// The icons that stay visible while the others are folded.
-const ALWAYS_SHOWN: usize = 3;
 
 #[derive(Clone, PartialEq)]
 pub struct TrayPill {
     pub items: Vec<TrayItem>,
+    /// The icons that the user chose are never folded.
+    pub pinning: Pinning,
     /// All the icons are shown, not only the first ones.
     pub is_open: bool,
 }
@@ -31,20 +34,17 @@ impl TrayPill {
     }
 
     fn entries(&self) -> Vec<Entry> {
-        // Folding a single icon would take as much room as showing it.
-        let must_fold = self.items.len() > ALWAYS_SHOWN + 1;
+        let count = self.items.len();
+        let must_fold = self.pinning == Pinning::Usual && unfolded(count) < count;
         let shown = if must_fold && !self.is_open {
-            ALWAYS_SHOWN
+            unfolded(count)
         } else {
-            self.items.len()
+            count
         };
         let (icon, name) = if self.is_open {
             (FOLD, "Show fewer icons".to_owned())
         } else {
-            (
-                UNFOLD,
-                format!("Show {} more icons", self.items.len() - shown),
-            )
+            (UNFOLD, format!("Show {} more icons", count - shown))
         };
         let fold = Entry::new(PillAction::ToggleTray, &name, Sign::Symbol(icon));
         let icons = self.items.iter().take(shown).map(|item| {
@@ -65,16 +65,19 @@ mod tests {
     #[test]
     fn extra_icons_are_folded() {
         let icons = |count: u128| (0..count).map(|id| TrayItem::plain(TrayKey::Guid(id)));
-        let shown = |count, is_open| {
+        let shown = |count, is_open, pinning| {
             let pill = TrayPill {
                 items: icons(count).collect(),
+                pinning,
                 is_open,
             };
             pill.entries().len()
         };
+        let usual = |count, is_open| shown(count, is_open, Pinning::Usual);
         assert_eq!(
-            (shown(4, false), shown(6, false), shown(6, true)),
+            (usual(4, false), usual(6, false), usual(6, true)),
             (4, 4, 7)
         );
+        assert_eq!(shown(6, false, Pinning::Chosen), 6);
     }
 }

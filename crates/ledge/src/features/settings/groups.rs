@@ -1,6 +1,6 @@
 //! The pages of the settings, the groups on each page, and the words that explain a row.
 
-use ledge_core::settings::{Feature, Module};
+use ledge_core::settings::{Feature, Module, QuickTile};
 
 use super::rows::{Choice, Row};
 
@@ -47,6 +47,7 @@ pub enum Group {
     Placement,
     Parts,
     Tools,
+    QuickSettings,
     Switching,
     Tiling,
     Attention,
@@ -67,6 +68,7 @@ impl Group {
             Self::Placement => "Placement",
             Self::Parts => "Parts, from left to right",
             Self::Tools => "Tools in the bar, from left to right",
+            Self::QuickSettings => "Quick settings",
             Self::Switching => "Switching",
             Self::Tiling => "Tiling",
             Self::Attention => "Active window and mouse",
@@ -84,7 +86,7 @@ impl Group {
                 Section::General
             }
             Self::Placement | Self::Parts => Section::Bar,
-            Self::Tools => Section::Tools,
+            Self::Tools | Self::QuickSettings => Section::Tools,
             Self::Switching | Self::Tiling | Self::Attention => Section::Windows,
             Self::Everyday | Self::Accounts | Self::Media | Self::Desktop => Section::Features,
             Self::Shortcuts => Section::Shortcuts,
@@ -100,6 +102,7 @@ impl Group {
             Row::Choice(Choice::Edge) => Self::Placement,
             Row::Module(_) => Self::Parts,
             Row::Tool(_) => Self::Tools,
+            Row::QuickTile(_) => Self::QuickSettings,
             Row::Choice(Choice::AltTab) => Self::Switching,
             Row::Choice(Choice::TilingGap | Choice::OuterGap) | Row::Rules => Self::Tiling,
             Row::Choice(Choice::InactiveOpacity | Choice::Dimming) => Self::Attention,
@@ -148,6 +151,7 @@ pub const fn detail_of(row: Row) -> &'static str {
         Row::Choice(choice) => detail_of_choice(choice),
         Row::Module(module) => detail_of_module(module),
         Row::Feature(feature) => detail_of_feature(feature),
+        Row::QuickTile(tile) => detail_of_tile(tile),
         Row::Tool(_) | Row::Shortcut(_) => "",
     }
 }
@@ -176,6 +180,18 @@ const fn detail_of_module(module: Module) -> &'static str {
         Module::Tools => "Notes, calendar, timer and more",
         Module::SystemStatus => "Sound, quick settings and notifications",
         Module::Memory | Module::Processor | Module::Clock => "",
+    }
+}
+
+const fn detail_of_tile(tile: QuickTile) -> &'static str {
+    match tile {
+        QuickTile::Quiet => "Do not disturb",
+        QuickTile::Dark => "Dark or light, for Windows and the apps",
+        QuickTile::Capture => "A picture of a part of the screen",
+        QuickTile::Desktop => "Shows it, or the windows again",
+        QuickTile::Cast => "To a screen without a cable",
+        QuickTile::Access => "Text size, magnifier and other aids",
+        QuickTile::NightLight | QuickTile::Airplane => "",
     }
 }
 

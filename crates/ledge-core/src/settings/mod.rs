@@ -4,6 +4,7 @@ mod bar;
 mod feature;
 mod look;
 mod opacity;
+mod quick;
 mod reader;
 #[cfg(test)]
 mod tests;
@@ -17,9 +18,10 @@ pub use bar::{BarModules, Edge, Module};
 pub use feature::{AltTabStyle, ClipboardSync, Feature, SessionRestore};
 pub use look::{Look, Panel};
 pub use opacity::{InvalidOpacity, Opacity};
+pub use quick::QuickTile;
 pub use reader::Warning;
 
-use crate::identity::{AppId, MonitorId};
+use crate::identity::{AppId, MonitorId, TrayIconId};
 use crate::shortcuts::{Action, Shortcut, Shortcuts};
 use crate::store::{StoreError, back_up, read_text, save_json};
 use crate::switch::Switch;
@@ -51,6 +53,10 @@ pub struct Settings {
     pub pinned_apps: Vec<AppId>,
     /// The panels that the bar offers in its tools, from left to right.
     pub tools: Vec<Panel>,
+    /// The small tiles of the quick settings, in their order.
+    pub quick_tiles: Vec<QuickTile>,
+    /// The icons of other programs that the bar shows. `None` until the user chooses: the first ones.
+    pub pinned_tray_icons: Option<Vec<TrayIconId>>,
     pub session_restore: SessionRestore,
     /// Between the windows that share a screen, and around them.
     pub tiling_gaps: Gaps,
@@ -85,6 +91,8 @@ impl Default for Settings {
             shortcuts: Shortcuts::default(),
             pinned_apps: Vec::new(),
             tools: START_TOOLS.to_vec(),
+            quick_tiles: QuickTile::ALL.to_vec(),
+            pinned_tray_icons: None,
             session_restore: SessionRestore::default(),
             tiling_gaps: Gaps::default(),
             layouts: BTreeMap::new(),
@@ -205,6 +213,8 @@ impl Settings {
         }
         reader.list("pinned_apps", &mut settings.pinned_apps);
         reader.list("tools", &mut settings.tools);
+        reader.list("quick_tiles", &mut settings.quick_tiles);
+        reader.value("pinned_tray_icons", &mut settings.pinned_tray_icons);
         reader.value("session_restore", &mut settings.session_restore);
         read_gaps(&mut reader, &mut settings.tiling_gaps);
         reader.map("layouts", &mut settings.layouts);

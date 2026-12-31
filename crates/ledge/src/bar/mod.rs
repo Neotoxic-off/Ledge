@@ -417,9 +417,12 @@ fn content_of(kind: PillKind, scene: &Scene<'_>, is_tray_open: bool) -> Option<C
         PillKind::Greeting => greeting(scene).map(|pill| news_or(features, pill)),
         PillKind::Music => features.live(kind).map(|pill| news_or(features, pill)),
         PillKind::Tray => {
-            let items = features.tray_items();
-            let is_open = is_tray_open;
-            (!items.is_empty()).then_some(Content::Tray(TrayPill { items, is_open }))
+            let (items, pinning) = features.tray_items();
+            (!items.is_empty()).then_some(Content::Tray(TrayPill {
+                items,
+                pinning,
+                is_open: is_tray_open,
+            }))
         }
         PillKind::Desktops => features.desktops.pill().map(Content::Desktops),
         PillKind::Status => Some(Content::Status(features.status())),

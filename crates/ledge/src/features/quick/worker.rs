@@ -8,13 +8,18 @@ use ledge_win::{
     apps::{LaunchTarget, launch},
     brightness::{self, Brightness},
     color_theme::ColorTheme,
-    desktop, night_light,
+    desktop,
+    drives::{self, DriveLetter, Ejection},
+    night_light,
     power::{self, PowerChoice},
     radios::{self, Wireless},
     wifi::{self, Bond, Network},
 };
 
-use super::{QuickState, Tile, airplane::Airplane, nearby::Nearby, pages::Page, scout::Scout};
+use super::{
+    QuickState, Tile, airplane::Airplane, drives::Leaving, nearby::Nearby, pages::Page,
+    scout::Scout,
+};
 use crate::worker::{Reporter, Wake, wait};
 
 const PERIOD: Duration = Duration::from_secs(1);
@@ -25,6 +30,7 @@ pub enum Request {
     /// The page on the screen, `None` when the panel closes.
     Watch(Option<Page>),
     UseNetwork(Network),
+    Eject(DriveLetter),
     Run(Command),
 }
 
@@ -40,6 +46,8 @@ pub enum Command {
     Lock,
     /// Light or dark, for Windows and the apps.
     SwitchTheme,
+    /// Shows the content of a drive.
+    OpenDrive(DriveLetter),
     Snip,
     ShowDesktop,
 }
@@ -67,6 +75,7 @@ pub fn run(requests: &Receiver<Request>, reporter: &Reporter<QuickState>, airpla
                     reads_lists = true;
                 }
                 Request::UseNetwork(network) => use_network(&network),
+                Request::Eject(letter) => desk.eject(letter, reporter),
                 Request::Run(Command::SetBrightness(value)) => wanted = Some(value),
                 Request::Run(command) => apply(command, airplane),
             }
@@ -94,8 +103,28 @@ impl Desk<'_> {
     fn watch(&mut self, page: Option<Page>) {
         if self.page.is_none() && page.is_some() {
             self.brightness = brightness::get().ok();
+            self.scout.forget_ejections();
         }
         self.page = page;
+    }
+
+    /// It can take seconds, so the row first says that it started.
+    fn eject(&mut self, letter: DriveLetter, reporter: &Reporter<QuickState>) {
+        if !self.scout.mark(letter, Leaving::Asked) {
+            return;
+        }
+        // The end of the loop notices when nobody listens any more.
+        let _is_heard = self.report(reporter, false);
+        let leaving = match drives::eject(letter) {
+            Ok(Ejection::Done) => Leaving::NotAsked,
+            Ok(Ejection::InUse) => Leaving::InUse,
+            Err(error) => {
+                eprintln!("ledge: cannot eject a drive: {error}");
+                Leaving::Refused
+            }
+        };
+        self.scout.mark(letter, leaving);
+        self.scout.read_drives();
     }
 
     /// Tells the fast answers first. Returns false when nobody listens any more.
@@ -150,6 +179,10 @@ fn execute(command: Command, airplane: &Airplane) -> Result<()> {
         Command::ChoosePower(choice) => or_open(Tile::PowerMode, power::choose(choice)),
         Command::SetBrightness(value) => brightness::set(value),
         Command::Open(page) => launch(LaunchTarget::Link(page)),
+        Command::OpenDrive(letter) => launch(LaunchTarget::File {
+            path: &letter.root(),
+            arguments: &[],
+        }),
         Command::Lock => power::lock(),
         Command::SwitchTheme => ColorTheme::current()?.other().apply(),
         Command::Snip => {

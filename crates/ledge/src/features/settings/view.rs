@@ -19,7 +19,7 @@ use super::{
     draw::{Shown, cards, draw_cards, height_of},
     groups::Section,
     leaving::Leaving,
-    rows::{Choice, Direction, Row, move_part, rows, toggle_tool, toggled},
+    rows::{Choice, Direction, Row, move_part, rows, toggle_quick_tile, toggle_tool, toggled},
     startup::StartupEntry,
 };
 use crate::{
@@ -174,6 +174,7 @@ impl SettingsView {
                 settings.modules.set_switch(module, switch);
             }),
             Row::Tool(panel) => self.change(|settings| toggle_tool(settings, panel)),
+            Row::QuickTile(tile) => self.change(|settings| toggle_quick_tile(settings, tile)),
             Row::Feature(feature) => self.change(|settings| {
                 let switch = toggled(settings.feature(feature));
                 settings.set_feature(feature, switch);

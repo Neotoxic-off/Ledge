@@ -64,6 +64,8 @@ fn changed() -> Settings {
         look: changed_look(),
         alt_tab: AltTabStyle::Atlas,
         pinned_apps: vec![AppId("C:\\a.exe".into())],
+        quick_tiles: vec![QuickTile::Cast, QuickTile::Dark],
+        pinned_tray_icons: Some(vec![TrayIconId("chat.exe#1".into())]),
         session_restore: SessionRestore::Never,
         clipboard_sync: ClipboardSync::Automatic,
         start_with_windows: Switch::On,
@@ -196,6 +198,17 @@ fn a_broken_file_gives_defaults_and_a_warning() {
         assert_eq!(warned(&loaded), [""], "{text}");
     }
     assert_eq!(Settings::from_json("\u{feff}{}").warnings, []);
+}
+
+#[test]
+fn an_older_file_keeps_the_usual_quick_settings() {
+    let loaded = Settings::from_json(r#"{"edge": "top"}"#);
+    assert_eq!(loaded.warnings, []);
+    assert_eq!(loaded.settings.quick_tiles, QuickTile::ALL);
+    assert_eq!(loaded.settings.pinned_tray_icons, None);
+    let none = Settings::from_json(r#"{"quick_tiles": [], "pinned_tray_icons": []}"#).settings;
+    assert_eq!(none.quick_tiles, []);
+    assert_eq!(none.pinned_tray_icons, Some(Vec::new()));
 }
 
 #[test]

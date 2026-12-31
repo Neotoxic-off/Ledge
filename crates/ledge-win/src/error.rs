@@ -84,6 +84,10 @@ pub enum Error {
     NoWindowPicture,
     #[error("this version of Windows does not let Ledge move windows between desktops")]
     DesktopsUnsupported,
+    #[error("the drive is no longer there, or cannot be taken away")]
+    DriveGone,
+    #[error("Windows refused a request about a device: code {0}")]
+    DeviceRefused(u32),
     #[error("the {0} thread stopped before it was ready")]
     ThreadStopped(&'static str),
 }

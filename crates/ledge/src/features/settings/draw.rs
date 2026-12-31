@@ -130,7 +130,7 @@ fn draw_row(
                 None => draw_shortcut(ui, area, action, settings),
             }
         }
-        Row::Module(_) | Row::Tool(_) => draw_part(ui, area, row, settings),
+        Row::Module(_) | Row::Tool(_) | Row::QuickTile(_) => draw_part(ui, area, row, settings),
         Row::Startup => {
             let detail = if shown.startup.is_blocked() {
                 "Switched off in the Task Manager"
@@ -210,7 +210,7 @@ fn draw_choice(
     Ok(())
 }
 
-/// A part of the bar: a switch, and two buttons that move it while it is there.
+/// A part of the bar or of the quick settings: a switch, and two buttons that move it while it is there.
 fn draw_part(ui: &mut SettingsUi<'_, '_>, area: Rect, row: Row, settings: &Settings) -> Result<()> {
     let is_on = row.is_on(settings);
     let mut line = area;

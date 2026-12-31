@@ -1,15 +1,25 @@
 //! Reads what is around the PC, each part no more often than it needs.
 
-use std::time::{Duration, Instant};
+use std::{
+    mem,
+    time::{Duration, Instant},
+};
 
-use ledge_win::{Error, bluetooth, power, wifi};
+use ledge_core::text::sanitize;
+use ledge_win::{
+    Error, bluetooth,
+    drives::{self, DriveLetter},
+    power, wifi,
+};
 
 use super::{
-    nearby::{Listing, Nearby, shown_name},
+    drives::{DriveRow, Leaving},
+    nearby::{Listing, NAME_LIMIT, Nearby, shown_name},
     pages::Page,
 };
 
 const DEVICES: Duration = Duration::from_secs(3);
+const DRIVES: Duration = Duration::from_secs(2);
 /// A scan takes a few seconds, and slows the connection down.
 const SCAN: Duration = Duration::from_secs(10);
 /// Each answer costs a little of the battery that it tells.
@@ -36,6 +46,7 @@ pub struct Scout {
     devices: Due,
     scan: Due,
     batteries: Due,
+    drives: Due,
 }
 
 impl Scout {
@@ -46,6 +57,9 @@ impl Scout {
             Page::Home => {
                 self.read_network();
                 self.read_devices();
+                if self.drives.take(DRIVES, Instant::now()) {
+                    self.read_drives();
+                }
             }
             Page::Wifi => {
                 self.read_network();
@@ -65,6 +79,29 @@ impl Scout {
             self.nearby.batteries = power::device_batteries().unwrap_or_default();
         }
         is_due
+    }
+
+    /// The panel opens: what was said of a drive is old.
+    pub fn forget_ejections(&mut self) {
+        for row in &mut self.nearby.drives {
+            row.leaving = Leaving::NotAsked;
+        }
+    }
+
+    /// Changes what the row of a drive says. Returns false when the drive is not in the list.
+    pub fn mark(&mut self, letter: DriveLetter, leaving: Leaving) -> bool {
+        let mut rows = self.nearby.drives.iter_mut();
+        let row = rows.find(|row| row.drive.letter == letter);
+        row.map(|row| row.leaving = leaving).is_some()
+    }
+
+    pub fn read_drives(&mut self) {
+        let former = mem::take(&mut self.nearby.drives);
+        let clean = |mut drive: drives::Drive| {
+            drive.label = sanitize(&drive.label, NAME_LIMIT);
+            DriveRow::new(drive, &former)
+        };
+        self.nearby.drives = drives::plugged().into_iter().map(clean).collect();
     }
 
     fn read_network(&mut self) {
@@ -106,6 +143,25 @@ impl Scout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_opening_forgets_a_refusal() {
+        let letter = DriveLetter('E');
+        let drive = drives::Drive {
+            letter,
+            label: String::new(),
+            kind: drives::DriveKind::Disk,
+            free: 0,
+            total: 1,
+        };
+        let mut scout = Scout::default();
+        assert!(!scout.mark(letter, Leaving::Asked));
+        scout.nearby.drives = vec![DriveRow::new(drive, &[])];
+        assert!(scout.mark(letter, Leaving::InUse));
+        assert_eq!(scout.nearby.drives[0].leaving, Leaving::InUse);
+        scout.forget_ejections();
+        assert_eq!(scout.nearby.drives[0].leaving, Leaving::NotAsked);
+    }
 
     #[test]
     fn a_reading_waits_for_its_period() {

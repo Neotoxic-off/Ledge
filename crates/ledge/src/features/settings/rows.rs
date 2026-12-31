@@ -4,7 +4,9 @@ use std::borrow::Cow;
 
 use ledge_core::{
     bounded::Bounded,
-    settings::{AltTabStyle, ClipboardSync, Edge, Feature, Module, SessionRestore, Settings},
+    settings::{
+        AltTabStyle, ClipboardSync, Edge, Feature, Module, QuickTile, SessionRestore, Settings,
+    },
     shortcuts::Action,
     switch::Switch,
     text::fold,
@@ -55,6 +57,8 @@ pub enum Row {
     Module(Module),
     /// A panel in the tools of the bar.
     Tool(PanelKind),
+    /// A small tile of the quick settings.
+    QuickTile(QuickTile),
     Feature(Feature),
     Shortcut(Action),
     /// How many rules the windows have.
@@ -84,6 +88,7 @@ impl Row {
             .into_iter()
             .chain(Module::ALL.iter().copied().map(Self::Module))
             .chain(TOOLS.into_iter().map(Self::Tool))
+            .chain(QuickTile::ALL.iter().copied().map(Self::QuickTile))
             .chain(Feature::ALL.iter().copied().map(Self::Feature))
             .chain(Action::ALL.iter().copied().map(Self::Shortcut))
     }
@@ -106,6 +111,7 @@ impl Row {
             Self::Choice(Choice::OuterGap) => "Space around the windows",
             Self::Module(module) => module.label(),
             Self::Tool(panel) => panel.label(),
+            Self::QuickTile(tile) => tile.label(),
             Self::Feature(feature) => feature.label(),
             Self::Shortcut(action) => action.label(),
         }
@@ -118,6 +124,7 @@ impl Row {
             Self::Banners => settings.hold_windows_banners.is_on(),
             Self::Module(module) => settings.modules.switch(module).is_on(),
             Self::Tool(panel) => settings.tools.contains(&panel) && is_available(panel, settings),
+            Self::QuickTile(tile) => settings.quick_tiles.contains(&tile),
             Self::Feature(feature) => settings.feature(feature).is_on(),
             Self::Startup
             | Self::Look
@@ -136,6 +143,7 @@ impl Row {
                 shown.iter().position(|other| *other == module)
             }
             Self::Tool(panel) => settings.tools.iter().position(|other| *other == panel),
+            Self::QuickTile(tile) => settings.quick_tiles.iter().position(|other| *other == tile),
             _ => return 0,
         };
         place.unwrap_or(usize::MAX)
@@ -260,6 +268,9 @@ pub fn move_part(settings: &mut Settings, row: Row, direction: Direction) {
         Row::Tool(_) if place.max(target) < settings.tools.len() => {
             settings.tools.swap(place, target);
         }
+        Row::QuickTile(_) if place.max(target) < settings.quick_tiles.len() => {
+            settings.quick_tiles.swap(place, target);
+        }
         _ => {}
     }
 }
@@ -271,6 +282,15 @@ pub fn toggle_tool(settings: &mut Settings, panel: PanelKind) {
     if !was_on {
         settings.tools.push(panel);
         turn_on(panel, settings);
+    }
+}
+
+/// Puts a small tile at the end of the quick settings, or takes it away.
+pub fn toggle_quick_tile(settings: &mut Settings, tile: QuickTile) {
+    let was_on = Row::QuickTile(tile).is_on(settings);
+    settings.quick_tiles.retain(|other| *other != tile);
+    if !was_on {
+        settings.quick_tiles.push(tile);
     }
 }
 
@@ -360,6 +380,20 @@ mod tests {
             conflict(&settings, Action::Notes).as_deref(),
             Some("Also used by Mail")
         );
+    }
+
+    #[test]
+    fn a_quick_tile_leaves_comes_back_last_and_moves() {
+        let mut settings = Settings::default();
+        let tile = QuickTile::Quiet;
+        toggle_quick_tile(&mut settings, tile);
+        assert!(!Row::QuickTile(tile).is_on(&settings));
+        toggle_quick_tile(&mut settings, tile);
+        assert_eq!(settings.quick_tiles.last(), Some(&tile));
+        move_part(&mut settings, Row::QuickTile(tile), Direction::Next);
+        assert_eq!(settings.quick_tiles.last(), Some(&tile));
+        move_part(&mut settings, Row::QuickTile(tile), Direction::Previous);
+        assert_eq!(settings.quick_tiles.iter().rev().nth(1), Some(&tile));
     }
 
     #[test]

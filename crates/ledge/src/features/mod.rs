@@ -42,6 +42,7 @@ mod tiling;
 mod timer;
 mod tools;
 mod tray;
+mod tray_pins;
 mod updates;
 mod views;
 mod window_motion;
@@ -96,7 +97,7 @@ use placement::Opener;
 pub use placement::{AppIcons, Catalogue, IconsVersion, caption};
 use pointers::Pointers;
 use power::Power;
-use quick::Quick;
+use quick::{Partners, Quick};
 use session::Session;
 use settings::StartupEntry;
 use sound::Sound;
@@ -107,6 +108,7 @@ pub use tiling::{DropZone, TabStrips, TileCommand, TileStep, go_to};
 use timer::Timers;
 use tray::Tray;
 pub use tray::TrayItem;
+pub use tray_pins::{Pinning, unfolded};
 pub use updates::RESTARTED;
 use updates::Updates;
 use window_motion::WindowMotion;
@@ -125,7 +127,7 @@ pub struct Features {
     power: Rc<Power>,
     quick: Rc<Quick>,
     sound: Rc<Sound>,
-    tray: Tray,
+    tray: Rc<Tray>,
     pub context_menu: ContextMenu,
     pub window_motion: WindowMotion,
     pub looks: Rc<Looks>,
@@ -158,9 +160,8 @@ impl Features {
         waker: Waker,
         preferences: Rc<Preferences>,
     ) -> anyhow::Result<Self> {
-        let (sound, alarm) = (Rc::new(Sound::start(waker)?), Rc::new(Alarm::start(waker)));
-        let notifications = Rc::new(Notifications::start(waker, folder, Rc::clone(&preferences)));
-        let (outbox, kept) = (Rc::default(), |file| folder.join(file));
+        let partners = start_partners(folder, waker, &preferences)?;
+        let (kept, alarm) = (|file| folder.join(file), Rc::new(Alarm::start(waker)));
         let (opener, spaces) = start_spaces(folder, waker);
         Ok(Self {
             windows: Windows::start(folder, waker, &preferences)?,
@@ -172,12 +173,12 @@ impl Features {
             context_menu: ContextMenu::new(waker, Rc::clone(&preferences)),
             window_motion: WindowMotion::new(waker),
             looks: Rc::new(Looks::start(waker, &preferences)),
-            quick: Rc::new(Quick::start(waker, folder, &sound, &notifications, &outbox)),
-            notifications,
+            quick: Rc::new(Quick::start(waker, folder, partners.clone())),
+            notifications: partners.notifications,
             pointers: Pointers::new(kept("pointer.ani")),
             power: Rc::new(Power::start(waker)),
-            sound,
-            tray: Tray::new(waker),
+            sound: partners.sound,
+            tray: partners.tray,
             desktops: Desktops::new(waker),
             calls: Rc::new(Calls::start(waker, Kept::in_file(kept("discord.json")))),
             downloads: Rc::new(Downloads::start(waker, folder)),
@@ -187,7 +188,7 @@ impl Features {
             updates: Rc::new(Updates::start(waker)),
             start: Rc::new(Start::open(folder, waker, &preferences)),
             planner: Rc::new(Planner::open(folder, waker)),
-            timers: Rc::new(Timers::new(Rc::clone(&outbox), Rc::clone(&alarm))),
+            timers: Rc::new(Timers::new(Rc::clone(&partners.outbox), Rc::clone(&alarm))),
             activity: Rc::new(Activity::start(waker)),
             languages: InputLanguages::default(),
             alarm,
@@ -196,7 +197,7 @@ impl Features {
             ai_usage: Rc::new(AiUsage::start(waker)),
             startup: Rc::new(StartupEntry::start(waker)),
             preferences,
-            outbox,
+            outbox: partners.outbox,
         })
     }
 
@@ -337,6 +338,22 @@ impl Features {
         self.windows.animate(compositor);
         self.window_motion.animate() || is_menu_moving
     }
+}
+
+/// What the quick settings share with the bar and with the other panels.
+fn start_partners(
+    folder: &Path,
+    waker: Waker,
+    preferences: &Rc<Preferences>,
+) -> anyhow::Result<Partners> {
+    let notifications = Notifications::start(waker, folder, Rc::clone(preferences));
+    Ok(Partners {
+        sound: Rc::new(Sound::start(waker)?),
+        notifications: Rc::new(notifications),
+        outbox: Rc::default(),
+        tray: Rc::new(Tray::new(waker)),
+        preferences: Rc::clone(preferences),
+    })
 }
 
 fn start_spaces(folder: &Path, waker: Waker) -> (Rc<Opener>, Rc<Spaces>) {
