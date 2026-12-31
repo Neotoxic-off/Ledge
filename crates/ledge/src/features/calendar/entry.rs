@@ -7,6 +7,8 @@ use ledge_core::{
     when::{EntryKind, WhenError, parse},
 };
 
+use crate::hour::hour;
+
 const SYMBOLS: [(char, &str); 3] = [('€', "EUR"), ('$', "USD"), ('£', "GBP")];
 const CODES: [&str; 7] = ["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "JPY"];
 const WEEKDAY_NAMES: [(jiff::civil::Weekday, &str); 7] = [
@@ -133,10 +135,10 @@ pub const fn kind_name(kind: &Kind, schedule: &Schedule) -> &'static str {
 
 /// `15:00`, or `15:00 to 16:30`.
 pub fn hours(schedule: &Schedule) -> Option<String> {
-    let start = schedule.time?.strftime("%H:%M");
+    let start = hour(schedule.time?);
     Some(match schedule.end {
-        Some(end) => format!("{start} to {}", end.strftime("%H:%M")),
-        None => start.to_string(),
+        Some(end) => format!("{start} to {}", hour(end)),
+        None => start,
     })
 }
 

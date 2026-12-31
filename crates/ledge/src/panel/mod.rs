@@ -229,7 +229,7 @@ impl Panel {
             Input::Leave => ViewInput::Leave,
             Input::Press { x, y } => ViewInput::Press(self.point(x, y)),
             Input::Release { x, y, button } => ViewInput::Release(self.point(x, y), button),
-            Input::Wheel { x, y, steps } => ViewInput::Wheel(self.point(x, y), steps),
+            Input::Wheel { x, y, steps, .. } => ViewInput::Wheel(self.point(x, y), steps),
             Input::Key(press) => ViewInput::Key(press),
             Input::Text(character) => ViewInput::Type(character),
             Input::Assist(assist) => ViewInput::Assist(assist),

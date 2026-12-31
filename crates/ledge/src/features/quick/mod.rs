@@ -15,7 +15,12 @@ use ledge_win::{
     shell::Waker,
 };
 
-use super::{notifications::Notifications, sound::Sound};
+use super::{
+    PanelKind,
+    notifications::Notifications,
+    outbox::{self, Outbox},
+    sound::Sound,
+};
 use crate::worker::Worker;
 use airplane::Airplane;
 pub use tile::Tile;
@@ -71,6 +76,7 @@ pub struct Quick {
     worker: Worker<Request, QuickState>,
     pub sound: Rc<Sound>,
     notifications: Rc<Notifications>,
+    outbox: Rc<Outbox>,
 }
 
 impl Quick {
@@ -80,6 +86,7 @@ impl Quick {
         folder: &Path,
         sound: &Rc<Sound>,
         notifications: &Rc<Notifications>,
+        outbox: &Rc<Outbox>,
     ) -> Self {
         let resting_radios = folder.join("airplane.json");
         Self {
@@ -92,6 +99,7 @@ impl Quick {
             }),
             sound: Rc::clone(sound),
             notifications: Rc::clone(notifications),
+            outbox: Rc::clone(outbox),
         }
     }
 
@@ -106,6 +114,10 @@ impl Quick {
             is_quiet: self.notifications.is_quiet(),
             ..self.state.borrow().clone()
         }
+    }
+
+    pub fn open_power(&self) {
+        self.outbox.push(outbox::Request::Open(PanelKind::Power));
     }
 
     pub fn toggle_quiet(&self) {

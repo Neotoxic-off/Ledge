@@ -13,6 +13,7 @@ use jiff::civil::Time;
 use ledge_core::notes::{Hit, NoteId, NoteStore};
 use ledge_win::shell::Waker;
 
+use crate::hour::hour;
 use crate::worker::Worker;
 pub use view::NotesView;
 use worker::{Notebook, NotesRequest, NotesUpdate, Opening, run};
@@ -162,7 +163,7 @@ impl State {
         match &self.status {
             Status::Untouched => String::new(),
             Status::Saving => "Saving".to_owned(),
-            Status::Saved(time) => format!("Saved {}", time.strftime("%H:%M")),
+            Status::Saved(time) => format!("Saved {}", hour(*time)),
             Status::Conflict(name) => {
                 format!("This note was changed elsewhere. Your text is in “{name}”.")
             }

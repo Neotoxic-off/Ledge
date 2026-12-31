@@ -3,6 +3,8 @@
 use jiff::civil::{Date, DateTime, Time};
 use ledge_core::agenda::{Agenda, DAY_END, DAY_START, FreeTime};
 
+use crate::hour::hour;
+
 const MINUTES_IN_HOUR: i64 = 60;
 /// The others are only counted.
 const NAMED: usize = 2;
@@ -41,7 +43,7 @@ pub fn describe_day(free: &[FreeTime], day: Date, now: DateTime) -> Option<Strin
 /// The mark of one gap between the entries of a day.
 pub fn describe_gap(gap: FreeTime, day: Date, now: DateTime) -> String {
     if is_current(gap, day, now) {
-        format!("Free until {}", gap.end.strftime("%H:%M"))
+        format!("Free until {}", hour(gap.end))
     } else {
         format!("{} free", describe_length(gap.minutes()))
     }
@@ -72,7 +74,7 @@ fn earliest(day: Date, now: DateTime) -> Time {
 }
 
 fn spell(gap: FreeTime) -> String {
-    let (start, end) = (gap.start.strftime("%H:%M"), gap.end.strftime("%H:%M"));
+    let (start, end) = (hour(gap.start), hour(gap.end));
     format!("{start} to {end}")
 }
 

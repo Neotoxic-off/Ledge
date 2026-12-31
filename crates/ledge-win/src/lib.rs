@@ -23,6 +23,7 @@ mod journal;
 pub mod jump_list;
 pub mod keyboard;
 pub mod language;
+pub mod load;
 pub mod media;
 mod message_window;
 pub mod monitors;

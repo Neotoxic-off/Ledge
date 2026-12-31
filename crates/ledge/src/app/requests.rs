@@ -26,6 +26,7 @@ impl App {
             }
             BarRequest::NewInstance(app) => apps.launch(&app),
             BarRequest::ChangeVolume(app, steps) => apps.change_volume(&app, steps),
+            BarRequest::TurnVolume(steps) => self.features.turn_volume(steps),
             BarRequest::OpenFiles(app, files) => apps.open_files(&app, files),
             BarRequest::BringForward(app) => {
                 if let Some(&window) = app.windows.first() {

@@ -5,7 +5,9 @@ mod apps;
 mod banner;
 mod content;
 mod dragging;
+mod entry;
 mod files;
+mod greeting;
 mod hover;
 mod input;
 mod keyboard;
@@ -18,16 +20,20 @@ mod reorder;
 mod slide;
 mod status;
 mod tooltip;
+mod tray;
 
 use std::time::{Duration, Instant};
 
 use jiff::civil::DateTime;
-use ledge_core::{settings::BarModules, spring::Motion, switch::Switch};
+use ledge_core::{
+    settings::{BarModules, Module},
+    spring::Motion,
+    switch::Switch,
+};
 use ledge_win::{
     Result,
     appbar::{Edge, Reservation},
     fullscreen::{self, FullScreenWatcher},
-    language,
     monitors::Monitor,
     shell::Waker,
     surface::Compositor,
@@ -56,6 +62,7 @@ use preview::{Card, Preview, Shown, fitting, size_of};
 pub use reorder::position_of;
 pub use status::{PanelSign, Status, StatusAction};
 use tooltip::{Hint, Tooltip};
+use tray::TrayPill;
 
 const PREVIEW_DELAY: Duration = Duration::from_millis(450);
 
@@ -299,12 +306,29 @@ fn content_of(kind: PillKind, scene: &Scene<'_>, is_tray_open: bool) -> Option<C
             apps: scene.desktop.apps().to_vec(),
             readout: features.apps.readout(),
         })),
-        PillKind::Status => Some(Content::Status(Status {
-            is_tray_open,
-            ..features.status()
-        })),
-        PillKind::Clock => Some(Content::clock(scene.now, language::has_twelve_hour_clock())),
+        PillKind::Memory | PillKind::Processor => features.meter(kind).map(Content::Meter),
+        PillKind::Greeting => greeting(scene).map(|pill| news_or(features, pill)),
+        PillKind::Music => features.live(kind).map(|pill| news_or(features, pill)),
+        PillKind::Tray => {
+            let items = features.tray_items();
+            let is_open = is_tray_open;
+            (!items.is_empty()).then_some(Content::Tray(TrayPill { items, is_open }))
+        }
+        PillKind::Status => Some(Content::Status(features.status())),
+        PillKind::Clock => Some(Content::clock(scene.now)),
         PillKind::LoginCode => features.live(kind).map(Content::Code),
         kind => features.live(kind).map(Content::Live),
     }
+}
+
+/// The music takes the place of the greeting.
+fn greeting(scene: &Scene<'_>) -> Option<LivePill> {
+    let has_music = scene.modules.switch(Module::Music).is_on()
+        && scene.features.live(PillKind::Music).is_some();
+    (!has_music).then(|| greeting::pill(scene.now.time()))
+}
+
+/// A new volume shows for a moment in the middle of the bar.
+fn news_or(features: &Features, pill: LivePill) -> Content {
+    Content::Live(features.new_volume(pill.width).unwrap_or(pill))
 }

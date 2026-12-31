@@ -1,6 +1,6 @@
 //! The hours of a day, with what happens at each time.
 
-use jiff::civil::{Date, DateTime, Time};
+use jiff::civil::{Date, DateTime, Time, time};
 use ledge_core::agenda::{Agenda, Item, ItemId};
 use ledge_win::{
     Result,
@@ -13,11 +13,14 @@ use super::{
     rows::draw_delete,
     view::CalendarAction,
 };
-use crate::ui::{Slot, TextRole, Ui};
+use crate::{
+    hour::hour,
+    ui::{Slot, TextRole, Ui},
+};
 
 pub const HOUR: f32 = 48.0;
 pub const DAY_HEIGHT: f32 = 24.0 * HOUR;
-const LABEL: f32 = 48.0;
+const LABEL: f32 = 64.0;
 const BLOCK: f32 = 40.0;
 const GAP: f32 = 4.0;
 const EDGE: f32 = 3.0;
@@ -73,10 +76,10 @@ pub fn draw_timeline(
     (agenda, day): (&Agenda, Date),
     now: DateTime,
 ) -> Result<()> {
-    for hour in 0..24_i8 {
-        let y = area.y + f32::from(hour) * HOUR;
+    for number in 0..24_i8 {
+        let y = area.y + f32::from(number) * HOUR;
         let label = Rect::new(area.x, y, LABEL - GAP, 16.0);
-        ui.note(&format!("{hour:02}:00"), label, Align::Left)?;
+        ui.note(&hour(time(number, 0, 0, 0)), label, Align::Left)?;
         let line = Rect::new(area.x + LABEL, y, area.width - LABEL, 1.0);
         ui.canvas.fill(line, 0.0, ui.theme.border);
     }
@@ -111,11 +114,17 @@ fn draw_free(
         ui.canvas.fill(line, 0.0, ui.theme.track);
         if let Some(top) = clear_spot(spans, start, end) {
             let left = area.x + LABEL + 2.0 * GAP;
-            let mark = Rect::new(left, area.y + top, area.right() - left, MARK);
+            let mark = Rect::new(left, area.y + below_line(top), area.right() - left, MARK);
             ui.note(&describe_gap(gap, day, now), mark, Align::Left)?;
         }
     }
     Ok(())
+}
+
+/// Moves a mark that an hour line would cross to just below that line.
+fn below_line(top: f32) -> f32 {
+    let line = (top / HOUR).ceil() * HOUR;
+    if line < top + MARK { line + 1.0 } else { top }
 }
 
 /// The first place for a mark between `start` and `end` that no block covers. `spans` is in order.
@@ -207,6 +216,12 @@ mod tests {
         assert_eq!(lanes(&[]), (vec![], 1));
         assert_eq!(lanes(&blocks(&[0.0, 48.0])), (vec![0, 0], 1));
         assert_eq!(lanes(&blocks(&[0.0, 10.0, 41.0])), (vec![0, 1, 0], 2));
+    }
+
+    #[test]
+    fn a_mark_is_not_crossed_by_an_hour_line() {
+        assert_eq!(below_line(40.0), 49.0);
+        assert_eq!(below_line(50.0), 50.0);
     }
 
     #[test]

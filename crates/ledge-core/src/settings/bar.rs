@@ -16,14 +16,20 @@ choices! {
 }
 
 choices! {
-    /// A pill of the bar, in the default order: what is live, the apps, then the status.
+    /// A pill of the bar, in the default order: the load of the PC, what is live, the apps, then the status.
     Module {
+        Memory => "Memory",
+        Processor => "Processor",
+        /// Words for the time of the day, while no music plays.
+        Greeting => "Greeting",
         Music => "Music",
         Timer => "Timer",
         Downloads => "Downloads",
         Call => "Call",
         PhoneNotification => "Phone notification",
         LoginCode => "Login code",
+        /// The icons that programs put next to the clock.
+        Tray => "Tray icons",
         /// Start, search, task view, pinned and running apps.
         Apps => "Apps",
         /// Network, sound, headphones and battery.
@@ -33,7 +39,7 @@ choices! {
 }
 
 impl Module {
-    /// True for a pill that is there only while something happens.
+    /// True for a pill that can have nothing to show.
     #[must_use]
     pub const fn is_temporary(self) -> bool {
         match self {
@@ -42,8 +48,16 @@ impl Module {
             | Self::Downloads
             | Self::Call
             | Self::PhoneNotification
-            | Self::LoginCode => true,
-            Self::Apps | Self::SystemStatus | Self::Clock => false,
+            | Self::LoginCode
+            // Gone while music plays.
+            | Self::Greeting
+            // Gone without icons.
+            | Self::Tray => true,
+            Self::Memory
+            | Self::Processor
+            | Self::Apps
+            | Self::SystemStatus
+            | Self::Clock => false,
         }
     }
 }

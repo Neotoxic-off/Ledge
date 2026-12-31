@@ -6,28 +6,15 @@ use ledge_core::{settings::Feature, switch::Switch};
 use ledge_win::Result;
 
 use super::{
-    Features, PanelKind, discord::CALL_ICON, downloads::DOWNLOAD_ICON, input_language,
-    mail::MAIL_ICON, phone::PHONE_ICON, quick::Command, updates::UPDATE_ICON,
+    Features, PanelKind, TrayItem, input_language, mail::MAIL_ICON, phone::PHONE_ICON,
+    quick::Command, sound::Channel, updates::UPDATE_ICON,
 };
 use crate::bar::{LivePill, PanelSign, PillKind, Status, StatusAction};
 
-/// Two windows, one behind the other.
-const SPACES_ICON: char = '\u{E7C4}';
-/// Windows side by side.
-const TILING_ICON: char = '\u{F0E2}';
-/// The features with a sign, from left to right.
-const PANELS: [(Feature, PanelKind, &str, char); 6] = [
-    (Feature::Spaces, PanelKind::Spaces, "Spaces", SPACES_ICON),
-    (Feature::Tiling, PanelKind::Tiling, "Tiling", TILING_ICON),
-    (
-        Feature::Downloads,
-        PanelKind::Downloads,
-        "Downloads",
-        DOWNLOAD_ICON,
-    ),
+/// The features whose sign is there while something waits for the user, from left to right.
+const PANELS: [(Feature, PanelKind, &str, char); 2] = [
     (Feature::Mail, PanelKind::Mail, "Mail", MAIL_ICON),
     (Feature::Phone, PanelKind::Phone, "Phone", PHONE_ICON),
-    (Feature::Call, PanelKind::Call, "Discord call", CALL_ICON),
 ];
 
 impl Features {
@@ -40,8 +27,6 @@ impl Features {
     pub fn status(&self) -> Status {
         Status {
             question: self.session.offer().map(|offer| offer.question()),
-            tray: self.tray.items().to_vec(),
-            is_tray_open: false,
             language: input_language::current(),
             panels: self.panel_signs(),
             sound_icon: self.sound.icon(),
@@ -53,11 +38,33 @@ impl Features {
         match action {
             StatusAction::ClickTray(key, button) => self.tray.click(key, button),
             StatusAction::NextLanguage => input_language::use_next(),
-            StatusAction::ShowDesktop => {
-                self.quick.run(Command::ShowDesktop);
+            StatusAction::OpenTaskManager => {
+                self.quick.run(Command::OpenTaskManager);
                 Ok(())
             }
         }
+    }
+
+    pub fn tray_items(&self) -> Vec<TrayItem> {
+        self.tray.items().to_vec()
+    }
+
+    /// The load of the PC, for the two pills that show it.
+    pub fn meter(&self, pill: PillKind) -> Option<LivePill> {
+        match pill {
+            PillKind::Memory => Some(self.meters.memory()),
+            PillKind::Processor => Some(self.meters.processor()),
+            _ => None,
+        }
+    }
+
+    pub fn turn_volume(&self, steps: f32) {
+        self.sound.turn(Channel::Master, steps);
+    }
+
+    /// The volume, just after it changed, in the place of a pill of this width.
+    pub fn new_volume(&self, width: f32) -> Option<LivePill> {
+        self.shown_for_a_while(self.sound.news_pill(width))
     }
 
     /// What a pill shows while something runs, or `None` when it has nothing to show.
@@ -80,7 +87,7 @@ impl Features {
         Some(shown)
     }
 
-    /// The signs of the features that are turned on, then the news about updates.
+    /// The signs of what waits for the user, then the news about updates. Start opens the other panels.
     fn panel_signs(&self) -> Vec<PanelSign> {
         let settings = self.preferences.get();
         let updates = self
@@ -94,6 +101,7 @@ impl Features {
                 count: self.waiting(panel),
                 ..PanelSign::plain(panel, subject, symbol)
             })
+            .filter(|sign| sign.count > 0)
             .chain(updates)
             .collect()
     }

@@ -4,7 +4,7 @@
 use ledge_win::{
     Result,
     automation::{Assist, Frame},
-    canvas::{Align, Rect},
+    canvas::{Align, Heard, Rect},
     monitors::Monitor,
     surface::{Bounds, Button, Compositor, Input, Surface, SurfaceId},
     thumbnails::{Thumbnail, ThumbnailOpacity},
@@ -165,12 +165,12 @@ impl Preview {
             pointer: self.pointer,
             ..Attention::default()
         };
+        let (width, height) = size_of(shown.cards.len());
+        let (area, theme) = (Rect::new(0.0, 0.0, width, height), shown.theme);
         let controls = &mut self.controls;
         let mut heard = None;
         self.surface.draw(|canvas| {
-            let (width, height) = size_of(shown.cards.len());
-            let (area, theme) = (Rect::new(0.0, 0.0, width, height), shown.theme);
-            canvas.fill(area, theme.body_radius, theme.background.with_alpha(1.0));
+            canvas.fill(area, theme.body_radius, theme.background);
             canvas.stroke(area, theme.body_radius, 1.0, theme.border);
             let mut ui = Ui::new(canvas, theme, attention);
             for ((card, picture), place) in shown.cards.iter().zip(pictures).zip(places()) {
@@ -180,17 +180,18 @@ impl Preview {
             heard = canvas.take_heard();
             Ok(())
         })?;
+        self.surface
+            .set_glass(theme.glass(area), theme.body_radius)?;
         if let Some(heard) = heard {
-            let tree = tree(
-                Frame::List,
-                &self.controls,
-                None,
-                &heard,
-                Place::whole(scale),
-            );
-            self.surface.publish(tree);
+            self.publish(&heard);
         }
         Ok(())
+    }
+
+    fn publish(&self, heard: &Heard) {
+        let place = Place::whole(self.surface.scale());
+        let tree = tree(Frame::List, &self.controls, None, heard, place);
+        self.surface.publish(tree);
     }
 }
 

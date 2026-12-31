@@ -7,6 +7,7 @@ mod browser_host;
 mod desktop;
 mod features;
 mod guardian;
+mod hour;
 mod kept;
 mod panel;
 mod preferences;

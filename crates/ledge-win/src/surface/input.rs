@@ -76,6 +76,8 @@ pub enum Input {
         x: i32,
         y: i32,
         steps: f32,
+        /// The Ctrl key is held.
+        has_control: bool,
     },
     Key(KeyPress),
     Text(char),
@@ -175,6 +177,9 @@ fn pointer_input(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> 
     }
 }
 
+/// The flag of the Ctrl key in a mouse message.
+const MK_CONTROL: usize = 0x0008;
+
 fn is_reservation_moved(message: u32, wparam: WPARAM) -> bool {
     message == WM_RESERVATION && u32::try_from(wparam.0) == Ok(ABN_POSCHANGED)
 }
@@ -242,6 +247,7 @@ fn wheel(window: HWND, wparam: WPARAM, x: i32, y: i32) -> Input {
         x: position.x,
         y: position.y,
         steps,
+        has_control: wparam.0 & MK_CONTROL != 0,
     }
 }
 

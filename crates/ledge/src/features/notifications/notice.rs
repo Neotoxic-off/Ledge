@@ -12,6 +12,8 @@ use ledge_win::{
     notifications::{Toast, ToastId},
 };
 
+use crate::hour::hour;
+
 const APP_LIMIT: CharLimit = CharLimit(40);
 const TITLE_LIMIT: CharLimit = CharLimit(120);
 const BODY_LIMIT: CharLimit = CharLimit(300);
@@ -62,11 +64,7 @@ impl Notice {
     pub fn hour(&self) -> String {
         Timestamp::try_from(self.time).map_or_else(
             |_| String::new(),
-            |time| {
-                time.to_zoned_datetime(TimeZone::system())
-                    .strftime("%H:%M")
-                    .to_string()
-            },
+            |time| hour(time.to_zoned_datetime(TimeZone::system()).time()),
         )
     }
 }

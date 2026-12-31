@@ -221,7 +221,7 @@ impl Board {
         let (pictures, controls) = (&self.pictures, &mut self.controls);
         let mut heard = None;
         self.surface.draw(|canvas| {
-            canvas.fill(whole, theme.body_radius, theme.background.with_alpha(1.0));
+            canvas.fill(whole, theme.body_radius, theme.background);
             let mut ui = Ui::new(canvas, theme, attention);
             for card in &plan.cards {
                 if let Some(window) = windows.get(card.window) {
@@ -242,6 +242,8 @@ impl Board {
             heard = canvas.take_heard();
             Ok(())
         })?;
+        self.surface
+            .set_glass(theme.glass(whole), theme.body_radius)?;
         if let Some(heard) = heard {
             self.publish(&heard);
         }

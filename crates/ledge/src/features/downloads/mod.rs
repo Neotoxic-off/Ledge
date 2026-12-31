@@ -43,7 +43,7 @@ use worker::{Request, Update};
 
 const SETTINGS_FILE: &str = "downloads.json";
 const PILL_WIDTH: f32 = 220.0;
-pub const DOWNLOAD_ICON: char = '\u{E896}';
+const DOWNLOAD_ICON: char = '\u{E896}';
 
 pub struct Downloads {
     worker: Worker<Request, Update>,

@@ -24,6 +24,7 @@ use crate::{
         outbox::{Outbox, Request},
         timer::Timers,
     },
+    hour::hour,
     panel::{KeyHint, PanelSize, Response, View},
     preferences::Preferences,
     ui::{Gesture, Point, Rows, Scroll, Slot, TextRole, Ui},
@@ -288,7 +289,7 @@ fn draw_timed(
 ) -> Result<()> {
     let time = item.schedule.time.unwrap_or_default();
     let place = Rect::new(row.x, row.y, TIME, row.height);
-    ui.text(&time.strftime("%H:%M").to_string(), place, TextRole::Strong)?;
+    ui.text(&hour(time), place, TextRole::Strong)?;
     let delete = Rect::new(row.right() - DELETE, row.y, DELETE, row.height);
     ui.region(Slot {
         area: Rect::new(row.x, row.y, delete.x - row.x, row.height),

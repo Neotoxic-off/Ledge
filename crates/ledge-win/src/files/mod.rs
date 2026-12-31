@@ -89,7 +89,7 @@ fn user_folders() -> Vec<PathBuf> {
         .collect()
 }
 
-fn known_folder(folder: &GUID) -> Result<PathBuf> {
+pub(crate) fn known_folder(folder: &GUID) -> Result<PathBuf> {
     // SAFETY: the id outlives the call; the returned string is freed by `take_string`.
     let path = unsafe { SHGetKnownFolderPath(folder, KF_FLAG_DEFAULT, None) }?;
     Ok(PathBuf::from(take_string(path)))

@@ -2,6 +2,8 @@
 
 use jiff::{Timestamp, tz::TimeZone};
 
+use crate::hour::hour;
+
 /// The hour for today, the day for the rest. `seconds` counts from 1970.
 pub fn short_date(seconds: Option<i64>) -> String {
     let zone = TimeZone::system();
@@ -10,12 +12,11 @@ pub fn short_date(seconds: Option<i64>) -> String {
         return String::new();
     };
     let local = time.to_zoned_datetime(zone);
-    let format = if local.date() == today {
-        "%H:%M"
+    if local.date() == today {
+        hour(local.time())
     } else {
-        "%-d %b"
-    };
-    local.strftime(format).to_string()
+        local.strftime("%-d %b").to_string()
+    }
 }
 
 #[cfg(test)]

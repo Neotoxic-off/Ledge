@@ -4,6 +4,10 @@ use ledge_core::settings::Module;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PillKind {
+    Memory,
+    Processor,
+    Greeting,
+    Tray,
     Apps,
     Status,
     Clock,
@@ -16,13 +20,17 @@ pub enum PillKind {
 }
 
 impl PillKind {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 13] = [
+        Self::Memory,
+        Self::Processor,
+        Self::Greeting,
         Self::Music,
         Self::Timer,
         Self::Downloads,
         Self::Call,
         Self::PhoneMessage,
         Self::LoginCode,
+        Self::Tray,
         Self::Apps,
         Self::Status,
         Self::Clock,
@@ -31,6 +39,10 @@ impl PillKind {
     /// What the settings call the pill.
     pub const fn module(self) -> Module {
         match self {
+            Self::Memory => Module::Memory,
+            Self::Processor => Module::Processor,
+            Self::Greeting => Module::Greeting,
+            Self::Tray => Module::Tray,
             Self::Apps => Module::Apps,
             Self::Status => Module::SystemStatus,
             Self::Clock => Module::Clock,
@@ -51,6 +63,10 @@ impl PillKind {
     /// What screen readers announce.
     pub const fn name(self) -> &'static str {
         match self {
+            Self::Memory => "Ledge memory",
+            Self::Processor => "Ledge processor",
+            Self::Greeting => "Ledge greeting",
+            Self::Tray => "Ledge tray icons",
             Self::Apps => "Ledge applications",
             Self::Status => "Ledge status",
             Self::Clock => "Ledge clock",

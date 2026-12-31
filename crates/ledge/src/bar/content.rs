@@ -12,9 +12,11 @@ use super::{
     layout::BAR_HEIGHT,
     live::LivePill,
     status::{Status, StatusAction},
+    tray::TrayPill,
 };
 use crate::{
     features::PanelKind,
+    hour::hour,
     ui::{Slot, TextRole, Ui},
 };
 
@@ -26,7 +28,10 @@ const SLOT_INSET: f32 = 4.0;
 #[derive(Clone, PartialEq)]
 pub enum Content {
     Apps(AppsPill),
+    Tray(TrayPill),
     Status(Status),
+    /// The load of the PC: a click opens the Task Manager.
+    Meter(LivePill),
     /// Something that runs now, such as music.
     Live(LivePill),
     /// A login code: a click copies it.
@@ -44,7 +49,9 @@ pub enum PillAction {
     ActivateApp(usize),
     NewInstance(usize),
     OpenMenu(usize),
-    /// The wheel turned over an application; positive steps go up.
+    /// The wheel turned; positive steps go up.
+    TurnVolume(f32),
+    /// The wheel turned over an application with Ctrl.
     ChangeVolume(usize, f32),
     CopyCode,
     /// Opens the panel, or closes it.
@@ -55,15 +62,9 @@ pub enum PillAction {
 }
 
 impl Content {
-    /// `has_twelve_hours` chooses between "3:05 PM" and "15:05".
-    pub fn clock(now: DateTime, has_twelve_hours: bool) -> Self {
-        let format = if has_twelve_hours {
-            "%-I:%M %p"
-        } else {
-            "%H:%M"
-        };
+    pub fn clock(now: DateTime) -> Self {
         Self::Clock {
-            time: now.strftime(format).to_string(),
+            time: hour(now.time()),
             date: now.strftime("%a %-d").to_string(),
         }
     }
@@ -71,8 +72,9 @@ impl Content {
     pub fn width(&self, surface: &Surface) -> Result<f32> {
         match self {
             Self::Apps(apps) => Ok(apps.width()),
+            Self::Tray(tray) => Ok(tray.width()),
             Self::Status(status) => status.width(surface),
-            Self::Live(live) | Self::Code(live) => Ok(live.width),
+            Self::Live(live) | Self::Code(live) | Self::Meter(live) => Ok(live.width),
             Self::Clock { time, date } => {
                 let measure = |text: &str, role: TextRole| {
                     surface.measure(text, &role.style(Color::WHITE, Align::Left), f32::MAX)
@@ -92,7 +94,12 @@ impl Content {
     ) -> Result<()> {
         match self {
             Self::Apps(apps) => apps.draw(ui, moment),
+            Self::Tray(tray) => tray.draw(ui),
             Self::Status(status) => status.draw(ui, width),
+            Self::Meter(meter) => {
+                let action = PillAction::Status(StatusAction::OpenTaskManager);
+                meter.draw(ui, &meter.name(), action)
+            }
             Self::Live(live) => live.draw(ui, &live.name(), PillAction::TogglePanel(live.panel)),
             // Without its title, which holds the code: other programs can read a name.
             Self::Code(code) => code.draw(ui, code.subject, PillAction::CopyCode),
@@ -120,7 +127,7 @@ mod tests {
     #[test]
     fn clock_shows_hours_minutes_and_day() {
         let now = jiff::civil::date(2026, 12, 31).at(9, 5, 0, 0);
-        let Content::Clock { time, date } = Content::clock(now, false) else {
+        let Content::Clock { time, date } = Content::clock(now) else {
             unreachable!("clock always builds a clock");
         };
         assert_eq!((time.as_str(), date.as_str()), ("09:05", "Thu 31"));

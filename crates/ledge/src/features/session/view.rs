@@ -10,6 +10,7 @@ use ledge_win::{
 use super::{Offer, Offered, Session};
 use crate::{
     features::placement::{AppIcons, IconsVersion, app_of},
+    hour::hour,
     panel::{PanelSize, Response, View},
     ui::{Gesture, Point, Rows, Scroll, Slot, TextRole, Ui},
 };
@@ -132,7 +133,8 @@ impl View for SessionView {
     fn draw(&mut self, ui: &mut Ui<'_, '_, SessionAction>) -> Result<()> {
         let mut rows = Rows::new(self.size().area().inset(PADDING), GAP);
         ui.text("Last session", rows.row(TITLE), TextRole::Title)?;
-        let date = self.offer.saved_at.strftime("%A %-d %B, %H:%M").to_string();
+        let date = self.offer.saved_at;
+        let date = format!("{}, {}", date.strftime("%A %-d %B"), hour(date.time()));
         ui.note(&date, rows.row(CAPTION), Align::Left)?;
         let list = rows.row(self.visible_height());
         let height = self.list_height();

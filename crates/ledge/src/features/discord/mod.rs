@@ -29,7 +29,6 @@ use crate::{
 pub use view::CallView;
 use worker::{Doorbell, Request};
 
-pub const CALL_ICON: char = '\u{E95B}';
 const MICROPHONE_ICON: char = '\u{E720}';
 const MUTED_ICON: char = '\u{EC54}';
 const PILL_WIDTH: f32 = 160.0;

@@ -26,7 +26,9 @@ pub enum BarRequest {
     Activate(BarApp),
     NewInstance(BarApp),
     OpenMenu(BarApp),
-    /// The wheel turned over an app; positive steps go up.
+    /// The wheel turned; positive steps go up.
+    TurnVolume(f32),
+    /// The wheel turned over an app with Ctrl.
     ChangeVolume(BarApp, f32),
     OpenFiles(BarApp, Vec<PathBuf>),
     /// Files wait over the icon of an app.
@@ -139,6 +141,7 @@ impl Bar {
             PillAction::ChangeVolume(index, steps) => self
                 .app_number(index)
                 .map(|app| BarRequest::ChangeVolume(app, steps)),
+            PillAction::TurnVolume(steps) => Some(BarRequest::TurnVolume(steps)),
             PillAction::ToggleTray => {
                 self.is_tray_open = !self.is_tray_open;
                 None

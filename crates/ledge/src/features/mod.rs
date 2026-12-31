@@ -18,6 +18,7 @@ mod input_language;
 mod listening;
 mod look;
 mod mail;
+mod meters;
 mod music;
 mod notes;
 mod notifications;
@@ -62,6 +63,7 @@ pub use outbox::Request;
 use crate::{
     alarm::Alarm,
     desktop::KnownApps,
+    hour,
     kept::Kept,
     panel::{Appearance, allowed_motion},
     preferences::Preferences,
@@ -77,6 +79,7 @@ use discord::Calls;
 use downloads::Downloads;
 use look::Looks;
 use mail::Mail;
+use meters::Meters;
 use music::Music;
 use notes::Notes;
 pub use notifications::{Banner, Notice, Notifications, Unseen};
@@ -131,6 +134,7 @@ pub struct Features {
     start: Rc<Start>,
     planner: Rc<Planner>,
     timers: Rc<Timers>,
+    meters: Meters,
     notes: Rc<Notes>,
     calculator: Rc<Calculator>,
     ai_usage: Rc<AiUsage>,
@@ -146,11 +150,10 @@ impl Features {
     ) -> anyhow::Result<Self> {
         let sound = Rc::new(Sound::start(waker)?);
         let notifications = Rc::new(Notifications::start(waker, folder, Rc::clone(&preferences)));
-        let kept = |file| folder.join(file);
         let opener = Rc::new(Opener::start(waker));
-        let outbox = Rc::new(Outbox::default());
+        let kept = |file| folder.join(file);
+        let (outbox, alarm) = (Rc::default(), Rc::new(Alarm::start(waker)));
         let spaces = start_spaces(folder, waker, &opener);
-        let alarm = Rc::new(Alarm::start(waker));
         Ok(Self {
             apps: Rc::new(Apps::start(waker, &preferences, &spaces, &alarm)),
             spaces,
@@ -161,7 +164,7 @@ impl Features {
             context_menu: ContextMenu::new(waker, Rc::clone(&preferences)),
             window_motion: WindowMotion::new(waker),
             looks: Rc::new(Looks::start(waker, &preferences)),
-            quick: Rc::new(Quick::start(waker, folder, &sound, &notifications)),
+            quick: Rc::new(Quick::start(waker, folder, &sound, &notifications, &outbox)),
             notifications,
             pointers: Pointers::new(kept("pointer.ani")),
             power: Rc::new(Power::start(waker)),
@@ -176,6 +179,7 @@ impl Features {
             start: Rc::new(Start::open(folder, waker, &preferences, &outbox)),
             planner: Rc::new(Planner::open(folder, waker)),
             timers: Rc::new(Timers::new(Rc::clone(&outbox), Rc::clone(&alarm))),
+            meters: Meters::default(),
             alarm,
             notes: Rc::new(Notes::start(folder, waker)),
             calculator: Rc::new(Calculator::open(folder, waker)),
@@ -194,6 +198,7 @@ impl Features {
 
     /// Takes what the workers reported.
     pub fn poll(&self) {
+        hour::follow_windows();
         self.calls.poll();
         self.downloads.poll();
         self.mail.poll();

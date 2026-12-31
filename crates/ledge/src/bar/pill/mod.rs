@@ -252,10 +252,18 @@ impl Pill {
                 self.touch.press(false, Instant::now());
                 return on_click(self.action_at(point(x, y)), button);
             }
-            Input::Wheel { x, y, steps } => {
-                if let Some(PillAction::ActivateApp(index)) = self.action_at(point(x, y)) {
-                    return Some(PillAction::ChangeVolume(index, steps));
-                }
+            Input::Wheel {
+                x,
+                y,
+                steps,
+                has_control,
+            } => {
+                return Some(match self.action_at(point(x, y)) {
+                    Some(PillAction::ActivateApp(app)) if has_control => {
+                        PillAction::ChangeVolume(app, steps)
+                    }
+                    _ => PillAction::TurnVolume(steps),
+                });
             }
             Input::Assist(Assist::Use(id)) => {
                 return self.press(self.control_with_id(id)?, Button::Left);

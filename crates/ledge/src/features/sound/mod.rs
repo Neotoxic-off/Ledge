@@ -3,7 +3,11 @@
 mod view;
 mod worker;
 
-use std::{cell::RefCell, io};
+use std::{
+    cell::{Cell, RefCell},
+    io,
+    time::{Duration, Instant},
+};
 
 use ledge_win::{
     audio::{AudioChange, AudioDevice, AudioDeviceId, Direction, Level, Mute, Volume},
@@ -11,12 +15,18 @@ use ledge_win::{
     shell::Waker,
 };
 
-use crate::worker::Worker;
+use super::PanelKind;
+use crate::{
+    bar::{LivePill, Percent, Picture},
+    worker::Worker,
+};
 pub use view::SoundView;
 use worker::Request;
 
 /// One notch of the wheel, as a part of the full volume.
 const STEP: f32 = 0.02;
+/// How long the bar shows a new volume.
+const SHOWN_AFTER_CHANGE: Duration = Duration::from_millis(1500);
 const MUTED_ICON: char = '\u{E74F}';
 /// From silent to loud.
 const VOLUME_ICONS: [char; 4] = ['\u{E992}', '\u{E993}', '\u{E994}', '\u{E995}'];
@@ -62,6 +72,8 @@ pub enum Channel {
 
 pub struct Sound {
     state: RefCell<SoundState>,
+    /// When the volume of the PC changed last.
+    changed: Cell<Option<Instant>>,
     worker: Worker<Request, Update>,
 }
 
@@ -72,6 +84,7 @@ impl Sound {
         worker.begin()?;
         Ok(Self {
             state: RefCell::default(),
+            changed: Cell::default(),
             worker,
         })
     }
@@ -82,6 +95,7 @@ impl Sound {
 
     /// Takes the reports of the worker.
     pub fn poll(&self) {
+        let earlier = self.state.borrow().master;
         for update in self.worker.updates() {
             match update {
                 Update::State(latest) => {
@@ -94,6 +108,26 @@ impl Sound {
                 Update::Windows(AudioChange::Devices) => self.request(Request::Follow),
             }
         }
+        let latest = self.state.borrow().master;
+        if earlier.is_some() && latest.is_some() && earlier != latest {
+            self.changed.set(Some(Instant::now()));
+        }
+    }
+
+    /// The volume with the moment it leaves the bar, just after it changed.
+    pub fn news_pill(&self, width: f32) -> Option<(LivePill, Instant)> {
+        let until = self.changed.get()? + SHOWN_AFTER_CHANGE;
+        let volume = self.state.borrow().master?.volume;
+        let percent = Percent::of(f64::from(volume.value()));
+        let pill = LivePill {
+            panel: PanelKind::Sound,
+            subject: "Volume",
+            picture: Picture::Glyph(self.icon()),
+            title: format!("{}%", percent.get()),
+            progress: Some(percent),
+            width,
+        };
+        (Instant::now() < until).then_some((pill, until))
     }
 
     /// The sign of the bar, which follows the volume.

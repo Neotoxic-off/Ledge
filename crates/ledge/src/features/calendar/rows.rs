@@ -10,6 +10,7 @@ use ledge_win::{
 };
 
 use super::{Notice, tasks::is_task};
+use crate::hour::hour;
 use crate::ui::{Slot, TextRole, Ui, draw_icon};
 
 const CHECK: f32 = 32.0;
@@ -109,7 +110,7 @@ pub fn draw_notice<A>(
         button.x - icon.right() - 2.0 * GAP,
         row.height,
     );
-    let line = format!("{}  {}", notice.at.strftime("%H:%M"), notice.title);
+    let line = format!("{}  {}", hour(notice.at.time()), notice.title);
     ui.canvas.alert(&line);
     ui.text(&line, text, TextRole::Strong)?;
     ui.button(Slot {

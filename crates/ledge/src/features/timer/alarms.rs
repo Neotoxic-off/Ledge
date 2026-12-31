@@ -8,6 +8,7 @@ use ledge_core::{
 };
 
 use crate::features::calendar::describe_repeat;
+use crate::hour::hour;
 
 pub fn list(agenda: &Agenda) -> Vec<(ItemId, Item)> {
     let mut alarms: Vec<(ItemId, Item)> = agenda
@@ -21,7 +22,7 @@ pub fn list(agenda: &Agenda) -> Vec<(ItemId, Item)> {
 
 /// `07:30  Wake up, weekdays`.
 pub fn describe(alarm: &Item) -> String {
-    let time = alarm.schedule.time.unwrap_or_default().strftime("%H:%M");
+    let time = hour(alarm.schedule.time.unwrap_or_default());
     let when = describe_repeat(alarm.schedule.repeat)
         .unwrap_or_else(|| alarm.schedule.date.strftime("%a %-d %b").to_string());
     format!("{time}  {}, {when}", alarm.title)

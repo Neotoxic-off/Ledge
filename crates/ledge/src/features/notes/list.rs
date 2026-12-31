@@ -8,6 +8,8 @@ use ledge_core::{
 
 use super::State;
 
+use crate::hour::hour;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
     Note(NoteId),
@@ -87,7 +89,7 @@ fn day_of(note: &NoteInfo) -> String {
         |_| String::new(),
         |time| {
             let local = time.to_zoned_datetime(TimeZone::system());
-            local.strftime("%-d %b %H:%M").to_string()
+            format!("{} {}", local.strftime("%-d %b"), hour(local.time()))
         },
     )
 }

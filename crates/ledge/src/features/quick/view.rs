@@ -28,11 +28,24 @@ const TEXT_LEFT: f32 = 44.0;
 const LINE: f32 = 20.0;
 const CHEVRON: char = '\u{E76C}';
 const LIGHT_STEP: f32 = 0.05;
-const COMMANDS: [(Command, &str, char); 4] = [
-    (Command::Snip, "Capture the screen", '\u{E8C6}'),
-    (Command::ShowDesktop, "Show the desktop", '\u{E7F4}'),
-    (Command::Lock, "Lock", '\u{E72E}'),
-    (Command::Open("ms-settings:"), "All settings", '\u{E713}'),
+const FOOT_BUTTONS: [(QuickAction, &str, char); 5] = [
+    (
+        QuickAction::Run(Command::Snip),
+        "Capture the screen",
+        '\u{E8C6}',
+    ),
+    (
+        QuickAction::Run(Command::ShowDesktop),
+        "Show the desktop",
+        '\u{E7F4}',
+    ),
+    (QuickAction::Run(Command::Lock), "Lock", '\u{E72E}'),
+    (
+        QuickAction::Run(Command::Open("ms-settings:")),
+        "Windows settings",
+        '\u{E713}',
+    ),
+    (QuickAction::Power, "Power", '\u{E7E8}'),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -42,6 +55,8 @@ pub enum QuickAction {
     Volume,
     Light,
     Run(Command),
+    /// Opens the panel with the ways to leave the PC.
+    Power,
 }
 
 pub struct QuickView {
@@ -146,6 +161,10 @@ impl View for QuickView {
                 self.quick.run(command);
                 Response::Close
             }
+            (QuickAction::Power, Gesture::Click) => {
+                self.quick.open_power();
+                Response::Close
+            }
             _ => Response::Ignored,
         }
     }
@@ -218,12 +237,12 @@ fn draw_foot(ui: &mut Ui<'_, '_, QuickAction>, area: Rect, state: &QuickState) -
     ui.note(&state.battery_text(), area, Align::Left)?;
     let lefts = std::iter::successors(Some(area.right() - FOOT), |left| Some(left - FOOT));
     // From left to right, so that Tab follows the eye.
-    let places: Vec<f32> = lefts.take(COMMANDS.len()).collect();
-    for ((command, name, icon), &left) in COMMANDS.into_iter().zip(places.iter().rev()) {
+    let places: Vec<f32> = lefts.take(FOOT_BUTTONS.len()).collect();
+    for ((action, name, icon), &left) in FOOT_BUTTONS.into_iter().zip(places.iter().rev()) {
         let slot = Slot {
             area: Rect::new(left, area.y, FOOT, area.height),
             name,
-            action: QuickAction::Run(command),
+            action,
         };
         ui.icon_button(slot, icon)?;
     }
