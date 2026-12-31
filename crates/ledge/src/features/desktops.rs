@@ -107,7 +107,12 @@ impl Desktops {
 
     pub fn run(&self, action: DesktopAction) -> Result<()> {
         match action {
+            // The user is there already: every desktop then, to choose another one.
+            DesktopAction::GoTo(id) if self.visits.get().current == Some(id) => {
+                virtual_desktops::open_task_view()
+            }
             DesktopAction::GoTo(id) => virtual_desktops::go_to(id),
+            DesktopAction::CloseCurrent => virtual_desktops::close_current(),
             DesktopAction::Turn(steps) => {
                 let (step, rest) = turn(self.turned.get(), steps);
                 self.turned.set(rest);

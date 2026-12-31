@@ -17,7 +17,7 @@ use super::{
 };
 use crate::ui::{Gesture, Rows, Slot, TextField, TextRole, Ui};
 
-const TITLE: f32 = 32.0;
+const TITLE: f32 = 28.0;
 const CAPTION: f32 = 20.0;
 const HELP: f32 = 40.0;
 const ROW: f32 = 40.0;
@@ -71,7 +71,7 @@ impl SourcesPage {
         downloads: &Downloads,
     ) -> Result<()> {
         let mut rows = Rows::new(area, GAP);
-        ui.text("Sources", rows.row(TITLE), TextRole::Title)?;
+        ui.text("Sources", rows.row(TITLE), TextRole::BodyStrong)?;
         ui.note("Browsers", rows.row(CAPTION), Align::Left)?;
         let registered = downloads.state.borrow().browsers.clone();
         for browser in Browser::ALL {

@@ -17,7 +17,7 @@ const VISIBLE_ROWS: f32 = 3.0;
 const VISIBLE_NOTICES: usize = 2;
 const HINT: &str = "Dentist tomorrow 15:00-16:30";
 const BUTTON: f32 = 120.0;
-const TITLE: f32 = 32.0;
+const TITLE: f32 = 28.0;
 const ROW: f32 = 36.0;
 const FREE: f32 = 20.0;
 
@@ -97,7 +97,7 @@ impl CalendarView {
     ) -> Result<()> {
         let mut rows = Rows::new(area, GAP);
         let title = self.selected.strftime("%A %-d %B").to_string();
-        ui.text(&title, rows.row(TITLE), TextRole::Title)?;
+        ui.text(&title, rows.row(TITLE), TextRole::BodyStrong)?;
         let free = self.planner.agenda().free_on(self.selected, self.now);
         if let Some(line) = describe_day(&free, self.selected, self.now) {
             ui.note(&line, rows.row(FREE), Align::Left)?;

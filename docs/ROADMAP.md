@@ -55,15 +55,15 @@ run. A status above `todo` says nothing more until they have.
 | Bar at the top or at the bottom | 2 | built |
 | + A click on the memory or the processor opens its panel: load, history, busiest programs, end one, open the Task Manager | 2 | built |
 | Temporary pills: call, timer, downloads, message, login code, session to restore | 2 | built |
-| Right-click on a pill opens its menu: what goes with it, hide it, settings | 2 | built |
+| Right-click on a pill opens its menu: what goes with it, hide it, settings, and "Add to the bar" for the modules that are hidden | 2 | built |
 | Steps aside for a full-screen game or video | 2 | built |
 | + Hides when it is not used, and comes back at the edge of the screen | 2 | built |
 | + Light or dark colours for Windows, from the quick settings | 2 | built |
 | Wheel over an app changes the volume of that app only | 2 | built |
 | + Pinned apps, badges, progress, flashing apps, window previews, jump lists | 2 | built (badges and progress come with the tray icons, off until tried; not those of Store apps) |
-| + Middle click for a new instance, file dropped on an icon, Show desktop, menu of the input languages | 2 | built |
+| + Middle click or Shift+click for a new instance, wheel over the language for the next one, right-click on Start for the tools of Windows, file dropped on an icon, Show desktop, menu of the input languages | 2 | built |
 | + Pills reordered from the keyboard | 2 | built |
-| + Virtual desktops as dots: click, wheel, task view, a new desktop | 2 | built |
+| + Virtual desktops as dots: click, wheel, a click on the current one for the task view, a menu to add or close one | 2 | built |
 
 ## Start, search and system
 
@@ -155,7 +155,7 @@ run. A status above `todo` says nothing more until they have.
 | Seventeen original pointers, the user's own given back on exit | 6 | built (the two waiting pointers move) |
 | Gallery: new styles fetched from the repository without a new version, only when it is opened | 6 | built |
 | Each feature has its own switch, all on one page | 1 | built |
-| Shortcuts Win+Alt+N, T, D, M, C, each one can change; F1 shows the keys of a panel | 2 | built |
+| Shortcuts Win+A, N, X, Win+Ctrl+V, Win+Alt+T, D, M, C, each one can change; F1 shows the keys of a panel | 2 | built |
 | + Warning when a shortcut is already taken; settings searched by name; undo | 6 | built |
 
 ## Quality

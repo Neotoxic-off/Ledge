@@ -20,7 +20,7 @@ use crate::{
 };
 
 const WIDTH: f32 = 420.0;
-const PADDING: f32 = 20.0;
+const PADDING: f32 = 16.0;
 const GAP: f32 = 12.0;
 const COVER: f32 = 112.0;
 const COVER_RADIUS: f32 = 10.0;

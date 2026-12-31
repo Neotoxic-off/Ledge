@@ -145,6 +145,7 @@ impl Features {
             timers: Rc::clone(&self.timers),
             preferences: Rc::clone(&self.preferences),
             outbox: Rc::clone(&self.outbox),
+            notifications: Rc::clone(&self.notifications),
         }
     }
 }

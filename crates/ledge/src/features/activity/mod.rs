@@ -15,7 +15,7 @@ use std::{
 
 use ledge_core::text::{CharLimit, sanitize};
 use ledge_win::{
-    desktop,
+    desktop::{self, WindowsTool},
     load::{self, ProcessorTimes},
     programs::{self as running, description, has_icon, is_part_of_windows},
     shell::Waker,
@@ -54,7 +54,7 @@ enum Request {
     Watch,
     Rest,
     End(PathBuf),
-    OpenTaskManager,
+    OpenTool(WindowsTool),
 }
 
 enum Update {
@@ -131,8 +131,8 @@ impl Activity {
         self.worker.request(Request::End(program));
     }
 
-    pub fn open_task_manager(&self) {
-        self.worker.request(Request::OpenTaskManager);
+    pub fn open_tool(&self, tool: WindowsTool) {
+        self.worker.request(Request::OpenTool(tool));
     }
 }
 
@@ -154,8 +154,8 @@ fn work(requests: &Receiver<Request>, reporter: &Reporter<Update>) {
                     return;
                 }
             }
-            Wake::Request(Request::OpenTaskManager) => {
-                if let Err(error) = desktop::open_task_manager() {
+            Wake::Request(Request::OpenTool(tool)) => {
+                if let Err(error) = desktop::open_tool(tool) {
                     eprintln!("ledge: cannot open the Task Manager: {error}");
                 }
                 continue;

@@ -140,7 +140,7 @@ pub struct Features {
     pub spaces: Rc<Spaces>,
     pub session: Rc<Session>,
     pub windows: Windows,
-    start: Rc<Start>,
+    pub start: Rc<Start>,
     planner: Rc<Planner>,
     timers: Rc<Timers>,
     activity: Rc<Activity>,

@@ -75,7 +75,7 @@ impl NotesView {
             (None, Shelf::Notes) => "All notes",
         };
         let text = Rect::new(area.x, area.y, area.width - TITLE, area.height);
-        ui.text(title, text, TextRole::Title)?;
+        ui.text(title, text, TextRole::BodyStrong)?;
         ui.icon(
             DOWN_ICON,
             Rect::new(text.right(), area.y, TITLE, area.height),

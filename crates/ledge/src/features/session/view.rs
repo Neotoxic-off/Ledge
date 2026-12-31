@@ -17,7 +17,7 @@ use crate::{
 
 const WIDTH: f32 = 480.0;
 const PADDING: f32 = 16.0;
-const TITLE: f32 = 32.0;
+const TITLE: f32 = 28.0;
 const CAPTION: f32 = 20.0;
 const GAP: f32 = 8.0;
 const ROW: f32 = 44.0;
@@ -132,7 +132,7 @@ impl View for SessionView {
 
     fn draw(&mut self, ui: &mut Ui<'_, '_, SessionAction>) -> Result<()> {
         let mut rows = Rows::new(self.size().area().inset(PADDING), GAP);
-        ui.text("Last session", rows.row(TITLE), TextRole::Title)?;
+        ui.text("Last session", rows.row(TITLE), TextRole::BodyStrong)?;
         let date = self.offer.saved_at;
         let date = format!("{}, {}", date.strftime("%A %-d %B"), hour(date.time()));
         ui.note(&date, rows.row(CAPTION), Align::Left)?;

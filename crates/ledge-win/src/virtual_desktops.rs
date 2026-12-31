@@ -20,7 +20,7 @@ use windows::{
             Threading::{INFINITE, SetEvent, WaitForMultipleObjects},
         },
         UI::Input::KeyboardAndMouse::{
-            VIRTUAL_KEY, VK_D, VK_LCONTROL, VK_LEFT, VK_LWIN, VK_RIGHT, VK_TAB,
+            VIRTUAL_KEY, VK_D, VK_F4, VK_LCONTROL, VK_LEFT, VK_LWIN, VK_RIGHT, VK_TAB,
         },
     },
     core::{GUID, HSTRING, Owned, PCWSTR},
@@ -203,6 +203,14 @@ fn arrows(steps: i32) -> Vec<VIRTUAL_KEY> {
 /// Fails when an elevated window has the keyboard.
 pub fn add() -> Result<()> {
     press_shortcut(&[VK_LWIN, VK_LCONTROL], &[VK_D])
+}
+
+/// Closes the desktop in use. Its windows go to the one before it.
+///
+/// # Errors
+/// Fails when an elevated window has the keyboard.
+pub fn close_current() -> Result<()> {
+    press_shortcut(&[VK_LWIN, VK_LCONTROL], &[VK_F4])
 }
 
 /// Shows every window and every desktop.

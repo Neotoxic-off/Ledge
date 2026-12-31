@@ -26,9 +26,9 @@ use crate::{
 const WIDTH: f32 = 440.0;
 const HEIGHT: f32 = 640.0;
 const SMALL: f32 = 260.0;
-const PADDING: f32 = 20.0;
+const PADDING: f32 = 16.0;
 const GAP: f32 = 8.0;
-const TITLE: f32 = 30.0;
+const TITLE: f32 = 28.0;
 const LINE: f32 = 20.0;
 const HELP: f32 = 60.0;
 const BUTTON: f32 = 36.0;
@@ -113,7 +113,7 @@ impl PhoneView {
     }
 
     fn draw_empty(&self, ui: &mut Ui<'_, '_, PhoneAction>, rows: &mut Rows) -> Result<()> {
-        ui.text("Phone", rows.row(TITLE), TextRole::Title)?;
+        ui.text("Phone", rows.row(TITLE), TextRole::BodyStrong)?;
         let help = self.problem.as_deref().unwrap_or(
             "No phone is near. Install KDE Connect on it, open it, and put it on the same network as this computer.",
         );
@@ -253,7 +253,7 @@ impl View for PhoneView {
             return self.draw_empty(ui, &mut rows);
         };
         self.draw_header(ui, &mut rows)?;
-        ui.text(&device.name, rows.row(TITLE), TextRole::Title)?;
+        ui.text(&device.name, rows.row(TITLE), TextRole::BodyStrong)?;
         ui.note(&device.status(), rows.row(LINE), Align::Left)?;
         if device.trust == Trust::Unpaired {
             return draw_pairing(ui, &mut rows, device);

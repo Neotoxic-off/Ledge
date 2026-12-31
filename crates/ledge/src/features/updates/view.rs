@@ -17,9 +17,9 @@ use crate::{
 };
 
 const WIDTH: f32 = 420.0;
-const PADDING: f32 = 20.0;
+const PADDING: f32 = 16.0;
 const GAP: f32 = 8.0;
-const TITLE: f32 = 32.0;
+const TITLE: f32 = 28.0;
 const LINE: f32 = 20.0;
 const TEXT: f32 = 60.0;
 const NOTES: f32 = 260.0;
@@ -156,7 +156,7 @@ impl View for UpdatesView {
 
     fn draw(&mut self, ui: &mut Ui<'_, '_, UpdateAction>) -> Result<()> {
         let mut rows = Rows::new(self.size().area().inset(PADDING), GAP);
-        ui.text("Updates", rows.row(TITLE), TextRole::Title)?;
+        ui.text("Updates", rows.row(TITLE), TextRole::BodyStrong)?;
         let running = concat!("You use version ", env!("CARGO_PKG_VERSION"));
         ui.note(running, rows.row(LINE), Align::Left)?;
         let check = [("Check now", UpdateAction::Check)];

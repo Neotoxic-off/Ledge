@@ -20,9 +20,9 @@ use crate::{
 };
 
 const WIDTH: f32 = 400.0;
-const PADDING: f32 = 20.0;
+const PADDING: f32 = 16.0;
 const GAP: f32 = 8.0;
-const TITLE: f32 = 32.0;
+const TITLE: f32 = 28.0;
 const LINE: f32 = 20.0;
 const HELP: f32 = 76.0;
 const ROW: f32 = 40.0;
@@ -179,7 +179,7 @@ impl View for CallView {
 
     fn draw(&mut self, ui: &mut Ui<'_, '_, CallAction>) -> Result<()> {
         let mut rows = Rows::new(self.size().area().inset(PADDING), GAP);
-        ui.text("Discord call", rows.row(TITLE), TextRole::Title)?;
+        ui.text("Discord call", rows.row(TITLE), TextRole::BodyStrong)?;
         if let Some(page) = &mut self.setup {
             return page.draw(ui, rows.rest());
         }

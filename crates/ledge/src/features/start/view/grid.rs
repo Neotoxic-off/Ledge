@@ -22,11 +22,15 @@ impl Layout {
         if !self.has_headers {
             return Vec::new();
         }
-        let all = ("All apps", self.top_of_others() - HEADER);
-        if self.pinned == 0 {
-            return vec![all];
+        let used = ("Often used", self.top_of_others() - HEADER);
+        let mut headers = Vec::new();
+        if self.pinned > 0 {
+            headers.push(("Pinned", 0.0));
         }
-        vec![("Pinned", 0.0), all]
+        if self.count > self.pinned {
+            headers.push(used);
+        }
+        headers
     }
 
     pub fn cell(self, index: usize) -> Rect {
@@ -41,6 +45,9 @@ impl Layout {
 
     pub fn height(self) -> f32 {
         let others = self.count.saturating_sub(self.pinned);
+        if others == 0 && self.pinned > 0 {
+            return self.header() + rows_height(self.pinned);
+        }
         self.top_of_others() + rows_height(others)
     }
 
@@ -85,7 +92,7 @@ mod tests {
             count: 10,
             has_headers: true,
         };
-        assert_eq!(layout.headers(), [("Pinned", 0.0), ("All apps", 212.0)]);
+        assert_eq!(layout.headers(), [("Pinned", 0.0), ("Often used", 212.0)]);
         let corner = |index| (layout.cell(index).x, layout.cell(index).y);
         assert_eq!(corner(0), (0.0, 28.0));
         assert_eq!(corner(7), (0.0, 120.0));

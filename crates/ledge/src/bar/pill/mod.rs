@@ -11,6 +11,7 @@ use ledge_win::{
     Result,
     automation::{Assist, Audience, Frame, NodeId},
     canvas::{Canvas, Heard, Rect},
+    keyboard::is_shift_down,
     monitors::Monitor,
     surface::{Bounds, Button, Compositor, Input, Pose, Surface, SurfaceId},
     tray::TrayButton,
@@ -26,6 +27,7 @@ use super::{
 };
 use crate::{
     desktop::AppKey,
+    features::PanelKind,
     ui::{Attention, Control, Place, Point, Theme, Ui, control_at, control_with_id, tree},
 };
 pub use kind::PillKind;
@@ -299,7 +301,12 @@ impl Pill {
         let pressed = self.pressed.take();
         // The pill may have moved in between: another control must not be used.
         let is_meant = button != Button::Left || pressed == released;
-        on_click(released.filter(|_| is_meant), button)
+        match on_click(released.filter(|_| is_meant), button) {
+            Some(PillAction::ActivateApp(app)) if is_shift_down() => {
+                Some(PillAction::NewInstance(app))
+            }
+            action => action,
+        }
     }
 
     /// Follows the pointer and returns what a click asks for.
@@ -325,6 +332,9 @@ impl Pill {
                 return Some(match self.action_at(point(x, y)) {
                     Some(PillAction::ActivateApp(app)) if has_control => {
                         PillAction::ChangeVolume(app, steps)
+                    }
+                    Some(PillAction::TogglePanel(PanelKind::Languages)) => {
+                        PillAction::TurnLanguage(steps)
                     }
                     _ if self.kind == PillKind::Desktops => {
                         PillAction::Desktops(DesktopAction::Turn(steps))
@@ -455,9 +465,6 @@ fn on_click(action: Option<PillAction>, button: Button) -> Option<PillAction> {
         (Some(PillAction::ActivateApp(index)), Button::Middle) => {
             Some(PillAction::NewInstance(index))
         }
-        (Some(PillAction::Desktops(_)), Button::Right) => {
-            Some(PillAction::Desktops(DesktopAction::OpenTaskView))
-        }
         (_, Button::Right) => Some(PillAction::OpenPillMenu),
         (_, Button::Middle) => None,
     }
@@ -476,8 +483,7 @@ mod tests {
         let menu = Some(PillAction::OpenPillMenu);
         assert_eq!(on_click(Some(PillAction::ToggleTray), Button::Right), menu);
         let on_desktop = |button| on_click(Some(PillAction::Desktops(DesktopAction::Add)), button);
-        let task_view = PillAction::Desktops(DesktopAction::OpenTaskView);
-        assert_eq!(on_desktop(Button::Right), Some(task_view));
+        assert_eq!(on_desktop(Button::Right), menu);
         assert_eq!(on_desktop(Button::Middle), None);
         assert_eq!(on_click(None, Button::Right), menu);
         assert_eq!(on_click(None, Button::Middle), None);

@@ -350,7 +350,7 @@ impl View for SettingsView {
         } else {
             self.section.label()
         };
-        ui.text(name, title, TextRole::Title)?;
+        ui.text(name, title, TextRole::Heading)?;
         let height = area.bottom() - title.bottom();
         self.draw_rows(ui, Rect::new(left, title.bottom(), title.width, height))
     }

@@ -28,6 +28,7 @@ const PLUS_SIZE: f32 = 12.0;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DesktopAction {
     GoTo(DesktopId),
+    CloseCurrent,
     /// The wheel turned; positive steps go up, to the previous desktops.
     Turn(f32),
     Add,

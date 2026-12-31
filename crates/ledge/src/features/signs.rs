@@ -41,6 +41,10 @@ impl Features {
         }
     }
 
+    pub fn turn_language(&self, steps: f32) -> Result<()> {
+        self.languages.turn(steps)
+    }
+
     pub fn use_status(&self, action: StatusAction) -> Result<()> {
         match action {
             StatusAction::ClickTray(key, button) => self.tray.click(key, button),

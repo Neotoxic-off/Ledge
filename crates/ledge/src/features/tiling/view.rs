@@ -23,7 +23,7 @@ use crate::{
 
 const WIDTH: f32 = 440.0;
 const PADDING: f32 = 16.0;
-const TITLE: f32 = 32.0;
+const TITLE: f32 = 28.0;
 const SCREEN_TAB: f32 = 72.0;
 const CELL: f32 = 128.0;
 const CELL_GAP: f32 = 12.0;
@@ -133,7 +133,7 @@ impl TilingView {
     }
 
     fn draw_header(&self, ui: &mut Ui<'_, '_, TilingAction>, row: Rect) -> Result<()> {
-        ui.text("Tiling", row, TextRole::Title)?;
+        ui.text("Tiling", row, TextRole::BodyStrong)?;
         if self.displays.len() < 2 {
             return Ok(());
         }

@@ -14,7 +14,7 @@ use super::{
 };
 use crate::ui::{Gesture, Rows, Slot, TextField, TextRole, Ui};
 
-const TITLE: f32 = 32.0;
+const TITLE: f32 = 28.0;
 const TEXT: f32 = 56.0;
 const CAPTION: f32 = 18.0;
 const FIELD: f32 = 40.0;
@@ -61,7 +61,7 @@ impl ConnectPage {
         state: &MailState,
     ) -> Result<()> {
         let mut rows = Rows::new(area, GAP);
-        ui.text("Connect a mailbox", rows.row(TITLE), TextRole::Title)?;
+        ui.text("Connect a mailbox", rows.row(TITLE), TextRole::BodyStrong)?;
         let next = match &mut self.step {
             Step::Microsoft(page) => return page.draw(ui, &mut rows, state),
             Step::Address => {

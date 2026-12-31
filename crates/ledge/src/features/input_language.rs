@@ -30,6 +30,8 @@ const SETTINGS_PAGE: &str = "ms-settings:regionlanguage";
 #[derive(Default)]
 pub struct InputLanguages {
     has_choice: Cell<bool>,
+    /// What the wheel turned since the last change.
+    turned: Cell<f32>,
 }
 
 impl InputLanguages {
@@ -37,10 +39,37 @@ impl InputLanguages {
         self.has_choice.set(language::installed().len() > 1);
     }
 
+    /// Goes to the next language when the wheel goes down, and to the previous one when it goes up.
+    pub fn turn(&self, steps: f32) -> Result<()> {
+        let total = self.turned.get() + steps;
+        if total.abs() < 1.0 {
+            self.turned.set(total);
+            return Ok(());
+        }
+        self.turned.set(0.0);
+        let installed = language::installed();
+        let (Some(current), Some(window)) = (language::current(), windows_list::foreground())
+        else {
+            return Ok(());
+        };
+        let place = installed.iter().position(|one| *one == current);
+        let chosen = neighbour(place.unwrap_or(0), installed.len(), total < 0.0);
+        match chosen.and_then(|index| installed.get(index)) {
+            Some(following) => language::switch(window, following),
+            None => Ok(()),
+        }
+    }
+
     /// `None` when only one is installed.
     pub fn current(&self) -> Option<InputLanguage> {
         self.has_choice.get().then(language::current).flatten()
     }
+}
+
+/// The place after this one or before it, around the ends of the list.
+fn neighbour(place: usize, count: usize, goes_on: bool) -> Option<usize> {
+    let step = if goes_on { 1 } else { count.checked_sub(1)? };
+    (place + step).checked_rem(count)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,5 +167,19 @@ impl View for LanguagesView {
             LanguageAction::OpenSettings => self.quick.run(Command::Open(SETTINGS_PAGE)),
         }
         Response::Close
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wheel_goes_around_the_languages() {
+        assert_eq!(neighbour(0, 3, true), Some(1));
+        assert_eq!(neighbour(2, 3, true), Some(0));
+        assert_eq!(neighbour(0, 3, false), Some(2));
+        assert_eq!(neighbour(0, 0, true), None);
+        assert_eq!(neighbour(0, 0, false), None);
     }
 }

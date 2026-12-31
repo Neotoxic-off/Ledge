@@ -28,8 +28,8 @@ use crate::{
 };
 
 const WIDTH: f32 = 400.0;
-const PADDING: f32 = 20.0;
-const TITLE: f32 = 36.0;
+const PADDING: f32 = 16.0;
+const TITLE: f32 = 28.0;
 const STYLES_HEIGHT: f32 = 7.0 * (STYLE_ROW + GAP);
 const CAPTION: f32 = 24.0;
 const SWATCH: f32 = 32.0;
@@ -206,7 +206,7 @@ impl View for LookView {
             Page::Look => ("Look", "More styles", LookAction::OpenGallery),
             Page::Gallery => ("More styles", "Back", LookAction::CloseGallery),
         };
-        ui.text(title, rows.row(TITLE), TextRole::Title)?;
+        ui.text(title, rows.row(TITLE), TextRole::BodyStrong)?;
         match self.page {
             Page::Look => self.draw_look(ui, &mut rows)?,
             Page::Gallery => {

@@ -18,13 +18,13 @@ use crate::{
 };
 use grid::{COLUMNS, HEADER, Layout, is_visible, moved};
 
-const PADDING: f32 = 20.0;
+const PADDING: f32 = 16.0;
 const FIELD: f32 = 48.0;
 const FIELD_GAP: f32 = 12.0;
-const SIZE: PanelSize = PanelSize {
-    width: 740.0,
-    height: 532.0,
-};
+const WIDTH: f32 = 740.0;
+/// Room for the apps: a few of them, or results that scroll.
+const SHORTEST: f32 = 212.0;
+const TALLEST: f32 = 424.0;
 const ICON: f32 = 48.0;
 const ICON_TOP: f32 = 12.0;
 const NAME_TOP: f32 = 64.0;
@@ -55,6 +55,8 @@ pub struct StartView {
     /// The pinned apps first, or the results from the best one.
     shown: Vec<App>,
     pinned: usize,
+    /// How tall the list is.
+    room: f32,
     selected: usize,
     list: Scroll,
     revision: u32,
@@ -67,6 +69,7 @@ impl StartView {
             query: TextField::default(),
             shown: Vec::new(),
             pinned: 0,
+            room: SHORTEST,
             selected: 0,
             list: Scroll::default(),
             revision: start.revision(),
@@ -80,13 +83,15 @@ impl StartView {
         self.query.text().trim().is_empty()
     }
 
-    /// Shows the apps that match, or all of them.
+    /// Shows the apps that match, or those at hand.
     fn read(&mut self) {
         if self.is_home() {
             let (pinned, others) = self.start.home();
             self.pinned = pinned.len();
             self.shown = pinned;
             self.shown.extend(others);
+            // It stays while the user types: the panel does not jump at each letter.
+            self.room = self.layout().height().clamp(SHORTEST, TALLEST);
         } else {
             self.pinned = 0;
             self.shown = self.start.search(self.query.text().trim(), MAX_RESULTS);
@@ -216,7 +221,10 @@ impl View for StartView {
     }
 
     fn size(&self) -> PanelSize {
-        SIZE
+        PanelSize {
+            width: WIDTH,
+            height: 2.0 * PADDING + self.room + FIELD_GAP + FIELD,
+        }
     }
 
     fn keys(&self) -> &'static [KeyHint] {
@@ -224,7 +232,7 @@ impl View for StartView {
     }
 
     fn draw(&mut self, ui: &mut Ui<'_, '_, StartAction>) -> Result<()> {
-        let area = SIZE.area().inset(PADDING);
+        let area = self.size().area().inset(PADDING);
         let field = Rect::new(area.x, area.bottom() - FIELD, area.width, FIELD);
         // Drawn first: the first control has the keyboard when the panel opens.
         ui.styled_field(

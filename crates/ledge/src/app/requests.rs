@@ -33,7 +33,12 @@ impl App {
             BarRequest::NewInstance(app) => apps.launch(&app),
             BarRequest::ChangeVolume(app, steps) => apps.change_volume(&app, steps),
             BarRequest::TurnVolume(steps) => self.features.turn_volume(steps),
+            BarRequest::TurnLanguage(steps) => {
+                let turned = self.features.turn_language(steps);
+                return turned.context("cannot change the language of the keyboard");
+            }
             BarRequest::OpenFiles(app, files) => apps.open_files(&app, files),
+            BarRequest::PinFiles(files) => self.features.start.pin_files(&files),
             BarRequest::BringForward(app) => {
                 if let Some(&window) = app.windows.first() {
                     // No flight: the user holds files.
@@ -74,7 +79,7 @@ impl App {
         self.open_menu((PanelKind::AppMenu, view), |bar| bar.icon_origin(&key))
     }
 
-    fn open_pill_menu(&mut self, pill: PillKind) -> anyhow::Result<()> {
+    pub(super) fn open_pill_menu(&mut self, pill: PillKind) -> anyhow::Result<()> {
         let is_other = self.menu_pill.replace(pill) != Some(pill);
         if !is_other && self.panels.toggle(PanelKind::PillMenu) {
             return Ok(());

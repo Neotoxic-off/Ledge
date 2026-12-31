@@ -6,7 +6,7 @@ back whenever Ledge stops, even after a crash.
 
 ## What it does
 
-- **Apps**: pinned and open apps with live previews, their volume under the wheel, and Start: a grid of every app.
+- **Apps**: pinned and open apps with live previews, their volume under the wheel, and Start: the pinned and most used apps, a search for the others.
 - **Tools in the bar**: notes, calendar, your day, timer, calculator, mail, spaces and more. You choose which, and
   their order.
 - **Windows**: a carousel for Alt+Tab, automatic tiling in a spiral, a border around the active window, spaces that open

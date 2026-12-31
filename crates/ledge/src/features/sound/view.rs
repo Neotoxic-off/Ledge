@@ -14,14 +14,14 @@ use crate::{
     ui::{Gesture, Point, Rows, Scroll, Slot, TextRole, Ui},
 };
 
-const WIDTH: f32 = 400.0;
-const PADDING: f32 = 20.0;
-const TITLE: f32 = 40.0;
+const WIDTH: f32 = 340.0;
+const PADDING: f32 = 16.0;
+const TITLE: f32 = 28.0;
 const CAPTION: f32 = 24.0;
-const ROW: f32 = 56.0;
-const DEVICE_ROW: f32 = 44.0;
+const ROW: f32 = 44.0;
+const DEVICE_ROW: f32 = 36.0;
 const GAP: f32 = 2.0;
-const BUTTON: f32 = 40.0;
+const BUTTON: f32 = 36.0;
 const LABEL_INSET: f32 = 12.0;
 /// The list scrolls beyond this height.
 const MAX_LIST: f32 = 560.0;
@@ -84,7 +84,7 @@ impl View for SoundView {
 
     fn draw(&mut self, ui: &mut Ui<'_, '_, SoundAction>) -> Result<()> {
         let mut rows = Rows::new(self.size().area().inset(PADDING), 0.0);
-        ui.text("Sound", rows.row(TITLE), TextRole::Title)?;
+        ui.text("Sound", rows.row(TITLE), TextRole::BodyStrong)?;
         let height = self.list_height();
         let state = &self.state;
         ui.scrolled(rows.rest(), height, &mut self.scroll, |ui, content| {

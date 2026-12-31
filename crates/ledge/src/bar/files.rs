@@ -64,7 +64,10 @@ impl Bar {
                     let app = self.point_files(Some((x, y)));
                     self.point_files(None);
                     self.files.over.point(None, now);
-                    return app.map(|app| BarRequest::OpenFiles(app, files));
+                    return Some(match app {
+                        Some(app) => BarRequest::OpenFiles(app, files),
+                        None => BarRequest::PinFiles(files),
+                    });
                 }
             }
         }

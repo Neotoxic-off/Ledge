@@ -160,6 +160,11 @@ impl App {
                 {
                     self.show_panel(panel, pill_of(panel))?;
                 }
+                Request::UseDesktops(action) => self
+                    .features
+                    .desktops
+                    .run(action)
+                    .context("cannot use the desktops")?,
                 Request::Open(_) | Request::Show(_) => {}
             }
         }

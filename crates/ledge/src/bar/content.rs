@@ -59,6 +59,7 @@ pub enum PillAction {
     OpenPillMenu,
     /// The wheel turned; positive steps go up.
     TurnVolume(f32),
+    TurnLanguage(f32),
     /// The wheel turned over an application with Ctrl.
     ChangeVolume(usize, f32),
     CopyCode,

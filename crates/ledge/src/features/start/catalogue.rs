@@ -41,6 +41,18 @@ fn is_app(app: &App) -> bool {
     !is_page && !is_document
 }
 
+/// Two rows of the grid.
+const MOST_USED: usize = 14;
+
+/// The apps that the user opened here most often, the first one above.
+pub fn most_used<'a>(apps: impl Iterator<Item = &'a App>, uses: &Uses) -> Vec<App> {
+    let opened = |app: &App| uses.get(&key_of(app)).copied().unwrap_or(0);
+    let mut chosen: Vec<&App> = apps.filter(|app| opened(app) > 0).collect();
+    chosen.sort_by_key(|app| std::cmp::Reverse(opened(app)));
+    chosen.truncate(MOST_USED);
+    chosen.into_iter().cloned().collect()
+}
+
 /// Names ready to be searched, with their apps, in alphabetical order.
 #[derive(Default)]
 pub struct Catalogue {
@@ -90,6 +102,14 @@ mod tests {
 
     fn names(apps: &[App]) -> Vec<String> {
         apps.iter().map(name_of).collect()
+    }
+
+    #[test]
+    fn only_the_apps_that_were_opened_are_at_hand() {
+        let uses = Uses::from([("pages.exe".to_owned(), 60), ("paint.exe".to_owned(), 90)]);
+        let apps = [app("Pages"), app("Notepad"), app("Paint")];
+        assert_eq!(most_used(apps.iter(), &uses), [app("Paint"), app("Pages")]);
+        assert_eq!(most_used(apps.iter(), &Uses::default()), []);
     }
 
     #[test]

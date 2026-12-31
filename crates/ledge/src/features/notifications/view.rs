@@ -16,7 +16,7 @@ use crate::{
 
 const WIDTH: f32 = 400.0;
 const PADDING: f32 = 16.0;
-const TITLE: f32 = 40.0;
+const TITLE: f32 = 28.0;
 const TOGGLE: f32 = 40.0;
 const GROUP: f32 = 28.0;
 const ROW: f32 = 80.0;
@@ -153,7 +153,7 @@ impl View for NotificationsView {
 
     fn draw(&mut self, ui: &mut Ui<'_, '_, NoticeAction>) -> Result<()> {
         let mut rows = Rows::new(self.size().area().inset(PADDING), GAP);
-        ui.text("Notifications", rows.row(TITLE), TextRole::Title)?;
+        ui.text("Notifications", rows.row(TITLE), TextRole::BodyStrong)?;
         let quiet = Slot {
             area: rows.row(TOGGLE),
             name: "Do not disturb",

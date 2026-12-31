@@ -22,6 +22,7 @@ use crate::{
             Editor, EditorAction, Planner, RowActions, describe, describe_next, draw_delete,
             draw_deleted, draw_item, draw_notice, understand, untimed_on,
         },
+        notifications::{Notice, Notifications},
         outbox::{Outbox, Request},
         timer::Timers,
     },
@@ -69,6 +70,7 @@ pub struct DaySources {
     pub timers: Rc<Timers>,
     pub preferences: Rc<Preferences>,
     pub outbox: Rc<Outbox>,
+    pub notifications: Rc<Notifications>,
 }
 
 pub struct DayView {
@@ -79,6 +81,8 @@ pub struct DayView {
     editor: Editor,
     /// Something was deleted here, and can come back.
     has_removed: bool,
+    /// How many notifications wait, and the title of the last one.
+    messages: Option<String>,
     revision: u32,
 }
 
@@ -88,6 +92,7 @@ impl DayView {
             revision: sources.planner.revision(),
             editor: Editor::new(Rc::clone(&sources.planner)),
             has_removed: false,
+            messages: describe_messages(&sources.notifications.notices()),
             sources,
             now,
             list: Scroll::default(),
@@ -127,6 +132,25 @@ impl DayView {
         (self.next(), tasks)
     }
 
+    /// What waits in another panel.
+    fn draw_links(&self, ui: &mut Ui<'_, '_, DayAction>, rows: &mut Rows) -> Result<()> {
+        if let Some(name) = &self.messages {
+            ui.button(Slot {
+                area: rows.row(ROW),
+                name,
+                action: DayAction::Open(PanelKind::Notifications),
+            })?;
+        }
+        if let Some(left) = self.sources.timers.remaining() {
+            ui.button(Slot {
+                area: rows.row(ROW),
+                name: &format!("Timer: {} left", format_remaining(left)),
+                action: DayAction::Open(PanelKind::Timer),
+            })?;
+        }
+        Ok(())
+    }
+
     /// As tall as what the panel tells.
     fn height(&self) -> f32 {
         if self.editor.is_open() {
@@ -136,7 +160,10 @@ impl DayView {
         let notices = planner.notices().len().min(VISIBLE_NOTICES);
         let timer = usize::from(self.sources.timers.remaining().is_some());
         let mut height = 2.0 * PADDING + HEAD;
-        height += (0..notices + timer).map(|_| GAP + ROW).sum::<f32>();
+        let messages = usize::from(self.messages.is_some());
+        height += (0..notices + timer + messages)
+            .map(|_| GAP + ROW)
+            .sum::<f32>();
         if self.has_calendar() {
             height += GAP + WEEK + GAP + FIELD;
             if notices == 0 && describe_next(&planner.agenda(), self.now).is_some() {
@@ -257,13 +284,7 @@ impl View for DayView {
         for notice in notices.iter().rev().take(VISIBLE_NOTICES) {
             draw_notice(ui, rows.row(ROW), notice, DayAction::Dismiss(notice.id))?;
         }
-        if let Some(left) = self.sources.timers.remaining() {
-            ui.button(Slot {
-                area: rows.row(ROW),
-                name: &format!("Timer: {} left", format_remaining(left)),
-                action: DayAction::Open(PanelKind::Timer),
-            })?;
-        }
+        self.draw_links(ui, &mut rows)?;
         let rest = rows.rest();
         if !self.has_calendar() {
             return self.draw_list(ui, rest);
@@ -347,11 +368,21 @@ impl View for DayView {
         let revision = self.sources.planner.revision();
         let is_same_minute = (now.date(), now.hour(), now.minute())
             == (self.now.date(), self.now.hour(), self.now.minute());
-        let has_changed = revision != self.revision || !is_same_minute;
+        let messages = describe_messages(&self.sources.notifications.notices());
+        let has_changed = revision != self.revision || !is_same_minute || messages != self.messages;
+        self.messages = messages;
         self.now = now;
         self.revision = revision;
         has_changed || self.sources.timers.remaining().is_some()
     }
+}
+
+fn describe_messages(notices: &[Notice]) -> Option<String> {
+    let latest = notices.iter().max_by_key(|notice| notice.time)?;
+    Some(match notices.len() {
+        1 => format!("Notification: {}", latest.title),
+        count => format!("{count} notifications: {}", latest.title),
+    })
 }
 
 fn draw_timed(
@@ -371,4 +402,40 @@ fn draw_timed(
     let title = Rect::new(place.right(), row.y, delete.x - place.right(), row.height);
     ui.text(&item.title, title, TextRole::Label)?;
     draw_delete(ui, delete, &item.title, DayAction::Remove(id))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, SystemTime};
+
+    use ledge_win::notifications::ToastId;
+
+    use super::*;
+
+    fn notice(title: &str, seconds: u64) -> Notice {
+        Notice {
+            id: ToastId(1),
+            app_name: "Chat".to_owned(),
+            app: None,
+            title: title.to_owned(),
+            body: String::new(),
+            time: SystemTime::UNIX_EPOCH + Duration::from_secs(seconds),
+            code: None,
+        }
+    }
+
+    #[test]
+    fn the_line_of_the_notifications_tells_the_newest() {
+        assert_eq!(describe_messages(&[]), None);
+        let one = [notice("Lunch?", 9)];
+        assert_eq!(
+            describe_messages(&one).as_deref(),
+            Some("Notification: Lunch?")
+        );
+        let two = [notice("Lunch?", 9), notice("Hello", 3)];
+        assert_eq!(
+            describe_messages(&two).as_deref(),
+            Some("2 notifications: Lunch?")
+        );
+    }
 }

@@ -13,7 +13,7 @@ use super::{
 };
 use crate::ui::{Rows, Slot, TextRole, Ui};
 
-const TITLE: f32 = 32.0;
+const TITLE: f32 = 28.0;
 const ROW: f32 = 44.0;
 const REMOVE: f32 = 96.0;
 const BUTTON: f32 = 40.0;
@@ -22,7 +22,7 @@ const GAP: f32 = 8.0;
 
 pub fn draw(ui: &mut Ui<'_, '_, MailAction>, area: Rect, mail: &Mail) -> Result<()> {
     let mut rows = Rows::new(area, GAP);
-    ui.text("Mailboxes", rows.row(TITLE), TextRole::Title)?;
+    ui.text("Mailboxes", rows.row(TITLE), TextRole::BodyStrong)?;
     let settings = mail.settings.get();
     for (index, account) in settings.accounts.iter().enumerate() {
         draw_account(ui, rows.row(ROW), index, account)?;

@@ -7,7 +7,8 @@ mod worker;
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, hash_map::Entry},
-    path::Path,
+    ffi::OsStr,
+    path::{Path, PathBuf},
     rc::Rc,
 };
 
@@ -15,6 +16,7 @@ use ledge_core::{
     identity,
     store::{load_json, save_json},
     switch::Switch,
+    text::fold,
 };
 use ledge_win::{
     apps::{App, Icon},
@@ -24,7 +26,7 @@ use ledge_win::{
 
 use super::document::Document;
 use crate::{preferences::Preferences, worker::Worker};
-use catalogue::{Catalogue, Uses, key_of};
+use catalogue::{Catalogue, Uses, key_of, most_used};
 pub use view::StartView;
 use worker::{FoundIcon, ShellRequest, serve_icons, serve_shell};
 
@@ -129,7 +131,7 @@ impl Start {
         self.catalogue.borrow().search(query, limit)
     }
 
-    /// The pinned apps in the order of the user, then the others.
+    /// The pinned apps in the order of the user, then those that are used most. The search finds the others.
     fn home(&self) -> (Vec<App>, Vec<App>) {
         let catalogue = self.catalogue.borrow();
         let preferences = self.preferences.get();
@@ -145,8 +147,25 @@ impl Start {
             .cloned()
             .collect();
         let others = catalogue.all().iter().filter(|app| !pinned.contains(app));
-        let others = others.cloned().collect();
-        (pinned, others)
+        let used = most_used(others, &self.uses.borrow());
+        (pinned, used)
+    }
+
+    /// Pins the installed apps that these programs or shortcuts start.
+    pub fn pin_files(&self, files: &[PathBuf]) {
+        let apps = self.apps.borrow();
+        let found: Vec<identity::AppId> = files
+            .iter()
+            .filter_map(|file| apps.iter().find(|app| is_started_by(app, file)))
+            .map(id_of)
+            .collect();
+        self.preferences.change(|settings| {
+            for id in found {
+                if !settings.pinned_apps.iter().any(|pin| pin.is_same_app(&id)) {
+                    settings.pinned_apps.push(id);
+                }
+            }
+        });
     }
 
     fn toggle_pin(&self, app: &App) {
@@ -189,6 +208,43 @@ impl Start {
     }
 }
 
+/// A program is told by its path, and a shortcut by its name, which is the one of the app.
+fn is_started_by(app: &App, file: &Path) -> bool {
+    let is_shortcut = file
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("lnk"));
+    if is_shortcut {
+        let name = file.file_stem().and_then(OsStr::to_str);
+        return name.is_some_and(|name| fold(name) == fold(&app.name));
+    }
+    let lower = |path: &Path| path.to_string_lossy().to_lowercase();
+    app.program
+        .as_deref()
+        .is_some_and(|program| lower(program) == lower(file))
+}
+
 fn id_of(app: &App) -> identity::AppId {
     identity::AppId(app.id.0.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use ledge_win::apps::AppId;
+
+    use super::*;
+
+    #[test]
+    fn a_dropped_program_or_shortcut_is_matched_to_its_app() {
+        let app = App {
+            id: AppId("Vendor.Pages".to_owned()),
+            name: "Pages".to_owned(),
+            program: Some(PathBuf::from(r"C:\Pages\pages.exe")),
+        };
+        for file in [r"C:\Users\Public\pages.LNK", r"c:\pages\Pages.exe"] {
+            assert!(is_started_by(&app, Path::new(file)), "{file}");
+        }
+        for file in [r"C:\Other\pages.exe", r"C:\Paint.lnk", r"C:\Pages.txt"] {
+            assert!(!is_started_by(&app, Path::new(file)), "{file}");
+        }
+    }
 }

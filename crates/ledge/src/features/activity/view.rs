@@ -10,6 +10,7 @@ use ledge_core::identity::AppId;
 use ledge_win::{
     Result,
     canvas::{Align, Rect},
+    desktop::WindowsTool,
     surface::{Key, KeyPress},
 };
 
@@ -146,7 +147,7 @@ impl View for ActivityView {
             ActivityAction::End(row) => self.end(row),
             ActivityAction::Keep => self.shown.asked = None,
             ActivityAction::OpenTaskManager => {
-                self.activity.open_task_manager();
+                self.activity.open_tool(WindowsTool::TaskManager);
                 return Response::Close;
             }
         }

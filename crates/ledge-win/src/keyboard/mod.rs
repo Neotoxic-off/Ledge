@@ -8,7 +8,7 @@ use std::ops::BitOr;
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, VIRTUAL_KEY,
-    VK_MENU, VK_TAB,
+    VK_MENU, VK_SHIFT, VK_TAB,
 };
 
 pub use hook::KeyboardHook;
@@ -77,6 +77,12 @@ pub struct Combination {
 #[must_use]
 pub fn is_alt_held() -> bool {
     is_down(VK_MENU)
+}
+
+/// Whether the user holds Shift.
+#[must_use]
+pub fn is_shift_down() -> bool {
+    is_down(VK_SHIFT)
 }
 
 pub(crate) fn is_down(key: VIRTUAL_KEY) -> bool {

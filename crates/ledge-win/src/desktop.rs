@@ -6,7 +6,7 @@ use windows::Win32::UI::{
         KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LSHIFT,
         VK_LWIN, VK_RCONTROL, VK_RIGHT, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_S,
     },
-    Shell::{FOLDERID_System, IShellDispatch4, Shell},
+    Shell::{FOLDERID_LocalAppData, FOLDERID_System, IShellDispatch4, Shell},
 };
 
 use crate::{
@@ -16,6 +16,9 @@ use crate::{
     interop::{create_object, last_error},
     keyboard::{OWN_INPUT, UNASSIGNED_KEY, is_down},
 };
+
+const TERMINAL: &str = r"Microsoft\WindowsApps\wt.exe";
+const POWERSHELL: &str = r"WindowsPowerShell\v1.0\powershell.exe";
 
 /// Uncovers the desktop, or brings the windows back.
 ///
@@ -27,10 +30,35 @@ pub fn toggle() -> Result<()> {
     Ok(unsafe { shell.ToggleDesktop() }?)
 }
 
+/// The programs of Windows that look after the PC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowsTool {
+    TaskManager,
+    Terminal,
+    DeviceManager,
+    DiskManagement,
+    Settings,
+}
+
 /// # Errors
 /// Fails when Windows does not start it.
-pub fn open_task_manager() -> Result<()> {
-    let program = known_folder(&FOLDERID_System)?.join("Taskmgr.exe");
+pub fn open_tool(tool: WindowsTool) -> Result<()> {
+    let system = known_folder(&FOLDERID_System)?;
+    let program = match tool {
+        WindowsTool::TaskManager => system.join("Taskmgr.exe"),
+        WindowsTool::DeviceManager => system.join("devmgmt.msc"),
+        WindowsTool::DiskManagement => system.join("diskmgmt.msc"),
+        WindowsTool::Terminal => {
+            let terminal = known_folder(&FOLDERID_LocalAppData)?.join(TERMINAL);
+            // The alias of an app is not a file that can be followed: only its presence is asked.
+            if terminal.symlink_metadata().is_ok() {
+                terminal
+            } else {
+                system.join(POWERSHELL)
+            }
+        }
+        WindowsTool::Settings => return launch(LaunchTarget::Link("ms-settings:")),
+    };
     launch(LaunchTarget::File {
         path: &program,
         arguments: &[],

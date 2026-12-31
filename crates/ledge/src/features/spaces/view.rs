@@ -20,7 +20,7 @@ use crate::{
 pub const WIDTH: f32 = 520.0;
 pub const PADDING: f32 = 16.0;
 pub const GAP: f32 = 8.0;
-pub const TITLE: f32 = 36.0;
+pub const TITLE: f32 = 28.0;
 pub const BUTTON: f32 = 44.0;
 const ROW: f32 = 72.0;
 const VISIBLE_ROWS: f32 = 8.0;
@@ -125,7 +125,7 @@ impl SpacesView {
 
     fn draw_list(&mut self, ui: &mut Ui<'_, '_, SpacesAction>, area: Rect) -> Result<()> {
         let mut rows = Rows::new(area, GAP);
-        ui.text("Spaces", rows.row(TITLE), TextRole::Title)?;
+        ui.text("Spaces", rows.row(TITLE), TextRole::BodyStrong)?;
         let height = self.list_height();
         let list = rows.row(height.min(VISIBLE_ROWS * (ROW + GAP)));
         let (shown, icons) = (&self.shown, &self.icons);

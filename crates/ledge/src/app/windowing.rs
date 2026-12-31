@@ -32,6 +32,7 @@ impl App {
 
     fn run_command(&mut self, command: Command) -> anyhow::Result<()> {
         match command {
+            Command::Panel(PanelKind::PillMenu) => self.open_pill_menu(PillKind::Apps)?,
             Command::Panel(kind) => self.toggle_panel(kind, pill_of(kind))?,
             Command::Tile(command) => self.features.windows.tiling.run(command),
             Command::Desktop(command) => self.features.desktops.obey(command)?,

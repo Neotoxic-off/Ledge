@@ -30,9 +30,12 @@ pub enum BarRequest {
     OpenPillMenu(PillKind),
     /// The wheel turned; positive steps go up.
     TurnVolume(f32),
+    TurnLanguage(f32),
     /// The wheel turned over an app with Ctrl.
     ChangeVolume(BarApp, f32),
     OpenFiles(BarApp, Vec<PathBuf>),
+    /// Programs or shortcuts were dropped between the apps.
+    PinFiles(Vec<PathBuf>),
     /// Files wait over the icon of an app.
     BringForward(BarApp),
     ShowWindow(WindowId),
@@ -149,6 +152,7 @@ impl Bar {
                 .app_number(index)
                 .map(|app| BarRequest::ChangeVolume(app, steps)),
             PillAction::TurnVolume(steps) => Some(BarRequest::TurnVolume(steps)),
+            PillAction::TurnLanguage(steps) => Some(BarRequest::TurnLanguage(steps)),
             PillAction::ToggleTray => {
                 self.is_tray_open = !self.is_tray_open;
                 None

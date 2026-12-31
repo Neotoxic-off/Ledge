@@ -19,8 +19,8 @@ const SIZE: PanelSize = PanelSize {
     width: 400.0,
     height: 408.0,
 };
-const PADDING: f32 = 20.0;
-const TITLE: f32 = 36.0;
+const PADDING: f32 = 16.0;
+const TITLE: f32 = 28.0;
 const GAP: f32 = 8.0;
 const CARD: f32 = 88.0;
 const INSET: f32 = 12.0;
@@ -63,7 +63,7 @@ impl View for AiUsageView {
 
     fn draw(&mut self, ui: &mut Ui<'_, '_, AiUsageAction>) -> Result<()> {
         let mut rows = Rows::new(SIZE.area().inset(PADDING), 0.0);
-        ui.text("Claude Code", rows.row(TITLE), TextRole::Title)?;
+        ui.text("Claude Code", rows.row(TITLE), TextRole::BodyStrong)?;
         let table = rows.row(2.0 * (CARD + GAP) + 3.0 * (LINE + GAP));
         match self.usage.reading() {
             Some(Some(report)) => draw_report(ui, table, &report)?,

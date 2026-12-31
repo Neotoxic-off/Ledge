@@ -118,6 +118,7 @@ const fn panel_of(action: Action) -> Option<PanelKind> {
         Action::QuickSettings => PanelKind::QuickSettings,
         Action::Sound => PanelKind::Sound,
         Action::Power => PanelKind::Power,
+        Action::WindowsTools => PanelKind::PillMenu,
         Action::YourDay => PanelKind::YourDay,
         Action::AiUsage => PanelKind::AiUsage,
         Action::Notifications => PanelKind::Notifications,

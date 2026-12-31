@@ -26,9 +26,9 @@ use crate::{
 const LIST_WIDTH: f32 = 440.0;
 const WIDE: f32 = 920.0;
 const HEIGHT: f32 = 600.0;
-const PADDING: f32 = 20.0;
+const PADDING: f32 = 16.0;
 const GAP: f32 = 8.0;
-const TITLE: f32 = 32.0;
+const TITLE: f32 = 28.0;
 const ICON: f32 = 36.0;
 const BUTTON: f32 = 40.0;
 const TEXT: f32 = 60.0;
@@ -303,7 +303,7 @@ fn microsoft_page(address: MailAddress, mail: &Mail) -> Page {
 }
 
 fn draw_header(ui: &mut Ui<'_, '_, MailAction>, row: Rect) -> Result<()> {
-    ui.text("Mail", row, TextRole::Title)?;
+    ui.text("Mail", row, TextRole::BodyStrong)?;
     let accounts = Rect::new(row.right() - ICON, row.y, ICON, row.height);
     let reload = Rect::new(accounts.x - ICON - GAP, row.y, ICON, row.height);
     let slot = |area, name, action| Slot { area, name, action };

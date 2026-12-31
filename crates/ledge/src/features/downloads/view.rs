@@ -23,9 +23,9 @@ use crate::{
 };
 
 pub const WIDTH: f32 = 420.0;
-pub const PADDING: f32 = 20.0;
+pub const PADDING: f32 = 16.0;
 pub const GAP: f32 = 8.0;
-const TITLE: f32 = 32.0;
+const TITLE: f32 = 28.0;
 const VISIBLE_ROWS: usize = 7;
 const BUTTON: f32 = 40.0;
 const EMPTY: f32 = 60.0;
@@ -76,7 +76,7 @@ impl DownloadsView {
 
     fn draw_list(&mut self, ui: &mut Ui<'_, '_, DownloadAction>) -> Result<()> {
         let mut rows = Rows::new(self.size().area().inset(PADDING), GAP);
-        ui.text("Downloads", rows.row(TITLE), TextRole::Title)?;
+        ui.text("Downloads", rows.row(TITLE), TextRole::BodyStrong)?;
         let state = self.downloads.state.borrow();
         let ids = state.rows.iter().map(|row| row.download.id.clone());
         self.drawn = ids.collect();
