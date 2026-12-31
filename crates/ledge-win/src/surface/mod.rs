@@ -1,6 +1,9 @@
 //! A borderless window drawn through `DirectComposition`.
 
+mod file_drag;
+mod glass;
 mod input;
+mod keys;
 
 use std::rc::Rc;
 
@@ -10,28 +13,38 @@ use windows::{
         Graphics::{
             Direct2D::ID2D1DeviceContext,
             DirectComposition::{
-                DCompositionCreateDevice2, IDCompositionDesktopDevice, IDCompositionRectangleClip,
-                IDCompositionSurface, IDCompositionTarget, IDCompositionVisual2,
+                DCompositionCreateDevice2, DCompositionWaitForCompositorClock,
+                IDCompositionDesktopDevice, IDCompositionRectangleClip, IDCompositionSurface,
+                IDCompositionTarget, IDCompositionVisual, IDCompositionVisual3,
             },
             Dxgi::Common::{DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM},
         },
         System::LibraryLoader::GetModuleHandleW,
         UI::WindowsAndMessaging::{
-            CreateWindowExW, DestroyWindow, HWND_TOPMOST, SW_HIDE, SW_SHOWNOACTIVATE,
-            SWP_NOACTIVATE, SWP_NOOWNERZORDER, SetForegroundWindow, SetWindowPos, ShowWindow,
-            WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+            CreateWindowExW, DestroyWindow, GetCursorPos, HWND_TOPMOST, SW_HIDE, SW_SHOWNOACTIVATE,
+            SWP_NOACTIVATE, SWP_NOOWNERZORDER, SetWindowPos, ShowWindow, WS_EX_NOACTIVATE,
+            WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
         },
     },
-    core::HSTRING,
+    core::{HSTRING, Interface},
 };
+use windows_numerics::Matrix3x2;
 
 use crate::{
     Result,
+    automation::{self, Audience},
     canvas::{Canvas, Painter, Rect, TextSize, TextStyle},
+    windows_list::{self, WindowId},
 };
 
+pub use file_drag::FileDrag;
+use glass::{Glass, Glazier};
 pub use input::{Button, Input, SurfaceId};
 use input::{WINDOW_CLASS, register_class};
+pub use keys::{Key, KeyPress};
+
+/// Covers a screen that is turned off, which shows no frame.
+const FRAME_TIMEOUT_MS: u32 = 100;
 
 /// Screen rectangle in real pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -42,10 +55,38 @@ pub struct Bounds {
     pub height: u32,
 }
 
+/// How a surface is shown as a whole, for example while it appears.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pose {
+    /// 1 is the real size.
+    pub scale: f32,
+    /// The point that stays in place, from the top left corner of the surface.
+    pub anchor: (f32, f32),
+    pub opacity: f32,
+}
+
+/// Waits until the screen shows its next frame. It works on any thread.
+pub fn wait_for_frame() {
+    // SAFETY: no handle is passed.
+    unsafe { DCompositionWaitForCompositorClock(None, FRAME_TIMEOUT_MS) };
+}
+
+/// Where the pointer is, in real pixels.
+///
+/// # Errors
+/// Fails while Windows shows its own secure screen.
+pub fn pointer_position() -> Result<(i32, i32)> {
+    let mut position = POINT::default();
+    // SAFETY: `position` outlives the call, which only writes to it.
+    unsafe { GetCursorPos(&raw mut position) }?;
+    Ok((position.x, position.y))
+}
+
 /// Creates surfaces that share one painter.
 pub struct Compositor {
     painter: Rc<Painter>,
     device: IDCompositionDesktopDevice,
+    glazier: Rc<Glazier>,
 }
 
 impl Compositor {
@@ -55,7 +96,11 @@ impl Compositor {
         // SAFETY: the painter's Direct2D device is live.
         let device = unsafe { DCompositionCreateDevice2(&painter.d2d) }?;
         register_class()?;
-        Ok(Self { painter, device })
+        Ok(Self {
+            painter,
+            device,
+            glazier: Rc::new(Glazier::new()?),
+        })
     }
 
     /// Creates a hidden surface. `title` is what screen readers announce.
@@ -87,7 +132,7 @@ impl Compositor {
         // SAFETY: `window` is live and has no other composition target.
         let target = unsafe { self.device.CreateTargetForHwnd(window.0, true) }?;
         // SAFETY: the device is live.
-        let visual = unsafe { self.device.CreateVisual() }?;
+        let visual: IDCompositionVisual3 = unsafe { self.device.CreateVisual() }?.cast()?;
         // SAFETY: the visual comes from the same device as the target.
         unsafe { target.SetRoot(&visual) }?;
         // SAFETY: the device is live.
@@ -99,6 +144,8 @@ impl Compositor {
             visual,
             clip: RoundedClip(clip),
             content: None,
+            glazier: Rc::clone(&self.glazier),
+            glass: None,
             window,
             bounds,
             scale,
@@ -154,6 +201,8 @@ struct OwnedWindow(HWND);
 
 impl Drop for OwnedWindow {
     fn drop(&mut self) {
+        file_drag::refuse(self.0);
+        automation::disconnect(self.0);
         // SAFETY: the window was created on this thread (it is not Send) and dies only here.
         let _destroyed = unsafe { DestroyWindow(self.0) };
     }
@@ -164,9 +213,11 @@ pub struct Surface {
     painter: Rc<Painter>,
     device: IDCompositionDesktopDevice,
     _target: IDCompositionTarget,
-    visual: IDCompositionVisual2,
+    visual: IDCompositionVisual3,
     clip: RoundedClip,
     content: Option<(IDCompositionSurface, u32, u32)>,
+    glazier: Rc<Glazier>,
+    glass: Option<Glass>,
     window: OwnedWindow,
     bounds: Bounds,
     scale: f32,
@@ -207,10 +258,17 @@ impl Surface {
             _ => self.allocate(width, height)?,
         };
         let mut offset = POINT::default();
+        let is_read = self.audience() == Audience::Present;
         // SAFETY: `offset` outlives the call; a null rectangle means the whole surface.
         let drawing: ID2D1DeviceContext = unsafe { content.BeginDraw(None, &raw mut offset) }?;
-        let drawn = Canvas::new(&self.painter, drawing, self.scale, (offset.x, offset.y))
-            .and_then(|canvas| draw(&canvas));
+        let drawn = Canvas::new(&self.painter, drawing, self.scale, (offset.x, offset.y)).and_then(
+            |mut canvas| {
+                if is_read {
+                    canvas.listen();
+                }
+                draw(&canvas)
+            },
+        );
         // SAFETY: matches the BeginDraw above, whatever the drawing returned.
         unsafe { content.EndDraw() }?;
         drawn
@@ -224,6 +282,52 @@ impl Surface {
         self.content = None;
         // SAFETY: a null content is allowed and detaches the surface.
         Ok(unsafe { self.visual.SetContent(None) }?)
+    }
+
+    /// Blurs what is behind this part of the surface, under what is drawn. An empty part takes the glass away.
+    ///
+    /// # Errors
+    /// Fails when the composition device is lost.
+    pub fn set_glass(&mut self, area: Rect, radius: f32) -> Result<()> {
+        let glass = match &mut self.glass {
+            Some(glass) => glass,
+            None if area.width <= 0.0 => return Ok(()),
+            empty => empty.insert(self.glazier.glaze(self.window.0)?),
+        };
+        let scale = self.scale;
+        let pixels = Rect::new(
+            area.x * scale,
+            area.y * scale,
+            area.width * scale,
+            area.height * scale,
+        );
+        glass.cut(pixels, radius * scale)
+    }
+
+    /// Enlarges, shrinks or fades the surface with its glass, without drawing it again.
+    ///
+    /// # Errors
+    /// Fails when the composition device is lost.
+    pub fn set_pose(&self, pose: Pose) -> Result<()> {
+        let anchor = (pose.anchor.0 * self.scale, pose.anchor.1 * self.scale);
+        let matrix = Matrix3x2 {
+            m11: pose.scale,
+            m12: 0.0,
+            m21: 0.0,
+            m22: pose.scale,
+            m31: anchor.0 * (1.0 - pose.scale),
+            m32: anchor.1 * (1.0 - pose.scale),
+        };
+        // The third version of a visual hides this function behind one in three dimensions.
+        let flat: &IDCompositionVisual = &self.visual;
+        // SAFETY: the visual is live and the matrix outlives the call.
+        unsafe { flat.SetTransform2(&raw const matrix) }?;
+        // SAFETY: the visual is live.
+        unsafe { self.visual.SetOpacity2(pose.opacity) }?;
+        match &self.glass {
+            Some(glass) => glass.pose(Pose { anchor, ..pose }),
+            None => Ok(()),
+        }
     }
 
     /// Shows only `area`, with rounded corners. Used to open and close panels.
@@ -267,8 +371,26 @@ impl Surface {
     /// Takes the keyboard, for panels with text fields and shortcuts.
     #[must_use]
     pub fn focus(&self) -> bool {
-        // SAFETY: the window is live and owned by this thread.
-        unsafe { SetForegroundWindow(self.window.0) }.as_bool()
+        windows_list::focus(self.window_id()).is_ok()
+    }
+
+    /// The window as others see it, for example to compare it with the foreground one.
+    #[must_use]
+    pub fn window_id(&self) -> WindowId {
+        WindowId::from_handle(self.window.0)
+    }
+
+    /// Lets the user drop files on this surface. `callback` runs on this thread, from its message
+    /// loop.
+    ///
+    /// # Errors
+    /// Fails when Windows refuses the subscription, or when it is asked twice.
+    pub fn accept_files(&self, callback: impl Fn(FileDrag) + 'static) -> Result<()> {
+        file_drag::accept(self.window.0, callback)
+    }
+
+    pub(crate) fn handle(&self) -> HWND {
+        self.window.0
     }
 
     fn allocate(&mut self, width: u32, height: u32) -> Result<IDCompositionSurface> {

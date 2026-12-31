@@ -1,0 +1,193 @@
+//! The menu of an app of the bar.
+
+use std::{path::PathBuf, rc::Rc};
+
+use ledge_core::text::{CharLimit, sanitize};
+use ledge_win::{
+    Result,
+    canvas::{Align, Rect},
+};
+
+use super::{Apps, close_all, worker::file_name};
+use crate::{
+    desktop::BarApp,
+    panel::{PanelSize, Response, View},
+    ui::{Gesture, Rows, Slot, TextRole, Ui},
+};
+
+const WIDTH: f32 = 280.0;
+const PADDING: f32 = 12.0;
+const ROW: f32 = 32.0;
+const GAP: f32 = 4.0;
+const GLYPH: f32 = 32.0;
+const NAME_LIMIT: CharLimit = CharLimit(80);
+const FILE_ICON: char = '\u{E8A5}';
+const NEW_ICON: char = '\u{E710}';
+const PIN_ICON: char = '\u{E718}';
+const UNPIN_ICON: char = '\u{E77A}';
+const CLOSE_ICON: char = '\u{E711}';
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuAction {
+    /// The position of a recent file.
+    OpenRecent(usize),
+    NewWindow,
+    TogglePin,
+    CloseAll,
+}
+
+struct Item {
+    action: MenuAction,
+    icon: char,
+    name: String,
+}
+
+pub struct AppMenuView {
+    apps: Rc<Apps>,
+    app: BarApp,
+    recent: Vec<PathBuf>,
+}
+
+impl AppMenuView {
+    /// `None` when no app was chosen.
+    pub fn new(apps: Rc<Apps>) -> Option<Self> {
+        Some(Self {
+            app: apps.chosen()?,
+            recent: apps.recent(),
+            apps,
+        })
+    }
+
+    fn items(&self) -> Vec<Item> {
+        let files = self.recent.iter().enumerate().map(|(index, file)| Item {
+            action: MenuAction::OpenRecent(index),
+            icon: FILE_ICON,
+            name: sanitize(&file_name(file), NAME_LIMIT),
+        });
+        files.chain(commands(&self.app)).collect()
+    }
+}
+
+/// What can be done with an app now.
+fn commands(app: &BarApp) -> Vec<Item> {
+    let item = |action, icon, name: &str| Item {
+        action,
+        icon,
+        name: name.to_owned(),
+    };
+    let mut items = Vec::new();
+    // Ledge can neither start nor pin a program that Windows hides.
+    if app.id.is_some() {
+        items.push(item(MenuAction::NewWindow, NEW_ICON, "New window"));
+        items.push(match app.pin() {
+            Some(_) => item(MenuAction::TogglePin, UNPIN_ICON, "Unpin from the bar"),
+            None => item(MenuAction::TogglePin, PIN_ICON, "Pin to the bar"),
+        });
+    }
+    let close = match app.windows.len() {
+        0 => return items,
+        1 => "Close the window".to_owned(),
+        count => format!("Close all {count} windows"),
+    };
+    items.push(item(MenuAction::CloseAll, CLOSE_ICON, &close));
+    items
+}
+
+impl View for AppMenuView {
+    type Action = MenuAction;
+
+    fn name(&self) -> &'static str {
+        "Ledge app menu"
+    }
+
+    fn size(&self) -> PanelSize {
+        let rows = self.items().iter().map(|_| ROW + GAP).sum::<f32>();
+        PanelSize {
+            width: WIDTH,
+            height: 2.0 * PADDING + ROW + rows,
+        }
+    }
+
+    fn draw(&mut self, ui: &mut Ui<'_, '_, MenuAction>) -> Result<()> {
+        let mut rows = Rows::new(self.size().area().inset(PADDING), GAP);
+        let title = rows.row(ROW);
+        let indent = Rect::new(title.x + PADDING, title.y, title.width - PADDING, ROW);
+        ui.note(&sanitize(&self.app.name, NAME_LIMIT), indent, Align::Left)?;
+        for item in self.items() {
+            let area = rows.row(ROW);
+            let slot = Slot {
+                area,
+                name: &item.name,
+                action: item.action,
+            };
+            ui.choice(slot, false);
+            ui.icon(item.icon, Rect::new(area.x, area.y, GLYPH, ROW))?;
+            let text = Rect::new(area.x + GLYPH, area.y, area.width - GLYPH - GAP, ROW);
+            ui.text(&item.name, text, TextRole::Label)?;
+        }
+        Ok(())
+    }
+
+    fn act(&mut self, action: MenuAction, gesture: Gesture) -> Response {
+        if gesture != Gesture::Click {
+            return Response::Ignored;
+        }
+        match action {
+            MenuAction::OpenRecent(index) => {
+                if let Some(file) = self.recent.get(index) {
+                    self.apps.open_files(&self.app, vec![file.clone()]);
+                }
+            }
+            MenuAction::NewWindow => self.apps.launch(&self.app),
+            MenuAction::TogglePin => self.apps.toggle_pin(&self.app),
+            MenuAction::CloseAll => close_all(&self.app),
+        }
+        Response::Close
+    }
+
+    fn refresh(&mut self) -> bool {
+        let latest = self.apps.recent();
+        let has_changed = self.recent != latest;
+        self.recent = latest;
+        has_changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ledge_core::identity::AppId;
+    use ledge_win::windows_list::WindowId;
+
+    use super::*;
+    use crate::desktop::{AppKey, AppState};
+
+    fn app(key: AppKey, id: Option<&str>, windows: u32) -> BarApp {
+        BarApp {
+            key,
+            id: id.map(|id| AppId(id.to_owned())),
+            name: "Editor".to_owned(),
+            icon: None,
+            windows: (0..windows).map(WindowId::from_number).collect(),
+            processes: Vec::new(),
+            programs: Vec::new(),
+            state: AppState::Background,
+            progress: None,
+            badge: None,
+        }
+    }
+
+    fn names(app: &BarApp) -> Vec<String> {
+        commands(app).into_iter().map(|item| item.name).collect()
+    }
+
+    #[test]
+    fn the_menu_offers_only_what_is_possible() {
+        let pinned = app(AppKey::Pinned(AppId("a".to_owned())), Some("a"), 0);
+        assert_eq!(names(&pinned), ["New window", "Unpin from the bar"]);
+        let open = app(AppKey::Program("a".into()), Some("a"), 2);
+        let expected = ["New window", "Pin to the bar", "Close all 2 windows"];
+        assert_eq!(names(&open), expected);
+        let hidden = app(AppKey::Window(WindowId::from_number(1)), None, 1);
+        assert_eq!(names(&hidden), ["Close the window"]);
+    }
+}

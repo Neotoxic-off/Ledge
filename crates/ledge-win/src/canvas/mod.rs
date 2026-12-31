@@ -2,14 +2,18 @@
 
 mod drawing;
 mod geometry;
+mod heard;
 mod painter;
 mod text;
+mod text_map;
 
 pub use drawing::Canvas;
 pub(crate) use geometry::to_f32;
 pub use geometry::{Color, Rect, whole_pixels};
+pub use heard::{Heard, HeardText};
 pub use painter::{Image, Painter};
 pub use text::{Align, Flow, Font, TextSize, TextStyle, Weight};
+pub use text_map::TextMap;
 
 #[cfg(test)]
 mod tests {

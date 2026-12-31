@@ -14,13 +14,16 @@ use std::{
 };
 
 use anyhow::Context;
-use ledge_win::taskbar;
+use ledge_win::{banners, instance::InstanceLock, pointers, taskbar};
 
 pub const ARGUMENT: &str = "--guardian";
 pub const HEARTBEAT: Duration = Duration::from_secs(2);
 const SILENCE_LIMIT: Duration = Duration::from_secs(6);
 // Waking from sleep can look like one silence, so a hang needs two in a row.
 const SILENCES_BEFORE_HANG: u32 = 2;
+/// Two seconds in all.
+const LOCK_ATTEMPTS: u32 = 20;
+const LOCK_PAUSE: Duration = Duration::from_millis(100);
 
 pub struct Guardian {
     process: Child,
@@ -52,6 +55,16 @@ impl Guardian {
     }
 }
 
+/// Undoes every change made to Windows. Does no harm when there is none.
+pub fn give_back(journal: &Path) -> anyhow::Result<()> {
+    let taskbar = taskbar::restore(journal);
+    let banners = banners::give_back(&journal.with_file_name(banners::JOURNAL_FILE));
+    // One failure must not prevent the other repairs.
+    pointers::restore().context("cannot give the pointers back")?;
+    taskbar.context("cannot give the taskbar back")?;
+    banners.context("cannot give the banners of Windows back")
+}
+
 /// Runs in the guardian process until Ledge is gone, then restores the taskbar.
 pub fn watch(journal: &Path) -> anyhow::Result<()> {
     let (sender, beats) = mpsc::channel();
@@ -60,19 +73,44 @@ pub fn watch(journal: &Path) -> anyhow::Result<()> {
         // An error or an empty read both mean that Ledge is gone; dropping `sender` says so.
         while matches!(io::stdin().read(&mut byte), Ok(1)) && sender.send(()).is_ok() {}
     });
-    wait_until_gone(&beats, SILENCE_LIMIT);
-    Ok(taskbar::restore(journal)?)
+    if wait_until_gone(&beats, SILENCE_LIMIT) == Ending::Hung {
+        return give_back(journal);
+    }
+    // The lock is kept while restoring, so that a Ledge that starts now hides the taskbar after.
+    match lock_of_the_dead()? {
+        Some(_lock) => give_back(journal),
+        None => Ok(()),
+    }
 }
 
-fn wait_until_gone(beats: &Receiver<()>, silence_limit: Duration) {
+/// `None` when another Ledge has already taken over: the taskbar is its business.
+fn lock_of_the_dead() -> anyhow::Result<Option<InstanceLock>> {
+    for _ in 0..LOCK_ATTEMPTS {
+        // Windows may close the pipe of a process a little before its lock.
+        if let Some(lock) = InstanceLock::acquire()? {
+            return Ok(Some(lock));
+        }
+        thread::sleep(LOCK_PAUSE);
+    }
+    Ok(None)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ending {
+    Closed,
+    Hung,
+}
+
+fn wait_until_gone(beats: &Receiver<()>, silence_limit: Duration) -> Ending {
     let mut silences = 0;
     while silences < SILENCES_BEFORE_HANG {
         match beats.recv_timeout(silence_limit) {
             Ok(()) => silences = 0,
             Err(RecvTimeoutError::Timeout) => silences += 1,
-            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Disconnected) => return Ending::Closed,
         }
     }
+    Ending::Hung
 }
 
 #[cfg(test)]
@@ -88,7 +126,7 @@ mod tests {
         let (sender, beats) = mpsc::channel();
         drop(sender);
         let start = Instant::now();
-        wait_until_gone(&beats, LONG);
+        assert_eq!(wait_until_gone(&beats, LONG), Ending::Closed);
         assert!(start.elapsed() < LONG);
     }
 
@@ -96,7 +134,7 @@ mod tests {
     fn wait_returns_after_two_silences() {
         let (_sender, beats) = mpsc::channel();
         let start = Instant::now();
-        wait_until_gone(&beats, SHORT);
+        assert_eq!(wait_until_gone(&beats, SHORT), Ending::Hung);
         assert!(start.elapsed() >= SHORT * SILENCES_BEFORE_HANG);
     }
 }

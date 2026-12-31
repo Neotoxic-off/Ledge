@@ -1,9 +1,9 @@
 # Ledge art direction: buildable specification
-Units: dip at 100% scale. P = primary 1920x1080, V = portrait 1080x1920. "Ink" = `#0C0D0F`. Motion figures for the reference were measured on 60 fps frames; its real dip sizes are not known (demo scale is not stated).
+Units: dip at 100% scale. P = primary 1920x1080, V = portrait 1080x1920, used only when the primary screen is portrait: the bar is on the primary screen only. "Ink" = `#0C0D0F`. Motion figures for the reference were measured on 60 fps frames; its real dip sizes are not known (demo scale is not stated).
 ## 0. Direction
-- **A. Stem (chosen, 9/10).** The pill never moves or changes. A body grows above it and stays joined to it by a stem. Neighbours stay still.
-- **B. Stretch in place (6/10).** The pill itself becomes the panel and pushes its neighbours. Proven, but it is the reference's signature.
-- **Stem geometry.** body bottom = pill top - 8. Stem = rect of pill width, from body bottom to pill top + 20 (covers the pill's round top corners), plus two concave fillets r 8 outside, under the body. Same colour as body, no line across the joint. If the body is flush with the pill on one side (screen edge), that side has no fillet and the body corner there is radius 0. The body must otherwise pass the pill by at least 28 on each side.
+- **Floating glass (chosen).** Pills and panels are separate sheets of glass. A panel floats 10 above its pill and grows out of it; the pill stays, and so do its neighbours.
+- **Stretch in place (rejected).** The pill itself becomes the panel and pushes its neighbours. Proven, but it is the reference's signature.
+- **Glass.** The live blurred picture of what is behind, cut to the round shape of the sheet, under a tint of the body colour at the chosen opacity (80% at least, so that text stays readable on any wallpaper), with a rim of white at 20%.
 ## 1. Reference: what works, what we beat
 | Works, keep the principle | Evidence |
 |---|---|
@@ -23,29 +23,29 @@ Units: dip at 100% scale. P = primary 1920x1080, V = portrait 1080x1920. "Ink" =
 ## 2. Bar
 | Item | Value |
 |---|---|
-| Height, pill | Reserved 52: 6 above, pill 40, 6 below. Pointer hits extend to the screen edge. Pill h 40, r 20, inner padding 4, gap between pills 8, side margin 8 |
+| Height, pill | Pill h 48, r 24, 8 from the screen edge, gap between pills 8. Pointer hits extend to the screen edge |
 | Zones | Left: live (music, timer, download, call). Centre: launcher and apps, centred on screen. Right: status, clock. Zones never push each other. On V: same order, w 1064; live pill max 200 (icon + one value), clock shows time only, apps max 13 slots, then a "+N" slot |
-| App slot | 40x40, icon 22 centred at y 17, separator 1x16 `line` with 6 each side |
-| Status, clock | Status slot 32x40, glyph 16, value 13/600 tabular 4 after it. Clock: time 13/600, 8, date 13/400 `text2`; tabular figures; width fixed for the widest time so it never jitters |
+| App slot | 44x48, icon 28, always drawn from a larger picture. Under the pointer icons grow like a lens: up to 1.4 times, fading out over 96 on each side |
+| Status, clock | Status slot 36, glyph 18 from the Windows icon font. Clock: time 13/600, 8, date 13/400 `text2`, 12 or 24 hours as in Windows |
 | Music pill | w 220 (V 200): cover 28 r 14 at x 6, title 13/600 one line, progress 2 high on the pill floor. No dancing bars |
 | Running, focused | Running: dash 6x2 r 1 `text2`, y 34. Two or more windows: two dashes 6 with a gap of 3. Focused: dash 18x2 `accent`, y 34, plus slot fill `s2`. Width moves 6 to 18 with spring Quick |
 | Attention, badge | Attention: dash 18x2 `warn` + fill `warn` at 16%, two pulses of 600 ms then steady. Never endless. Badge: h 16, min w 16, r 8, `accent` fill, Ink 11/700, "99+" cap, 2 px ring in bar colour, overlaps icon top right by 6 |
-| Hover, press | Hover: slot shape inset 4, r 16, white 8%, in 60 ms, out 120 ms. Tooltip after 450 ms, then 0 ms between neighbours. Press: white 14%, icon scale 0.94, spring Quick. Action fires on release |
-| Focus, open pill | Keyboard focus: 2 px `text1` ring, offset 2, r + 2. Visible in every style. Open pill: takes the body colour of the open panel's style in 60 ms (no change when the styles match); nothing else changes |
+| Hover, press | A soft light glides under the pointer from slot to slot. After a short rest the name of the control shows above it. A press sinks. A starting app hops until its window is there, 12 times at most. Action fires on release |
+| Focus, open pill | Keyboard focus: 2 px `text1` ring, offset 2, r + 2. Visible in every style |
 | Drag, reorder | Starts at 6 of travel; item scale 1.06, shadow level 2, opacity 1, follows pointer 1:1 (no spring). Neighbour swaps when the item centre passes its centre, hysteresis 8. Free slot is an empty 40 gap, no dashed box. Esc returns it. Alt+Shift+arrows does the same by keyboard |
 ## 3. Tokens (dark base; styles override in section 4)
 | Token | Hex | Contrast |
 |---|---|---|
-| `s0` bar, body | `#0C0D0F` | text1 17.8, text2 10.4, text3 6.4 |
-| `s1` row | `#17191C` | text1 16.1, text2 9.4, text3 5.8 |
-| `s2` control, hover, selected | `#23262A` | text1 13.9, text2 8.1, text3 5.0 |
-| `s3` pressed, track | `#30343A` | text1 11.5, text2 6.7. text3 is forbidden here (4.1) |
-| `text1` / `text2` / `text3` | `#F4F5F6` / `#B9BEC5` / `#8F959E` | text3 only for units, time stamps, placeholders |
+| `s0` bar, body | `#0C0D0F` | text1 17.8, text2 10.4, text3 8.2 |
+| `s1` row | `#17191C` | text1 16.1, text2 9.4, text3 7.4 |
+| `s2` control, hover, selected | `#23262A` | text1 13.9, text2 8.1, text3 6.4 |
+| `s3` pressed, track | `#30343A` | text1 11.5, text2 6.7, text3 5.3 |
+| `text1` / `text2` / `text3` | `#F4F5F6` / `#B9BEC5` / `#A3A9B2` | text3 only for units, time stamps, placeholders |
 | `line` | `#30343A` 1 px | decoration only (1.4:1), never the only edge of a control |
-| `edge` control outline | `#7C8590` | 4.1 on s2 (3:1 needed). Body and pill outer edge: white 10%, 1 px inside |
+| `edge` control outline | `#828B96` (Ledger `#6F7883`) | at least 3.16 on every style (3:1 needed). Body and pill outer edge: white 10%, 1 px inside |
 | `danger` / `ok` / `warn` | `#FF5C52` / `#3ECF7A` / `#FFB02E` | 5.0 / 7.5 / 8.3 on s2; always with a glyph and a word |
 
-Shadow 1 (body): y 8, blur 24, black 36%. Shadow 2 (drag, menu): y 12, blur 32, black 44%. Pre-rendered nine-slice bitmaps, never a live blur. Surfaces are opaque.
+Shadow 1 (body): y 8, blur 24, black 36%. Shadow 2 (drag, menu): y 12, blur 32, black 44%. Pre-rendered nine-slice bitmaps, never a live blur of their own. Previews and the switcher are opaque.
 
 | Accent | Dark styles | Ink on it | Light style (Ledger) | On `#ECEFF2` |
 |---|---|---|---|---|
@@ -72,7 +72,8 @@ Tabular figures (`tnum`) for time, sizes, percentages, money. Sentence case. One
 Same hit rectangles in every style; a style only redraws five primitives (slider, tile, row, figure, button). Accent stays the user's choice.
 | Style | Idea | Slider (area 56 high) | Tile (56 high), on-state | List row | Big number |
 |---|---|---|---|---|---|
-| **Strata** (default) | Shelves: every row rests on its floor | Row fill `s1`; its floor is the track, 4 high, full width, accent part = value; 4x16 upright marker; label left, value right | `s1` slab; on = floor 4 high accent + glyph accent | Slabs with 2 gap; outer corners r 12, inner r 3 | 56/600 sitting on a 4 floor |
+| **Glass** (default) | Floating sheets of live glass | Capsule filled up to the value, thin accent marker | Capsule; on = accent tint and a word | White 8% rows, r 14 | 56/600 |
+| **Strata** | Shelves: every row rests on its floor | Row fill `s1`; its floor is the track, 4 high, full width, accent part = value; 4x16 upright marker; label left, value right | `s1` slab; on = floor 4 high accent + glyph accent | Slabs with 2 gap; outer corners r 12, inner r 3 | 56/600 sitting on a 4 floor |
 | **Vernier** | A moving ruler under a fixed index | Ruler tape slides under a central 2 px accent index; ticks every 8, tall each fifth; value above index | No box; 1 px frame `edge`; on = corner notch 10x10 accent + "On" | Hairline each row, columns aligned on tab stops | Bahnschrift 56/300, unit 14 raised |
 | **Ledger** | Cool white account sheet (light) | Value is a right-aligned figure underlined by 2 px over value%; minus and plus 32 at the ends | Checkbox column 20 + label; on = filled box with check | Label, dotted leader, right figure; no cards | 40/600 right-aligned, double rule below |
 | **Enamel** | Street plate: thick outline, label cut into it | Outlined tube h 20, 2 px `text1`; solid bead 14 accent | 2 px outline, label breaks the top line; on = 6 inner band accent | Plates with 2 px outline shared between rows | Bahnschrift 600, 56, inside a plate |
@@ -82,6 +83,7 @@ Same hit rectangles in every style; a style only redraws five primitives (slider
 
 | Style | body | row | text1 | text2 | text1 on row | body r / control r | gap |
 |---|---|---|---|---|---|---|---|
+| Glass | `#0C0D11` | white 8% | `#F7F8FA` | `#C4C8D0` | see the contrast test | 24 / 14 | 6 |
 | Strata | `#101214` | `#1B1E22` | `#F4F5F6` | `#B9BEC5` | 15.3 | 20 / 12 | 2 |
 | Vernier | `#0A0B0C` | none | `#EDEFF1` | `#A7ADB5` | 17.1 | 12 / 0 | 0 |
 | Ledger | `#ECEFF2` | `#FFFFFF` | `#17191C` | `#4F565F` | 17.6 | 8 / 2 | 0 |
@@ -90,7 +92,7 @@ Same hit rectangles in every style; a style only redraws five primitives (slider
 | Keybed | `#1A1C1F` | `#2A2D32` | `#F6F6F7` | `#C2C6CC` | 12.8 | 18 / 8 | 4 |
 | Beacon | `#000000` | none | `#FFFFFF` | `#D0D0D0` | 21.0 | 24 / 0 | 12 |
 
-Ledger state colours: danger `#C9302C`, ok = light Moss, warn = light Amber. The bar has one style; a panel may have another, then its stem and open pill take the panel's body colour.
+Ledger state colours: danger `#C9302C`, ok = light Moss, warn = light Amber. The bar has one style; a panel may have another, for that panel only.
 ## 5. Motion (mass 1)
 | Spring | k | c | Use |
 |---|---|---|---|
@@ -98,18 +100,18 @@ Ledger state colours: danger `#C9302C`, ok = light Moss, warn = light Amber. The
 | Calm open | 520 | 45.6 (critical) | 90% at 171 ms, no overshoot |
 | Close, both modes | 700 | 52.9 (critical) | about 10% of the height left at 150 ms |
 | Quick (press, marker, toggle, reordered neighbours) | 900 | 54 | 90% at 114 ms |
-- **Opening.** Frame 0: body rect = pill width, height 0, at pill top - 8; stem appears with it. Width, height and x use the same spring. Radius = min(20, height / 2). Background visual is 8 larger than the body so overshoot never uncovers a gap.
-- **Content.** Drawn once at final size and clipped by the body. Regions ordered by distance to the pill: delay 12 ms each, 60 ms cap; opacity 0 to 1 in 90 ms, y offset 8 to 0 with Calm. The first region starts at 0 ms, so no empty slab.
-- **Closing.** Content opacity to 0 in 60 ms, all together; body shrinks into the pill top; stem removed when height is under 2. Focus returns to the previous window at once, not after the animation.
+- **Opening.** The panel grows from 0.8 to 1 around the top of its pill and fades in, both on one spring.
+- **Content.** Drawn once at final size; it moves with its sheet, so no empty slab.
+- **Closing.** The same way back on the Close spring, without a bounce. Focus returns to the previous window at once, not after the animation.
 - **Reversal.** Keep position and velocity, change only the target and the constants. Opacity goes on from its current value. Never restart, never queue. Input is live from frame 1. **Page inside a panel.** Body resizes with Calm; old page out 60 ms, new page in 90 ms with 16 horizontal travel in the direction of navigation. Switch from pill A to B: A closes and B opens together, both bodies may overlap for under 150 ms, B on top.
-- **Notification.** Body 360 x 88 (V 344) above the clock pill, same stem and spring; badge counts at the same frame. Stays 6 s, paused by hover or focus; remaining time is a 2 px floor line that shortens. A second one replaces the text (60/90 ms), the body does not bounce again. Full-screen app or do not disturb: badge only. **Windows to icon.** Thumbnail flies to its slot, Close spring, opacity to 0 in the last 30% of travel; reverse for open. **Reduced motion** (Windows "Animation effects" off): no travel, opacity 80 ms.
+- **Notification.** Body 360 x 88 (V 344) above the clock pill, same spring; badge counts at the same frame. Stays 6 s, paused by hover or focus; remaining time is a 2 px floor line that shortens. A second one replaces the text (60/90 ms), the body does not bounce again. Full-screen app or do not disturb: badge only. **Windows to icon.** Thumbnail flies to its slot, Close spring, opacity to 0 in the last 30% of travel; reverse for open. **Reduced motion** (Windows "Animation effects" off): no travel, opacity 80 ms.
 - **239 Hz.** Frame = 4.18 ms. UI thread at most 1.0 ms per moving frame, GPU 1.0 ms, 0 layout, 0 text layout, 0 allocation. Move only DirectComposition offset, clip, opacity, scale; draw content before frame 0 or in one frame under 3 ms. Springs use the closed form with real elapsed time (never a fixed 1/60), so 60 Hz V and 239 Hz P end together. Stop the loop when speed < 1 dip/s and error < 0.25 dip. At rest: 0 frames.
 ## 6. Panels
 All: title 20/600 top left where listed, optional Back 32 at its left, no logo, no subtitle. Main action (MA) = accent button h 44 at the bottom right. x centred on the pill, clamped to 8 from screen edges. Max height P 720, V 1080, then the list scrolls (scroll thumb 4 wide, 8 on hover). V uses the same width unless noted.
 | Panel | W x H | Regions from top to bottom, main action |
 |---|---|---|
 | Quick settings | 400x404 | 6 tiles in 2 columns of 180x56 (Wi-Fi, Bluetooth, night, do not disturb, power mode, airplane); sound slider 56; light slider 56; foot 44: battery text, lock, all settings. A tile's right 40 opens its page. MA: none, direct controls |
-| Start / search | 720x560 | Results grow upward from the field: best hit row 64 next to it, others 44, group words left in a 96 column; actions of the selected row in one line; field 48 at the bottom. Empty query: pinned apps 8x3 cells 80x80, then 4 recent files. MA: Enter on best hit. V: 640 wide, pinned 7 columns |
+| Start / search | 720x560 | Results grow upward from the field: best hit row 64 next to it, others 44, group words left in a 96 column; actions of the selected row in one line; field 48 at the bottom. Empty query: the pinned apps, a line, then the panels of Ledge as tiles, 8 cells of 86x80 per line; the panel is only as high as they need. MA: Enter on best hit |
 | Notifications | 400x var | Newest at the bottom, by app; row 56, up to 3 text lines when focused; inline reply 44. MA: Clear all (undo 5 s) |
 | Mail | 440x600, 920x600 when reading | Tabs All/Unread 32; rows 64: sender 14/600, subject, time; unread = 8 dot + weight. Right: reading pane 480, plain text 14/22, max 66 characters. MA: Reply. V: pane replaces the list |
 | Phone | 400x var | Line: name, battery, signal; actions 3x 44 (send file, clipboard, ring); messages, reply under the message; incoming file progress. MA: Send file. Pairing shows the key at 32 tabular |

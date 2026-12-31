@@ -1,0 +1,6 @@
+{
+  "name": "ledge-downloads",
+  "private": true,
+  "type": "module",
+  "main": "tests.js"
+}

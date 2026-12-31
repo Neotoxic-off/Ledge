@@ -1,0 +1,329 @@
+//! The tiling panel: six layouts drawn with the shape of the screen and the windows it holds.
+
+use std::rc::Rc;
+
+use ledge_core::{
+    geometry,
+    identity::AppId,
+    tiling::{Gap, Layout},
+};
+use ledge_win::{
+    Result,
+    canvas::{Rect, whole_pixels},
+};
+
+use super::{Overview, Sharing, Tiling, active_monitor, board::scaled};
+use crate::{
+    features::placement::{AppIcons, Display, IconsVersion, displays},
+    panel::{PanelSize, Response, View},
+    preferences::Preferences,
+    ui::{Gesture, Rows, Slot, TextRole, Ui, to_dip},
+};
+
+const WIDTH: f32 = 440.0;
+const PADDING: f32 = 16.0;
+const TITLE: f32 = 32.0;
+const SCREEN_TAB: f32 = 72.0;
+const CELL: f32 = 128.0;
+const CELL_GAP: f32 = 12.0;
+const ROW_GAP: f32 = 8.0;
+const LONG_SIDE: f32 = 128.0;
+const SHORT_SIDE: f32 = 72.0;
+const LAYOUTS_PER_ROW: usize = 3;
+const PICTURE_INSET: f32 = 6.0;
+/// Between two zones of a picture, where the real gap would not be seen.
+const PICTURE_GAP: f32 = 2.0;
+const ZONE_RADIUS: f32 = 2.0;
+const ZONE_ALPHA: f32 = 0.16;
+const ICON: f32 = 18.0;
+const SLIDER: f32 = 40.0;
+const NOTES: f32 = 36.0;
+const BUTTON: f32 = 44.0;
+const BUTTON_WIDTH: f32 = 128.0;
+/// Windows drawn when the screen has none.
+const EXAMPLE: usize = 3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TilingAction {
+    /// The position of the screen in the list.
+    Screen(usize),
+    Layout(Layout),
+    Gap,
+    Undo,
+    Apply,
+}
+
+pub struct TilingView {
+    tiling: Rc<Tiling>,
+    icons: Rc<AppIcons>,
+    preferences: Rc<Preferences>,
+    displays: Vec<Display>,
+    /// The position of the screen shown.
+    screen: usize,
+    chosen: Layout,
+    overview: Overview,
+    icons_version: IconsVersion,
+}
+
+impl TilingView {
+    /// `None` while no screen is connected.
+    pub fn new(
+        tiling: Rc<Tiling>,
+        icons: Rc<AppIcons>,
+        preferences: Rc<Preferences>,
+    ) -> Option<Self> {
+        tiling.forget_closed();
+        let displays = displays();
+        let active = active_monitor();
+        let screen = displays
+            .iter()
+            .position(|display| Some(&display.screen.monitor) == active.as_ref())
+            .unwrap_or(0);
+        let overview = tiling.overview(displays.get(screen)?);
+        Some(Self {
+            icons_version: icons.version(),
+            chosen: overview.layout,
+            tiling,
+            icons,
+            preferences,
+            displays,
+            screen,
+            overview,
+        })
+    }
+
+    fn display(&self) -> &Display {
+        &self.displays[self.screen]
+    }
+
+    fn show_screen(&mut self, screen: usize) {
+        self.screen = screen;
+        self.overview = self.tiling.overview(self.display());
+        self.chosen = self.overview.layout;
+    }
+
+    /// The size of the picture of the screen.
+    fn picture(&self) -> (f32, f32) {
+        if self.display().screen.work_area.is_portrait() {
+            (SHORT_SIDE, LONG_SIDE)
+        } else {
+            (LONG_SIDE, SHORT_SIDE)
+        }
+    }
+
+    fn change_gap(&self, gesture: Gesture) -> Response {
+        let limit = small(Gap::MAX.0);
+        let current = small(self.preferences.get().tiling_gap.0);
+        let wanted = match gesture {
+            Gesture::Slide(value) => value * limit,
+            Gesture::Step(steps) => current + steps,
+            _ => return Response::Ignored,
+        };
+        let gap = i32::try_from(whole_pixels(wanted.min(limit))).unwrap_or(0);
+        self.preferences
+            .change(|settings| settings.tiling_gap = Gap(gap));
+        Response::Redraw
+    }
+
+    fn draw_header(&self, ui: &mut Ui<'_, '_, TilingAction>, row: Rect) -> Result<()> {
+        ui.text("Tiling", row, TextRole::Title)?;
+        if self.displays.len() < 2 {
+            return Ok(());
+        }
+        let tabs = std::iter::repeat_n(SCREEN_TAB, self.displays.len()).sum::<f32>();
+        let mut left = row.right() - tabs;
+        for index in 0..self.displays.len() {
+            let slot = Slot {
+                area: Rect::new(left, row.y, SCREEN_TAB, row.height),
+                name: &format!("Screen {}", index + 1),
+                action: TilingAction::Screen(index),
+            };
+            ui.segment(slot, index == self.screen)?;
+            left += SCREEN_TAB;
+        }
+        Ok(())
+    }
+
+    fn draw_layouts(
+        &self,
+        ui: &mut Ui<'_, '_, TilingAction>,
+        row: Rect,
+        layouts: &[Layout],
+    ) -> Result<()> {
+        let (width, height) = self.picture();
+        let mut left = row.x;
+        for &layout in layouts {
+            let picture = Rect::new(left + (CELL - width) / 2.0, row.y, width, height);
+            left += CELL + CELL_GAP;
+            let slot = Slot {
+                area: picture,
+                name: layout.label(),
+                action: TilingAction::Layout(layout),
+            };
+            ui.choice(slot, self.looks_chosen(layout));
+            self.draw_zones(ui, picture.inset(PICTURE_INSET), layout)?;
+        }
+        Ok(())
+    }
+
+    fn window_count(&self) -> usize {
+        match self.overview.apps.len() {
+            0 => EXAMPLE,
+            count => count,
+        }
+    }
+
+    fn layouts(&self) -> Vec<Layout> {
+        Layout::distinct(self.window_count(), self.display().screen.work_area)
+    }
+
+    /// The layout in use may look like another one, which is then shown instead of it.
+    fn looks_chosen(&self, layout: Layout) -> bool {
+        let area = self.display().screen.work_area;
+        let zones = |one: Layout| one.arrange(self.window_count(), area, Gap::default());
+        zones(layout) == zones(self.chosen)
+    }
+
+    fn draw_zones(&self, ui: &Ui<'_, '_, TilingAction>, area: Rect, layout: Layout) -> Result<()> {
+        let real = self.display().screen.work_area;
+        // Real pixels per unit of the picture.
+        let ratio = to_dip(real.width, area.width.max(1.0));
+        let gap = scaled(self.preferences.get().tiling_gap, self.display().scale);
+        let visible = i32::try_from(whole_pixels(ratio * PICTURE_GAP)).unwrap_or(0);
+        let apps = &self.overview.apps;
+        let whole = geometry::Rect::new(0, 0, real.width, real.height);
+        let zones = layout.arrange(self.window_count(), whole, Gap(gap.0.max(visible)));
+        for (index, zone) in zones.into_iter().enumerate() {
+            let place = Rect::new(
+                area.x + to_dip(zone.x, ratio),
+                area.y + to_dip(zone.y, ratio),
+                to_dip(zone.width, ratio),
+                to_dip(zone.height, ratio),
+            );
+            let fill = ui.theme.text.with_alpha(ZONE_ALPHA);
+            ui.canvas.fill(place, ZONE_RADIUS, fill);
+            if let Some(Some(app)) = apps.get(index) {
+                self.draw_icon(ui, app, place)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A zone too small for the icon stays plain.
+    fn draw_icon(&self, ui: &Ui<'_, '_, TilingAction>, app: &AppId, zone: Rect) -> Result<()> {
+        if zone.width < ICON || zone.height < ICON {
+            return Ok(());
+        }
+        let place = Rect::new(
+            zone.x + (zone.width - ICON) / 2.0,
+            zone.y + (zone.height - ICON) / 2.0,
+            ICON,
+            ICON,
+        );
+        self.icons.draw(ui, app, place)
+    }
+
+    fn draw_buttons(&self, ui: &mut Ui<'_, '_, TilingAction>, row: Rect) -> Result<()> {
+        if self.overview.sharing == Sharing::Active {
+            ui.button(Slot {
+                area: Rect::new(row.x, row.y, BUTTON_WIDTH, row.height),
+                name: "Put back",
+                action: TilingAction::Undo,
+            })?;
+        }
+        ui.main_button(Slot {
+            area: Rect::new(row.right() - BUTTON_WIDTH, row.y, BUTTON_WIDTH, row.height),
+            name: "Apply",
+            action: TilingAction::Apply,
+        })
+    }
+
+    /// What the user should know: windows left alone, or none to move.
+    fn notes(&self) -> Option<String> {
+        if !self.overview.left_alone.is_empty() {
+            return Some(self.overview.left_alone.join(". "));
+        }
+        let is_empty = self.overview.apps.is_empty();
+        is_empty.then(|| "Open a window on this screen, then apply a layout".to_owned())
+    }
+}
+
+impl View for TilingView {
+    type Action = TilingAction;
+
+    fn name(&self) -> &'static str {
+        "Ledge tiling"
+    }
+
+    fn size(&self) -> PanelSize {
+        let lines = self.layouts().len().div_ceil(LAYOUTS_PER_ROW);
+        let line = self.picture().1 + ROW_GAP;
+        let layouts = std::iter::repeat_n(line, lines).sum::<f32>();
+        let notes = self.notes().map_or(0.0, |_| NOTES + ROW_GAP);
+        PanelSize {
+            width: WIDTH,
+            height: 2.0 * PADDING + TITLE + ROW_GAP + layouts + notes + SLIDER + ROW_GAP + BUTTON,
+        }
+    }
+
+    fn draw(&mut self, ui: &mut Ui<'_, '_, TilingAction>) -> Result<()> {
+        let mut rows = Rows::new(self.size().area().inset(PADDING), ROW_GAP);
+        self.draw_header(ui, rows.row(TITLE))?;
+        for layouts in self.layouts().chunks(LAYOUTS_PER_ROW) {
+            self.draw_layouts(ui, rows.row(self.picture().1), layouts)?;
+        }
+        let gap = self.preferences.get().tiling_gap.0;
+        let slot = Slot {
+            area: rows.row(SLIDER),
+            name: "Gap",
+            action: TilingAction::Gap,
+        };
+        ui.slider(slot, small(gap) / small(Gap::MAX.0), &format!("{gap} px"))?;
+        if let Some(notes) = self.notes() {
+            ui.paragraph(&notes, rows.row(NOTES))?;
+        }
+        self.draw_buttons(ui, rows.row(BUTTON))
+    }
+
+    fn act(&mut self, action: TilingAction, gesture: Gesture) -> Response {
+        if action == TilingAction::Gap {
+            return self.change_gap(gesture);
+        }
+        if gesture != Gesture::Click {
+            return Response::Ignored;
+        }
+        let monitor = self.display().screen.monitor.clone();
+        match action {
+            TilingAction::Screen(index) => self.show_screen(index),
+            TilingAction::Layout(layout) => self.chosen = layout,
+            TilingAction::Undo => {
+                self.tiling.undo(&monitor);
+                self.show_screen(self.screen);
+            }
+            TilingAction::Apply => {
+                self.tiling.share(&monitor, Some(self.chosen));
+                self.show_screen(self.screen);
+            }
+            TilingAction::Gap => return Response::Ignored,
+        }
+        Response::Redraw
+    }
+
+    fn refresh(&mut self) -> bool {
+        let overview = match self.overview.sharing {
+            Sharing::Active => self.tiling.overview(self.display()),
+            // Reading the windows again at each wake-up would cost too much.
+            Sharing::Possible => self.overview.clone(),
+        };
+        let version = self.icons.version();
+        let has_changed = overview != self.overview || version != self.icons_version;
+        self.overview = overview;
+        self.icons_version = version;
+        has_changed
+    }
+}
+
+/// Settings of a few pixels, exact as a decimal number.
+fn small(value: i32) -> f32 {
+    to_dip(value, 1.0)
+}

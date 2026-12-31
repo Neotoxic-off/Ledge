@@ -1,0 +1,159 @@
+# Ledge roadmap
+
+Every feature of the reference (its site, help and privacy pages, read on 2026-12-31), rebuilt with an original design,
+plus what Ledge adds. `+` marks an addition.
+
+| Status | Meaning |
+|---|---|
+| `todo` | not started |
+| `logic` | written and tested without a screen, no interface yet |
+| `built` | complete and compiles, never run on the desktop |
+| `fake` | checked against a fake server |
+| `done` | checked on the real desktop, or with a real account |
+
+Since 2026-12-31 the code is only compiled: the tests of `ledge-core` and of every new panel are written but have never
+run. A status above `todo` says nothing more until they have.
+
+## Steps
+
+| Step | Content | Needs from the user |
+|---|---|---|
+| 1 | Foundation: panels, controls, text fields, workers, settings, styles | nothing |
+| 2 | Daily use: apps, search, sound, quick settings, tray, notifications, full screen | permission to run Ledge |
+| 3 | Own tools: calendar, reminders, notes, calculator, timer, alarms, bills | nothing |
+| 4 | Windows: tiling, Alt+Tab, spaces, session restore | permission to run Ledge |
+| 5 | Connected: music, downloads, mail, phone, Discord, updates | real accounts, at the end |
+| 6 | Looks: eight styles, accents, picture, opacity, pointers, gallery | an opinion on the screenshots |
+| 7 | Inside Explorer: right-click menu, windows that open from their icon | permission to restart Explorer |
+| 8 | Quality: accessibility, memory, long run, review, first release | GitHub billing fixed |
+
+## Used all day: must be perfect
+
+| Feature | Target |
+|---|---|
+| Windows taskbar hidden, always given back | crash: under 2 s; hang: about 12 s |
+| Switch window from the bar | 1 click (2 with several windows), under 50 ms |
+| Alt+Tab | visible under 80 ms, no lost key |
+| Win, then type to search | ready under 100 ms, first letter kept, app in the top 3 after 3 letters |
+| Steps aside in full screen | gone within a frame, never takes the focus |
+| Tray icons, overflow included | 2 clicks at most, left and right click |
+| Volume, per app with the wheel, output device | 2% per step, device in 2 clicks |
+| Notifications, replies, login codes | under 0.5 s, no focus taken, code in 1 click |
+| Right-click menu with every Windows entry | under 150 ms; Shift opens the original |
+| Clock, calendar, quick settings | 1 click to open, Esc returns the focus |
+
+## Bar
+
+| Feature | Step | Status |
+|---|---|---|
+| Windows taskbar hidden without changing a system file, given back on exit, crash or hang | 1 | done (Explorer restart simulated only) |
+| Second way to hide the taskbar when a Windows update breaks the first | 8 | built |
+| Windows notification banners off while Ledge runs, given back afterwards | 2 | built, off until tried (Windows stays on do not disturb, given back afterwards) |
+| One bar, on the primary screen only, listing the windows of every screen | 1 | built |
+| Separate pills; each one opens into its panel, in place, and turns back at once when clicked again | 1 | done (calendar only) |
+| Running apps, focused app, window count | 1 | done (focus mark never seen) |
+| Drag any part of the bar elsewhere, the others slide aside | 2 | built |
+| Bar at the top or at the bottom | 2 | built |
+| Temporary pills: call, timer, downloads, message, login code, session to restore | 2 | built |
+| Right-click on the bar opens the settings | 2 | built |
+| Steps aside for a full-screen game or video | 2 | built |
+| Wheel over an app changes the volume of that app only | 2 | built |
+| + Pinned apps, badges, progress, flashing apps, window previews, jump lists | 2 | built (badges and progress come with the tray icons, off until tried; not those of Store apps) |
+| + Middle click for a new instance, file dropped on an icon, Show desktop, input language | 2 | built |
+| + Pills reordered from the keyboard | 2 | built |
+
+## Start, search and system
+
+| Feature | Step | Status |
+|---|---|---|
+| One field for apps, files, Windows settings and sums; Enter copies the result of a sum | 2 | built |
+| + Pinned apps and the panels of Ledge when the field is empty | 2 | built |
+| + Quick settings: Wi-Fi, Bluetooth, brightness, night light, airplane, snip, lock | 2 | built (airplane turns the radios off; its own icon in Windows stays off) |
+| Sound: output and input devices, volume of each app | 2 | built |
+| + Power: lock, sleep, sign out, restart, shut down, batteries of devices | 2 | built (batteries of some headsets missing) |
+| + Tray icons, overflow included | 2 | built, off until tried |
+| + Start with Windows | 2 | built |
+
+## Notifications
+
+| Feature | Step | Status |
+|---|---|---|
+| Shown from the bar under 0.5 s after the app sent it | 2 | built |
+| Login code shown in large digits, copied in one click | 2 | built |
+| Notifications silenced by a space | 4 | built |
+| + Panel by app, clear all with undo, do not disturb | 2 | built |
+
+## Own tools
+
+| Feature | Step | Status |
+|---|---|---|
+| Notes: notebooks, headings, checkboxes, search in everything, saved while typing, one plain text file per note | 3 | built |
+| Calendar: the month on one side, the day and its free time on the other | 3 | built, with an end (`15:00-16:30`) |
+| "Dentist tomorrow 15:00" typed as said, for events, reminders, alarms and subscriptions | 3 | built |
+| Reminders, things to do, bills and subscriptions in the calendar | 3 | built |
+| Alarms, which ring while the PC is on and Ledge runs | 3 | built |
+| Timer that moves into the bar when its panel closes | 3 | built |
+| Calculator by click or keyboard, tape of the last results, ready to reuse | 3 | built |
+| + Your day: agenda, tasks, music, timer on one panel | 3 | built |
+| + AI usage: Claude Code, from its local files | 3 | built |
+
+## Windows and desktop
+
+| Feature | Step | Status |
+|---|---|---|
+| Yesterday's windows back in place, Win+Alt+0; asked after a restart, never opened alone | 4 | built |
+| Spaces, Win+Alt+1 to 9: apps and web pages opened together, each in its place | 4 | built |
+| Eight ready-made spaces: Work, Gaming, Code, Create, Study, Music, Web, Evening | 4 | built |
+| Tiling, Ctrl+Alt+G: windows share the screen, swap places, change layout, by mouse or keyboard | 4 | built |
+| Alt+Tab in six styles, or the one of Windows | 4 | built |
+| Windows that grow out of their icon and shrink into it, reversible halfway | 7 | built, off until tried (not reversible halfway when Windows itself animates the restore) |
+| Right-click menu on the desktop, files and folders, with the entries of Windows | 7 | built, off until tried |
+
+## Connected
+
+| Feature | Step | Status |
+|---|---|---|
+| Music: large cover, controls, volume, bar that moves with the sound | 5 | built |
+| Lyrics line by line from lrclib.net, off until chosen | 5 | built |
+| Downloads of browsers, Steam and torrents: progress, speed, time left | 5 | built (Steam: no pause or cancel, Valve documents no way) |
+| Mail: Gmail, iCloud, Yahoo and other IMAP mailboxes, guided connection, password in the Windows vault | 5 | built |
+| Outlook, Hotmail, Live and MSN mailboxes, signed in at Microsoft | 5 | built (needs an application id that the user creates with an Azure account) |
+| Phone (Android, KDE Connect, own Wi-Fi): read, answer, quick answer, mark as read, clear | 5 | built |
+| Phone: send and receive files, pictures and the clipboard, make it ring | 5 | built |
+| Phone call: shows who is ringing, silences it | 5 | built |
+| Discord call: small pill, microphone, sound, devices, go to the call, hang up | 5 | fake (Discord may refuse the voice access) |
+| New GitHub release: notification, download of the latest, installed after a click | 5 | built |
+
+## Looks and settings
+
+| Feature | Step | Status |
+|---|---|---|
+| Eight styles, glass first, seen live on the real panel, kept for that panel or everywhere | 6 | built |
+| Eight accents, opacity of the panels, picture behind them | 6 | built |
+| Animations bouncy, calm or off | 6 | built |
+| Seventeen original pointers, the user's own given back on exit | 6 | built (the two waiting pointers move) |
+| Gallery: new styles fetched from the repository without a new version, only when it is opened | 6 | built |
+| Each feature has its own switch, all on one page | 1 | built |
+| Shortcuts Win+Alt+N, T, D, M, C, each one can change; F1 shows the keys of a panel | 2 | built |
+| + Warning when a shortcut is already taken; settings searched by name; undo | 6 | built |
+
+## Quality
+
+| Feature | Step | Status |
+|---|---|---|
+| 12 MB of memory at rest, given back to Windows after use, 0.3% of the processor at most | 8 | todo (10.4 MB private, 29 MB working set) |
+| Nothing leaves the PC except the question about updates and what the user turned on | 8 | todo |
+| Works without internet | 8 | built, to check without a network |
+| Uninstall gives everything back and asks what to keep | 8 | built (Settings, or `ledge.exe uninstall`) |
+| + Every control reached by mouse, keyboard and screen reader; targets at least 32 px | 8 | built |
+| + Contrast of at least 4.5:1 in every style; Windows settings for motion, contrast, text size and scale followed | 8 | built |
+
+Left out on purpose: licence key, payment and the move of a licence to another PC. Ledge is for personal use.
+
+## Defaults
+
+- On: bar, search, notifications, tray, downloads, tiling, full-screen step-aside, guardian.
+- Off until chosen: mail, phone, Discord, lyrics, AI usage, pointers, silent spaces, window-to-icon animation.
+- Windows keeps Alt+Tab until its target is met. Bar at the bottom, calm motion, opaque panels.
+- A phone message and the same mail or app notification appear once.
+- Input is never delayed by an animation: a click during one acts at once.

@@ -30,7 +30,10 @@ jobs:
           version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "ledge") | .version')"
           test "$TAG" = "v$version"
       - run: cargo nextest run --workspace --locked
-      - run: cargo build --release --locked -p ledge
+      - run: cargo build --release --locked -p ledge-hook
+      - run: cargo build --release --locked -p ledge --features embedded-hook
+        env:
+          LEDGE_HOOK_DLL: ${{ github.workspace }}/target/release/ledge_hook.dll
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,181 @@
+//! Sliders: the same value, shown in seven ways.
+
+use ledge_core::style::Style;
+use ledge_win::{
+    Result,
+    canvas::{Align, Canvas, Rect, TextStyle},
+};
+
+use super::{super::TextRole, super::Theme, draw_row, floor, hatching::hatch, part, text_area};
+
+const FLOOR: f32 = 4.0;
+const TICK_GAP: f32 = 8.0;
+const TICK_COUNT: u8 = 50;
+/// Every fifth tick is taller.
+const TALL_TICK: u8 = 5;
+const TICK_HEIGHTS: (f32, f32) = (5.0, 9.0);
+const INDEX_WIDTH: f32 = 2.0;
+const UNDERLINE: f32 = 2.0;
+const TUBE: f32 = 10.0;
+const HATCHED: f32 = 10.0;
+const END_EDGE: f32 = 3.0;
+const GROOVE: f32 = 6.0;
+const CAP: (f32, f32) = (20.0, 14.0);
+const BEACON_FIGURE: f32 = 28.0;
+const HAIRLINE: f32 = 1.0;
+const LEVEL_ALPHA: f32 = 0.16;
+const LEVEL_INSET: f32 = 6.0;
+const HANDLE: (f32, f32) = (4.0, 22.0);
+
+/// What a slider is about, and its value in words.
+#[derive(Debug, Clone, Copy)]
+pub struct ValueLabel<'a> {
+    pub name: &'a str,
+    pub value: &'a str,
+}
+
+/// `value` goes from 0 to 1.
+pub fn draw_slider(
+    canvas: &Canvas,
+    theme: Theme,
+    area: Rect,
+    value: f32,
+    label: ValueLabel<'_>,
+) -> Result<()> {
+    if theme.style != Style::Vernier && theme.style != Style::Ledger {
+        draw_row(canvas, theme, area, false);
+    }
+    let inner = text_area(area);
+    match theme.style {
+        Style::Glass => draw_level(canvas, theme, area, value),
+        Style::Strata => {
+            let track = floor(area, FLOOR);
+            canvas.fill(track, 0.0, theme.track);
+            canvas.fill(part(track, value), 0.0, theme.accent);
+        }
+        Style::Vernier => draw_ruler(canvas, theme, area, value),
+        Style::Ledger => {
+            let line = floor(area, UNDERLINE);
+            canvas.fill(line, 0.0, theme.track);
+            canvas.fill(part(line, value), 0.0, theme.accent);
+        }
+        Style::Enamel => draw_tube(canvas, theme, floor(inner, TUBE + 2.0), value),
+        Style::Hatch => draw_hatched(canvas, theme, area, value),
+        Style::Keybed => draw_fader(canvas, theme, inner, value),
+        Style::Beacon => {
+            let line = floor(area, FLOOR);
+            canvas.stroke(line, 0.0, HAIRLINE, theme.edge);
+            canvas.fill(part(line, value), 0.0, theme.text);
+        }
+    }
+    draw_label(canvas, theme, inner, label)
+}
+
+fn draw_label(canvas: &Canvas, theme: Theme, area: Rect, label: ValueLabel<'_>) -> Result<()> {
+    let value_style = match theme.style {
+        Style::Beacon => TextStyle {
+            size: BEACON_FIGURE,
+            ..TextRole::Strong.style(theme.text, Align::Right)
+        },
+        Style::Ledger => TextRole::Strong.style(theme.text, Align::Right),
+        _ => TextRole::Label.style(theme.muted, Align::Right),
+    };
+    let width = canvas.measure(label.value, &value_style, area.width)?.width;
+    let name = Rect::new(
+        area.x,
+        area.y,
+        (area.width - width - FLOOR).max(0.0),
+        area.height,
+    );
+    let name_style = TextRole::Label.style(theme.text, Align::Left);
+    canvas.text(label.name, name, &name_style)?;
+    canvas.text(label.value, area, &value_style)
+}
+
+/// The row itself fills up, to an upright handle.
+fn draw_level(canvas: &Canvas, theme: Theme, area: Rect, value: f32) {
+    let radius = theme.control_radius.min(area.height / 2.0);
+    let reached = part(area, value);
+    // Narrower than its corners, the level would not follow those of the row.
+    let level = Rect::new(area.x, area.y, reached.width.max(2.0 * radius), area.height);
+    canvas.clipped(reached, |canvas| {
+        canvas.fill(level, radius, theme.text.with_alpha(LEVEL_ALPHA));
+    });
+    let room = area.width - 2.0 * LEVEL_INSET;
+    let handle = Rect::new(
+        area.x + LEVEL_INSET + room * value - HANDLE.0 / 2.0,
+        area.y + (area.height - HANDLE.1) / 2.0,
+        HANDLE.0,
+        HANDLE.1,
+    );
+    canvas.fill(handle, HANDLE.0 / 2.0, theme.accent);
+}
+
+/// A tape that slides under a fixed index.
+fn draw_ruler(canvas: &Canvas, theme: Theme, area: Rect, value: f32) {
+    let centre = area.x + area.width / 2.0;
+    let start = centre - value * f32::from(TICK_COUNT) * TICK_GAP;
+    canvas.clipped(area, |canvas| {
+        for tick in 0..=TICK_COUNT {
+            let height = if tick % TALL_TICK == 0 {
+                TICK_HEIGHTS.1
+            } else {
+                TICK_HEIGHTS.0
+            };
+            let x = start + f32::from(tick) * TICK_GAP;
+            let line = Rect::new(x, area.bottom() - height, HAIRLINE, height);
+            canvas.fill(line, 0.0, theme.edge);
+        }
+    });
+    let index = Rect::new(
+        centre - INDEX_WIDTH / 2.0,
+        area.bottom() - TICK_HEIGHTS.1 - FLOOR,
+        INDEX_WIDTH,
+        TICK_HEIGHTS.1 + FLOOR,
+    );
+    canvas.fill(index, 0.0, theme.accent);
+}
+
+/// An outlined tube with a solid bead.
+fn draw_tube(canvas: &Canvas, theme: Theme, area: Rect, value: f32) {
+    let tube = Rect::new(area.x, area.y, area.width, TUBE);
+    canvas.stroke(tube, TUBE / 2.0, 1.5, theme.text);
+    let size = TUBE - 2.0 * UNDERLINE;
+    let travel = tube.width - size - 2.0 * UNDERLINE;
+    let bead = Rect::new(
+        tube.x + UNDERLINE + travel * value,
+        tube.y + UNDERLINE,
+        size,
+        size,
+    );
+    canvas.fill(bead, size / 2.0, theme.accent);
+}
+
+fn draw_hatched(canvas: &Canvas, theme: Theme, area: Rect, value: f32) {
+    let bar = floor(area, HATCHED);
+    let filled = part(bar, value);
+    canvas.stroke(bar, 0.0, HAIRLINE, theme.edge);
+    hatch(canvas, filled, theme.accent);
+    let left = (filled.right() - END_EDGE).max(bar.x);
+    canvas.fill(
+        Rect::new(left, bar.y, END_EDGE, bar.height),
+        0.0,
+        theme.accent,
+    );
+}
+
+/// A groove with a cap marked by a line.
+fn draw_fader(canvas: &Canvas, theme: Theme, area: Rect, value: f32) {
+    let top = area.bottom() - CAP.1 - UNDERLINE;
+    let groove = Rect::new(area.x, top + (CAP.1 - GROOVE) / 2.0, area.width, GROOVE);
+    canvas.fill(groove, GROOVE / 2.0, theme.background);
+    let cap = Rect::new(area.x + (area.width - CAP.0) * value, top, CAP.0, CAP.1);
+    canvas.fill(cap, UNDERLINE, theme.edge);
+    let line = Rect::new(
+        cap.x + (CAP.0 - UNDERLINE) / 2.0,
+        cap.y,
+        UNDERLINE,
+        cap.height,
+    );
+    canvas.fill(line, 0.0, theme.accent);
+}

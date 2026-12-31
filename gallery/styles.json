@@ -1,0 +1,8 @@
+[
+  {"name": "Basalt", "base": "strata", "body": "#14161A", "row": "#1F2329", "text": "#F2F4F6", "text_secondary": "#BCC2CA", "body_radius": 10, "control_radius": 6},
+  {"name": "Tide", "base": "enamel", "body": "#07141B", "row": "#10242E", "text": "#F0F7FA", "text_secondary": "#B4C6CF", "body_radius": 18, "control_radius": 10},
+  {"name": "Kiln", "base": "keybed", "body": "#19110E", "row": "#281C17", "text": "#FBF4F0", "text_secondary": "#D0C2BA", "body_radius": 16, "control_radius": 9},
+  {"name": "Moth", "base": "hatch", "body": "#13101A", "text": "#F4F1F9", "text_secondary": "#BFB8CC", "body_radius": 6, "control_radius": 0},
+  {"name": "Lichen", "base": "vernier", "body": "#0A110C", "text": "#EFF5F0", "text_secondary": "#B0BDB3", "body_radius": 12, "control_radius": 0},
+  {"name": "Paper", "base": "ledger", "body": "#F3EFE7", "row": "#FFFFFF", "text": "#1D1A16", "text_secondary": "#59524A", "body_radius": 6, "control_radius": 3}
+]

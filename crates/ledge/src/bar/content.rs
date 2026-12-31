@@ -1,0 +1,128 @@
+//! What a pill shows, how wide it is and what a click on it does.
+
+use jiff::civil::DateTime;
+use ledge_win::{
+    Result,
+    canvas::{Align, Color, Rect},
+    surface::Surface,
+};
+
+use super::{
+    apps::{AppsPill, Moment},
+    layout::BAR_HEIGHT,
+    live::LivePill,
+    status::{Status, StatusAction},
+};
+use crate::{
+    features::PanelKind,
+    ui::{Slot, TextRole, Ui},
+};
+
+const TEXT_PADDING: f32 = 16.0;
+const TEXT_GAP: f32 = 8.0;
+const SLOT_INSET: f32 = 4.0;
+
+/// Two equal contents look the same, so nothing is redrawn.
+#[derive(Clone, PartialEq)]
+pub enum Content {
+    Apps(AppsPill),
+    Status(Status),
+    /// Something that runs now, such as music.
+    Live(LivePill),
+    /// A login code: a click copies it.
+    Code(LivePill),
+    Clock {
+        time: String,
+        date: String,
+    },
+}
+
+/// What a click on part of a pill asks for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PillAction {
+    /// The position of the application in the pill.
+    ActivateApp(usize),
+    NewInstance(usize),
+    OpenMenu(usize),
+    /// The wheel turned over an application; positive steps go up.
+    ChangeVolume(usize, f32),
+    CopyCode,
+    /// Opens the panel, or closes it.
+    TogglePanel(PanelKind),
+    /// Shows all the tray icons, or only the first ones.
+    ToggleTray,
+    Status(StatusAction),
+}
+
+impl Content {
+    /// `has_twelve_hours` chooses between "3:05 PM" and "15:05".
+    pub fn clock(now: DateTime, has_twelve_hours: bool) -> Self {
+        let format = if has_twelve_hours {
+            "%-I:%M %p"
+        } else {
+            "%H:%M"
+        };
+        Self::Clock {
+            time: now.strftime(format).to_string(),
+            date: now.strftime("%a %-d").to_string(),
+        }
+    }
+
+    pub fn width(&self, surface: &Surface) -> Result<f32> {
+        match self {
+            Self::Apps(apps) => Ok(apps.width()),
+            Self::Status(status) => status.width(surface),
+            Self::Live(live) | Self::Code(live) => Ok(live.width),
+            Self::Clock { time, date } => {
+                let measure = |text: &str, role: TextRole| {
+                    surface.measure(text, &role.style(Color::WHITE, Align::Left), f32::MAX)
+                };
+                let time = measure(time, TextRole::Strong)?.width;
+                let date = measure(date, TextRole::Label)?.width;
+                Ok(2.0 * TEXT_PADDING + time + TEXT_GAP + date)
+            }
+        }
+    }
+
+    pub fn draw(
+        &self,
+        ui: &mut Ui<'_, '_, PillAction>,
+        width: f32,
+        moment: Moment<'_>,
+    ) -> Result<()> {
+        match self {
+            Self::Apps(apps) => apps.draw(ui, moment),
+            Self::Status(status) => status.draw(ui, width),
+            Self::Live(live) => live.draw(ui, &live.name(), PillAction::TogglePanel(live.panel)),
+            // Without its title, which holds the code: other programs can read a name.
+            Self::Code(code) => code.draw(ui, code.subject, PillAction::CopyCode),
+            Self::Clock { time, date } => {
+                ui.region(Slot {
+                    area: Rect::new(0.0, 0.0, width, BAR_HEIGHT).inset(SLOT_INSET),
+                    name: "Calendar",
+                    action: PillAction::TogglePanel(PanelKind::Calendar),
+                });
+                let (canvas, theme) = (ui.canvas, ui.theme);
+                let line = Rect::new(TEXT_PADDING, 0.0, width - 2.0 * TEXT_PADDING, BAR_HEIGHT);
+                let time_style = TextRole::Strong.style(theme.text, Align::Left);
+                canvas.text(time, line, &time_style)?;
+                let date_style = TextRole::Label.style(theme.muted, Align::Right);
+                canvas.text(date, line, &date_style)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clock_shows_hours_minutes_and_day() {
+        let now = jiff::civil::date(2026, 12, 31).at(9, 5, 0, 0);
+        let Content::Clock { time, date } = Content::clock(now, false) else {
+            unreachable!("clock always builds a clock");
+        };
+        assert_eq!((time.as_str(), date.as_str()), ("09:05", "Thu 31"));
+    }
+}

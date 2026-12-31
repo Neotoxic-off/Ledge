@@ -5,10 +5,18 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+embedded-hook = ["ledge-win/embedded-hook"]
+
 [dependencies]
 anyhow.workspace = true
 jiff.workspace = true
+ledge-core = { path = "../ledge-core" }
+ledge-net = { path = "../ledge-net" }
+ledge-phone = { path = "../ledge-phone" }
 ledge-win = { path = "../ledge-win" }
+serde.workspace = true
+serde_json.workspace = true
 
 [lints.rust]
 unsafe_code = "forbid"

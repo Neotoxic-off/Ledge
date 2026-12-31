@@ -34,21 +34,37 @@ pub struct Monitor {
     pub scale: f32,
 }
 
+/// A screen with the part of it that windows can use: the bars are left out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Workspace {
+    pub monitor: Monitor,
+    pub area: Bounds,
+}
+
 /// Every connected screen, the primary one first.
 ///
 /// # Errors
 /// Fails when Windows cannot list the screens or describe one of them.
 pub fn list() -> Result<Vec<Monitor>> {
+    let workspaces = workspaces()?;
+    Ok(workspaces.into_iter().map(|space| space.monitor).collect())
+}
+
+/// The space for windows on every connected screen, the primary one first.
+///
+/// # Errors
+/// Fails when Windows cannot list the screens or describe one of them.
+pub fn workspaces() -> Result<Vec<Workspace>> {
     let mut handles: Vec<HMONITOR> = Vec::new();
     let destination = LPARAM((&raw mut handles) as isize);
     // SAFETY: `collect` receives `handles`, which outlives this synchronous call.
     unsafe { EnumDisplayMonitors(None, None, Some(collect), destination) }.ok()?;
-    let mut monitors = handles
+    let mut workspaces = handles
         .into_iter()
         .map(describe)
         .collect::<Result<Vec<_>>>()?;
-    monitors.sort_by_key(|monitor| monitor.role != MonitorRole::Primary);
-    Ok(monitors)
+    workspaces.sort_by_key(|space| space.monitor.role != MonitorRole::Primary);
+    Ok(workspaces)
 }
 
 extern "system" fn collect(
@@ -63,14 +79,14 @@ extern "system" fn collect(
     true.into()
 }
 
-fn describe(monitor: HMONITOR) -> Result<Monitor> {
+fn describe(monitor: HMONITOR) -> Result<Workspace> {
     let mut details = MONITORINFOEXW::default();
     details.monitorInfo.cbSize = u32::try_from(size_of::<MONITORINFOEXW>()).unwrap_or(0);
     let destination = (&raw mut details).cast::<MONITORINFO>();
     // SAFETY: cbSize announces the extended structure, which `destination` points to.
     unsafe { GetMonitorInfoW(monitor, destination) }.ok()?;
     let is_primary = details.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0;
-    Ok(Monitor {
+    let described = Monitor {
         name: text_until_null(&details.szDevice),
         role: if is_primary {
             MonitorRole::Primary
@@ -79,6 +95,10 @@ fn describe(monitor: HMONITOR) -> Result<Monitor> {
         },
         bounds: bounds(details.monitorInfo.rcMonitor),
         scale: scale(monitor)?,
+    };
+    Ok(Workspace {
+        monitor: described,
+        area: bounds(details.monitorInfo.rcWork),
     })
 }
 
@@ -123,6 +143,15 @@ mod tests {
         let roles: Vec<MonitorRole> = monitors.iter().map(|monitor| monitor.role).collect();
         assert_eq!(roles.first(), Some(&MonitorRole::Primary));
         assert!(!roles[1..].contains(&MonitorRole::Primary));
+        Ok(())
+    }
+
+    #[test]
+    fn windows_fit_inside_their_screen() -> Result<()> {
+        for space in workspaces()? {
+            assert!(space.area.width <= space.monitor.bounds.width);
+            assert!(space.area.height <= space.monitor.bounds.height);
+        }
         Ok(())
     }
 

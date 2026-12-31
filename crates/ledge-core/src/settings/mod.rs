@@ -1,0 +1,138 @@
+//! The settings of the user, loaded field by field so that one mistake does not lose the others.
+
+mod bar;
+mod feature;
+mod look;
+mod opacity;
+mod reader;
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use serde::Serialize;
+
+pub use bar::{BarModules, Edge, Module};
+pub use feature::{AltTabStyle, ClipboardSync, Feature, SessionRestore};
+pub use look::{Look, Panel};
+pub use opacity::{InvalidOpacity, Opacity};
+pub use reader::Warning;
+
+use crate::identity::AppId;
+use crate::shortcuts::{Action, Shortcut, Shortcuts};
+use crate::store::{StoreError, back_up, read_text, save_json};
+use crate::switch::Switch;
+use crate::tiling::Gap;
+use reader::Reader;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Settings {
+    pub edge: Edge,
+    /// The parts of the bar, from left to right.
+    pub modules: BarModules,
+    features: BTreeMap<Feature, Switch>,
+    pub look: Look,
+    pub alt_tab: AltTabStyle,
+    pub shortcuts: Shortcuts,
+    /// In the order of the bar.
+    pub pinned_apps: Vec<AppId>,
+    pub session_restore: SessionRestore,
+    /// Between the windows that share a screen.
+    pub tiling_gap: Gap,
+    pub clipboard_sync: ClipboardSync,
+    pub start_with_windows: Switch,
+    /// Notifications are kept but not shown.
+    pub do_not_disturb: Switch,
+    /// The banners of Windows are held while Ledge shows its own.
+    pub hold_windows_banners: Switch,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            edge: Edge::default(),
+            modules: BarModules::full(),
+            features: BTreeMap::new(),
+            look: Look::default(),
+            alt_tab: AltTabStyle::default(),
+            shortcuts: Shortcuts::default(),
+            pinned_apps: Vec::new(),
+            session_restore: SessionRestore::default(),
+            tiling_gap: Gap::default(),
+            clipboard_sync: ClipboardSync::default(),
+            start_with_windows: Switch::Off,
+            do_not_disturb: Switch::Off,
+            hold_windows_banners: Switch::Off,
+        }
+    }
+}
+
+/// The settings of a file, with the parts of it that were not used.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Loaded {
+    pub settings: Settings,
+    pub warnings: Vec<Warning>,
+}
+
+impl Settings {
+    #[must_use]
+    pub fn feature(&self, feature: Feature) -> Switch {
+        self.features
+            .get(&feature)
+            .copied()
+            .unwrap_or_else(|| feature.default_switch())
+    }
+
+    pub fn set_feature(&mut self, feature: Feature, switch: Switch) {
+        self.features.insert(feature, switch);
+    }
+
+    /// Loads the settings; a missing file gives the defaults. When something in the file cannot be used, the file is
+    /// first copied to `name.backup-N`, so that a later save loses nothing.
+    ///
+    /// # Errors
+    /// `StoreError` when the file cannot be read or copied. The caller can go on with the defaults but must not save.
+    pub fn load(path: &Path) -> Result<Loaded, StoreError> {
+        let Some(text) = read_text(path)? else {
+            return Ok(Loaded::default());
+        };
+        let loaded = Self::from_json(&text);
+        if !loaded.warnings.is_empty() {
+            back_up(path)?;
+        }
+        Ok(loaded)
+    }
+
+    /// # Errors
+    /// `StoreError` when the file cannot be written; the previous one is then intact.
+    pub fn save(&self, path: &Path) -> Result<(), StoreError> {
+        save_json(path, self)
+    }
+
+    fn from_json(text: &str) -> Loaded {
+        let mut settings = Self::default();
+        let mut reader = Reader::new(text);
+        reader.value("edge", &mut settings.edge);
+        settings.modules.read(&mut reader, "modules");
+        reader.map("features", &mut settings.features);
+        reader.section("look", |look| settings.look.read(look));
+        reader.value("alt_tab", &mut settings.alt_tab);
+        let mut shortcuts: BTreeMap<Action, Option<Shortcut>> = BTreeMap::new();
+        reader.map("shortcuts", &mut shortcuts);
+        for (action, shortcut) in shortcuts {
+            settings.shortcuts.set(action, shortcut);
+        }
+        reader.list("pinned_apps", &mut settings.pinned_apps);
+        reader.value("session_restore", &mut settings.session_restore);
+        reader.value("tiling_gap", &mut settings.tiling_gap);
+        reader.value("clipboard_sync", &mut settings.clipboard_sync);
+        reader.value("start_with_windows", &mut settings.start_with_windows);
+        reader.value("do_not_disturb", &mut settings.do_not_disturb);
+        reader.value("hold_windows_banners", &mut settings.hold_windows_banners);
+        Loaded {
+            settings,
+            warnings: reader.finish(),
+        }
+    }
+}

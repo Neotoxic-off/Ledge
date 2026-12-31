@@ -5,9 +5,11 @@ Ledge is a personal Windows 11 bar that replaces the taskbar, the Start menu and
 | Crate | Role | `unsafe` |
 |---|---|---|
 | `ledge-core` | Pure logic: springs, calculator, dates, search ranking, tiling, stores | forbidden |
-| `ledge-net` | IMAP, Discord RPC, lyrics, torrent and browser download sources | forbidden |
+| `ledge-net` | IMAP, Discord RPC, lyrics, torrent and browser download sources, and the orders to pause, resume or cancel | forbidden |
 | `ledge-phone` | KDE Connect protocol v8 | forbidden |
+| `ledge-tls` | The cryptography shared by the two above | forbidden |
 | `ledge-win` | Every Win32 and WinRT call, behind safe types | allowed |
+| `ledge-hook` | Small DLL loaded into Explorer: folder menus and nothing else | allowed |
 | `ledge` | State, views, application, guardian process | forbidden |
 
 ## Rules
@@ -27,6 +29,7 @@ Ledge is a personal Windows 11 bar that replaces the taskbar, the Start menu and
    enforced, Mark-of-the-Web added.
 3. Login codes: copied on click only, excluded from clipboard history and cloud sync, never logged or stored.
 4. IMAP: implicit TLS on 993 with normal certificate checks and no way around them. Secrets live in Credential Manager.
+   Outlook uses the OAuth 2 device code flow with the user's own application id and no client secret; access tokens stay in memory.
 5. Mail, notification and phone text is untrusted: plain text, control and bidi characters removed, sizes capped.
    Only `http` and `https` links open, on click.
 6. The keyboard hook never stores or logs keys. Ledge runs unelevated.

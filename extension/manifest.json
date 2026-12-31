@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Ledge downloads",
+  "version": "1.1.0",
+  "description": "Shows the downloads in the Ledge bar, which can pause, resume and cancel them.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtT9hXEcq3SFMgiQ2VbH6IElze8mQYc2kUU2Unr5GywCJDbjrGHJnxWl0gGsg3HaW+YtNK/WND1YUNa74QkdM3xilNzswdPD51BGHreeVJBcUA68akIzyA0T27pyxC2hukLWSvLp5whuYxM60iHMNP4wNlzVdyKqTvTZwVoiJPiqPD9XHTZIT3qYdoCnjA9LjGK9URn01Ga77bZ7D2F58xM969m5TVF96sCDhK0qWS4V/HZ8g8wHMcROQaTcahEzvphwh8zZa7qA/c6ElutLtGArKkA5n7AH32MExzP39/DQA8T1owveykgRf44sNmQ8yGRJ7iMUCxFhtqhLTpy3aowIDAQAB",
+  "permissions": [
+    "downloads",
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ],
+    "type": "module"
+  },
+  "minimum_chrome_version": "121",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "downloads@ledge.local",
+      "strict_min_version": "121.0"
+    }
+  }
+}

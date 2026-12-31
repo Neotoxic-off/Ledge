@@ -1,31 +1,47 @@
 //! Turns window messages into typed input events.
 
+use std::{cell::Cell, ops::RangeInclusive};
+
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
         System::LibraryLoader::GetModuleHandleW,
         UI::{
             Input::KeyboardAndMouse::{
-                ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+                ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_RETURN,
+                VK_SPACE,
             },
             Shell::ABN_POSCHANGED,
             WindowsAndMessaging::{
                 DefWindowProcW, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, RegisterClassW, WM_CHAR,
-                WM_DISPLAYCHANGE, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP,
-                WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONUP,
-                WNDCLASSW,
+                WM_DISPLAYCHANGE, WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN,
+                WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+                WM_RBUTTONUP, WM_SETFOCUS, WM_SYSKEYDOWN, WNDCLASSW,
             },
         },
     },
     core::{PCWSTR, w},
 };
 
-use crate::appbar::WM_RESERVATION;
-use crate::{Result, canvas::to_f32, shell};
+use super::keys::{Key, KeyPress};
+use crate::{
+    Result,
+    appbar::WM_RESERVATION,
+    automation::{self, Assist, WM_ASSIST},
+    canvas::to_f32,
+    shell,
+};
 
 pub(super) const WINDOW_CLASS: PCWSTR = w!("Ledge.Surface");
 const WM_MOUSELEAVE: u32 = 0x02A3;
 const WHEEL_STEP: f32 = 120.0;
+
+/// The first halves of the characters that need two UTF-16 units.
+const HIGH_HALVES: RangeInclusive<u16> = 0xD800..=0xDBFF;
+
+thread_local! {
+    static HALF: Cell<Option<u16>> = const { Cell::new(None) };
+}
 
 /// Identifies a surface in the events it sends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -46,6 +62,7 @@ pub enum Input {
         y: i32,
     },
     Leave,
+    /// The left button went down.
     Press {
         x: i32,
         y: i32,
@@ -60,13 +77,14 @@ pub enum Input {
         y: i32,
         steps: f32,
     },
-    /// A virtual-key code.
-    Key(u16),
+    Key(KeyPress),
     Text(char),
     FocusLost,
     DisplayChanged,
     /// Another bar appeared, moved or left: the reserved strip must be asked for again.
     ReservationMoved,
+    /// A screen reader, or another client of UI Automation, asks for something.
+    Assist(Assist),
 }
 
 pub(super) fn register_class() -> Result<()> {
@@ -98,8 +116,17 @@ extern "system" fn window_procedure(
         // Clicking the bar must not take the focus from the user's application.
         return LRESULT(isize::try_from(MA_NOACTIVATE).unwrap_or(0));
     }
+    if message == WM_GETOBJECT
+        && let Some(answer) = automation::answer(window, wparam, lparam)
+    {
+        return answer;
+    }
+    if message == WM_SETFOCUS {
+        automation::window_got_focus(window);
+    }
     let input = pointer_input(window, message, wparam, lparam)
-        .or_else(|| keyboard_input(message, wparam))
+        .or_else(|| keyboard_input(message, wparam, lparam))
+        .or_else(|| assist_input(message, wparam, lparam))
         .or_else(|| (message == WM_DISPLAYCHANGE).then_some(Input::DisplayChanged))
         .or_else(|| is_reservation_moved(message, wparam).then_some(Input::ReservationMoved));
     let Some(input) = input else {
@@ -107,7 +134,18 @@ extern "system" fn window_procedure(
         return unsafe { DefWindowProcW(window, message, wparam, lparam) };
     };
     shell::queue_input(SurfaceId(window.0 as isize), input);
+    if message == WM_SYSKEYDOWN {
+        // Windows must know that Alt was part of a shortcut, or releasing it opens a menu.
+        // SAFETY: forwards the arguments Windows gave us.
+        return unsafe { DefWindowProcW(window, message, wparam, lparam) };
+    }
     LRESULT(0)
+}
+
+fn assist_input(message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<Input> {
+    (message == WM_ASSIST)
+        .then(|| automation::decode(wparam, lparam))
+        .flatten()
 }
 
 fn pointer_input(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<Input> {
@@ -141,17 +179,56 @@ fn is_reservation_moved(message: u32, wparam: WPARAM) -> bool {
     message == WM_RESERVATION && u32::try_from(wparam.0) == Ok(ABN_POSCHANGED)
 }
 
-fn keyboard_input(message: u32, wparam: WPARAM) -> Option<Input> {
+fn keyboard_input(message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<Input> {
     match message {
-        WM_KEYDOWN => u16::try_from(wparam.0).ok().map(Input::Key),
-        WM_CHAR => u32::try_from(wparam.0)
+        WM_KEYDOWN if is_confirmation(wparam) && is_repeated(lparam) => None,
+        WM_KEYDOWN => key_press(wparam).map(Input::Key),
+        // The other keys with Alt belong to Windows.
+        WM_SYSKEYDOWN => key_press(wparam)
+            .filter(|press| is_arrow(press.key))
+            .map(Input::Key),
+        WM_CHAR => u16::try_from(wparam.0)
             .ok()
-            .and_then(char::from_u32)
+            .and_then(|unit| HALF.with(|half| complete_character(half, unit)))
             .filter(|character| !character.is_control())
             .map(Input::Text),
         WM_KILLFOCUS => Some(Input::FocusLost),
         _ => None,
     }
+}
+
+fn key_press(wparam: WPARAM) -> Option<KeyPress> {
+    u16::try_from(wparam.0).ok().and_then(KeyPress::from_code)
+}
+
+const fn is_arrow(key: Key) -> bool {
+    matches!(key, Key::Left | Key::Right | Key::Up | Key::Down)
+}
+
+/// Enter or Space held down must not confirm a question that its first press asked.
+fn is_confirmation(wparam: WPARAM) -> bool {
+    [VK_RETURN, VK_SPACE]
+        .map(|key| usize::from(key.0))
+        .contains(&wparam.0)
+}
+
+/// True while a key is held down: Windows sends the same message again.
+fn is_repeated(lparam: LPARAM) -> bool {
+    const PREVIOUS_STATE: isize = 1 << 30;
+    lparam.0 & PREVIOUS_STATE != 0
+}
+
+/// Windows sends a character outside the first plane in two halves. The first one waits in `half`.
+fn complete_character(half: &Cell<Option<u16>>, unit: u16) -> Option<char> {
+    let first = half.take();
+    if HIGH_HALVES.contains(&unit) {
+        half.set(Some(unit));
+        return None;
+    }
+    let units = first.into_iter().chain([unit]);
+    char::decode_utf16(units)
+        .filter_map(std::result::Result::ok)
+        .last()
 }
 
 fn wheel(window: HWND, wparam: WPARAM, x: i32, y: i32) -> Input {
@@ -198,5 +275,16 @@ mod tests {
     fn words_keep_negative_coordinates() {
         let packed = isize::try_from((0xFFF0_u32 << 16) | 0xFFFE).unwrap_or(0);
         assert_eq!((low_word(packed), high_word(packed)), (-2, -16));
+    }
+
+    #[test]
+    fn two_halves_make_one_character() {
+        let half = Cell::new(None);
+        let typed = |unit| complete_character(&half, unit);
+        assert_eq!(typed(0x61), Some('a'));
+        assert_eq!((typed(0xD83D), typed(0xDE00)), (None, Some('\u{1F600}')));
+        // A half on its own is dropped.
+        assert_eq!((typed(0xD83D), typed(0x62)), (None, Some('b')));
+        assert_eq!(typed(0xDE00), None);
     }
 }

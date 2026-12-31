@@ -69,6 +69,7 @@ pub struct Color {
 
 impl Color {
     pub const TRANSPARENT: Self = Self::new(0.0, 0.0, 0.0, 0.0);
+    pub const BLACK: Self = Self::new(0.0, 0.0, 0.0, 1.0);
     pub const WHITE: Self = Self::new(1.0, 1.0, 1.0, 1.0);
 
     #[must_use]
@@ -79,6 +80,18 @@ impl Color {
             blue,
             alpha,
         }
+    }
+
+    /// An opaque colour from its three bytes, as written in the design.
+    #[must_use]
+    pub const fn from_rgb(red: u8, green: u8, blue: u8) -> Self {
+        const FULL: f32 = 255.0;
+        Self::new(
+            red as f32 / FULL,
+            green as f32 / FULL,
+            blue as f32 / FULL,
+            1.0,
+        )
     }
 
     #[must_use]

@@ -20,6 +20,62 @@ pub enum Error {
         path: PathBuf,
         source: serde_json::Error,
     },
+    #[error("another program keeps the clipboard open: {0}")]
+    ClipboardBusy(windows::core::Error),
+    #[error("the stored secret is not text")]
+    SecretNotText,
+    #[error("Windows refused to bring the window to the front")]
+    FocusRefused,
+    #[error("the window does not respond")]
+    WindowNotResponding,
+    #[error("Ledge does not open {0:?}")]
+    TargetRefused(String),
+    #[error("{0} takes no arguments: Windows would pass them to a shell")]
+    ScriptArguments(PathBuf),
+    #[error("there is no icon for this window or file")]
+    NoIcon,
+    #[error("the picture is too large")]
+    PictureTooLarge,
+    #[error("cannot open the pipe: {0}")]
+    Pipe(#[from] std::io::Error),
+    #[error("the pointer image does not have the size it announces")]
+    PointerImage,
+    #[error("cannot write the file of an animated pointer")]
+    PointerFile(#[source] std::io::Error),
+    #[error("the process {0} plays no sound")]
+    NoAudioSession(u32),
+    #[error("Windows gives no access to the notifications")]
+    NotificationAccess,
+    #[error("no program is playing media")]
+    NoMediaSession,
+    #[error("this version of Windows does not let Ledge choose the sound device: {0}")]
+    DeviceChoiceUnsupported(windows::core::Error),
+    #[error("Windows keeps showing its own banners")]
+    BannersRefused,
+    #[error("this version of Windows keeps the night light in a way that Ledge does not know")]
+    NightLightUnknown,
+    #[error("this version of Windows does not let programs choose the power mode")]
+    PowerCallMissing,
+    #[error("Windows uses a power mode that Ledge does not know")]
+    PowerModeUnknown,
+    #[error("Windows does not let Ledge switch the radios")]
+    RadioAccess,
+    #[error("this PC has no such radio")]
+    NoRadio,
+    #[error("the main screen does not let programs change its brightness")]
+    BrightnessUnsupported,
+    #[error("Windows refused the right to turn off the PC")]
+    ShutdownRefused,
+    #[error("the DLL {0} has no menu hook")]
+    HookMissing(PathBuf),
+    #[error("no folder is shown in this window")]
+    NoFolderView,
+    #[error("{0} selected files are too many for this menu")]
+    SelectionTooLarge(usize),
+    #[error("Windows cannot show this window as a moving picture")]
+    NoWindowPicture,
+    #[error("the {0} thread stopped before it was ready")]
+    ThreadStopped(&'static str),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
