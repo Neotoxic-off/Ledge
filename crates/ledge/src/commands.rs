@@ -30,11 +30,11 @@ const PAUSE: Duration = Duration::from_secs(1);
 
 /// Asks the running Ledge for the action that `arguments` name.
 pub fn send(arguments: &[String]) -> anyhow::Result<()> {
-    let action = match arguments {
-        [name] => Action::from_name(name).with_context(|| format!("unknown action `{name}`")),
-        _ => Err(anyhow::anyhow!("expected one action")),
+    let [name] = arguments else {
+        bail!("expected one action\n{}", usage());
     };
-    let action = action.with_context(usage)?;
+    let action =
+        Action::from_name(name).with_context(|| format!("unknown action `{name}`\n{}", usage()))?;
     ask(&pipe::own_path(PIPE)?, action)
 }
 
@@ -51,7 +51,7 @@ fn ask(path: &Path, action: Action) -> anyhow::Result<()> {
 
 fn usage() -> String {
     let names: Vec<String> = Action::ALL.iter().map(|action| action.name()).collect();
-    format!("usage: ledge do <action>\nactions: {}\n", names.join(", "))
+    format!("usage: ledge do <action>\nactions: {}", names.join(", "))
 }
 
 /// What the scripts ask for.
