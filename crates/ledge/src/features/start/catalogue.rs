@@ -1,6 +1,6 @@
 //! The apps of the PC, and the ranking of those that match a query.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ffi::OsStr};
 
 use ledge_core::{
     search::{SearchIndex, UseCount},
@@ -8,6 +8,8 @@ use ledge_core::{
 };
 use ledge_win::apps::App;
 
+/// What opens in another program than itself.
+const DOCUMENTS: [&str; 8] = ["chm", "htm", "html", "md", "pdf", "rtf", "txt", "url"];
 const MAX_NAME: CharLimit = CharLimit(120);
 
 /// How often each app was opened, by its key.
@@ -22,6 +24,23 @@ pub fn name_of(app: &App) -> String {
     sanitize(&app.name, MAX_NAME)
 }
 
+/// Installers also put their manuals and web pages in the Start menu of Windows.
+fn is_app(app: &App) -> bool {
+    let Some(target) = &app.program else {
+        return true;
+    };
+    let is_page = target
+        .to_str()
+        .is_some_and(|target| target.starts_with("http://") || target.starts_with("https://"));
+    let extension = target.extension().and_then(OsStr::to_str);
+    let is_document = extension.is_some_and(|extension| {
+        DOCUMENTS
+            .iter()
+            .any(|document| extension.eq_ignore_ascii_case(document))
+    });
+    !is_page && !is_document
+}
+
 /// Names ready to be searched, with their apps, in alphabetical order.
 #[derive(Default)]
 pub struct Catalogue {
@@ -31,7 +50,7 @@ pub struct Catalogue {
 
 impl Catalogue {
     pub fn new(apps: &[App], uses: &Uses) -> Self {
-        let mut apps = apps.to_vec();
+        let mut apps: Vec<App> = apps.iter().filter(|app| is_app(app)).cloned().collect();
         apps.sort_by_cached_key(|app| fold(&app.name));
         let mut index = SearchIndex::default();
         for app in &apps {
@@ -80,6 +99,27 @@ mod tests {
             &Uses::new(),
         );
         assert_eq!(names(catalogue.all()), ["Édition", "Notepad", "paint"]);
+    }
+
+    #[test]
+    fn manuals_and_web_pages_are_not_apps() {
+        let targets = [
+            (r"C:\Tool\tool.exe", true),
+            (r"C:\Windows\system32\services.msc", true),
+            ("steam://rungameid/1", true),
+            ("::{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}", true),
+            (r"C:\Tool\Manual.PDF", false),
+            (r"C:\Tool\help.chm", false),
+            ("https://example.com/", false),
+        ];
+        for (target, is_kept) in targets {
+            let entry = App {
+                program: Some(target.into()),
+                ..app("Tool")
+            };
+            let catalogue = Catalogue::new(&[entry], &Uses::new());
+            assert_eq!(!catalogue.all().is_empty(), is_kept, "{target}");
+        }
     }
 
     #[test]
