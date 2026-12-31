@@ -20,7 +20,7 @@ use windows::{
                 FindWindowExW, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetWindow, GetWindowLongPtrW,
                 GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
                 WINDOW_EX_STYLE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-                WS_THICKFRAME,
+                WS_EX_TOPMOST, WS_THICKFRAME,
             },
         },
     },
@@ -61,6 +61,12 @@ pub(super) fn describe(window: HWND) -> Option<WindowInfo> {
             .and_then(|process| process.elevation().ok())
             .unwrap_or(Elevation::Standard),
     })
+}
+
+/// True for a window that stays in front of the others, such as a small video or a widget.
+#[must_use]
+pub fn is_topmost(window: WindowId) -> bool {
+    extended_style(window.handle()).contains(WS_EX_TOPMOST)
 }
 
 /// Reads whether a window has the borders used for resizing.

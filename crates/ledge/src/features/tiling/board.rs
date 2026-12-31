@@ -18,6 +18,7 @@ use crate::features::placement::{Display, icon_source, title_of, to_rect};
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tile {
     pub window: WindowId,
+    pub title: String,
     /// Gives the icon.
     pub app: Option<AppId>,
     before: Rect,
@@ -58,19 +59,16 @@ pub struct Candidates {
 }
 
 impl Candidates {
-    /// Reads the windows that are open on a screen, from front to back.
-    pub fn on(display: &Display) -> Self {
-        let windows = windows_list::list().unwrap_or_else(|error| {
-            eprintln!("ledge: cannot list the open windows: {error}");
-            Vec::new()
-        });
+    /// Those of a screen among all the open windows, from front to back. The windows that already share it, `known`,
+    /// stay whatever they do: a video in full screen comes back to its place.
+    pub fn among(windows: &[WindowInfo], display: &Display, known: &[WindowId]) -> Self {
         let mut candidates = Self::default();
         let is_here = |window: &&WindowInfo| {
             window.monitor.as_ref() == Some(&display.screen.monitor.0)
                 && window.state != WindowState::Minimised
         };
         for window in windows.iter().filter(is_here) {
-            match obstacle(window) {
+            match obstacle(window).filter(|_| !known.contains(&window.id)) {
                 Some(reason) => candidates
                     .left_alone
                     .push(format!("{} {reason}", title_of(window))),
@@ -90,6 +88,12 @@ pub struct Board {
     /// What the user changed of the shares of the layout.
     pub splits: Splits,
     pub left_alone: Vec<String>,
+    /// The windows that find no room: they lie over the others until one leaves.
+    pub crowded: Vec<WindowId>,
+    /// Every window that shared the screen, in order. One that was minimised finds its place again.
+    seats: Vec<WindowId>,
+    /// The windows already brought back to their place since the board was made.
+    pub corrected: Vec<WindowId>,
 }
 
 impl Board {
@@ -101,37 +105,51 @@ impl Board {
         candidates: Candidates,
         previous: Option<Self>,
     ) -> Self {
-        let preferred = Layout::START;
-        let (known, tiles, splits) = previous.map_or_else(
-            || (preferred, Vec::new(), Splits::default()),
-            |mut board| {
-                board.retain(|tile| {
-                    let mut present = candidates.tiles.iter();
-                    present.any(|other| other.window == tile.window)
-                });
-                (board.layout, board.tiles, board.splits)
-            },
-        );
-        Self {
-            layout: layout.unwrap_or(known),
-            tiles: merge(tiles, candidates.tiles, |tile| tile.window),
-            splits: match layout {
-                Some(_) => Splits::default(),
-                None => splits,
-            },
-            left_alone: candidates.left_alone,
+        let mut board = Self {
             display,
+            layout: layout.unwrap_or(Layout::START),
+            tiles: Vec::new(),
+            splits: Splits::default(),
+            left_alone: candidates.left_alone,
+            crowded: Vec::new(),
+            seats: Vec::new(),
+            corrected: Vec::new(),
+        };
+        let Some(mut former) = previous else {
+            board.tiles = candidates.tiles;
+            let zones = board.room(Gap::default()).windows(&board.splits);
+            board.tiles = nearest(board.tiles, &zones, |tile| tile.before);
+            board.seats = windows_of(&board.tiles);
+            return board;
+        };
+        former.retain(|tile| {
+            let mut present = candidates.tiles.iter();
+            present.any(|other| other.window == tile.window)
+        });
+        if layout.is_none() {
+            board.layout = former.layout;
+            board.splits = former.splits;
         }
+        board.seats = reseat(former.seats, &windows_of(&former.tiles));
+        board.tiles = merge(former.tiles, candidates.tiles, |tile| tile.window);
+        for window in windows_of(&board.tiles) {
+            if !board.seats.contains(&window) {
+                board.seats.push(window);
+            }
+        }
+        let seat = |tile: &Tile| board.seats.iter().position(|seat| *seat == tile.window);
+        board.tiles.sort_by_key(seat);
+        board
     }
 
     /// True when these are its windows, in any order.
     pub fn holds(&self, candidates: &Candidates) -> bool {
-        let is_known = |tile: &Tile| self.tiles.iter().any(|other| other.window == tile.window);
-        self.tiles.len() == candidates.tiles.len() && candidates.tiles.iter().all(is_known)
-    }
-
-    pub fn zones(&self, gap: Gap) -> Vec<Rect> {
-        self.room(gap).windows(&self.splits)
+        let is_known = |tile: &Tile| {
+            self.crowded.contains(&tile.window)
+                || self.tiles.iter().any(|other| other.window == tile.window)
+        };
+        self.tiles.len() + self.crowded.len() == candidates.tiles.len()
+            && candidates.tiles.iter().all(is_known)
     }
 
     pub fn room(&self, gap: Gap) -> Room {
@@ -181,6 +199,44 @@ pub fn zone_at(zones: &[Rect], (x, y): (i32, i32)) -> Option<usize> {
     zones.iter().position(|zone| zone.contains(pointer))
 }
 
+fn windows_of(tiles: &[Tile]) -> Vec<WindowId> {
+    tiles.iter().map(|tile| tile.window).collect()
+}
+
+/// The seats once those of the `present` windows follow the order they have now, for example after a swap.
+fn reseat<T: PartialEq + Copy>(seats: Vec<T>, present: &[T]) -> Vec<T> {
+    let mut order = present.iter();
+    seats
+        .into_iter()
+        .map(|seat| {
+            if present.contains(&seat) {
+                order.next().copied().unwrap_or(seat)
+            } else {
+                seat
+            }
+        })
+        .collect()
+}
+
+/// Gives each zone the item that is the nearest to it, so that windows move as little as possible.
+fn nearest<T>(mut items: Vec<T>, zones: &[Rect], place: impl Fn(&T) -> Rect) -> Vec<T> {
+    let centre = |rect: Rect| {
+        let middle = |start: i32, length: i32| i64::from(start) * 2 + i64::from(length);
+        (middle(rect.x, rect.width), middle(rect.y, rect.height))
+    };
+    let mut ordered = Vec::with_capacity(items.len());
+    for zone in zones {
+        let (x, y) = centre(*zone);
+        let distance = |item: &T| {
+            let (left, top) = centre(place(item));
+            (left - x).abs().saturating_add((top - y).abs())
+        };
+        let closest = (0..items.len()).min_by_key(|index| distance(&items[*index]));
+        ordered.extend(closest.map(|index| items.remove(index)));
+    }
+    ordered
+}
+
 /// Keeps the known items that are still present, in their order, then adds the new ones.
 fn merge<T, K: PartialEq>(known: Vec<T>, present: Vec<T>, key: impl Fn(&T) -> K) -> Vec<T> {
     let mut kept: Vec<T> = known
@@ -196,6 +252,9 @@ fn merge<T, K: PartialEq>(known: Vec<T>, present: Vec<T>, key: impl Fn(&T) -> K)
 }
 
 fn obstacle(window: &WindowInfo) -> Option<&'static str> {
+    if windows_list::is_topmost(window.id) {
+        return Some("stays in front of the others");
+    }
     if window.elevation == Elevation::Elevated {
         return Some("runs as administrator");
     }
@@ -206,6 +265,7 @@ fn obstacle(window: &WindowInfo) -> Option<&'static str> {
 fn tile(window: &WindowInfo) -> Option<Tile> {
     Some(Tile {
         window: window.id,
+        title: title_of(window),
         app: icon_source(window),
         before: to_rect(windows_list::normal_bounds(window.id).ok()?),
         state: window.state,
@@ -215,6 +275,20 @@ fn tile(window: &WindowInfo) -> Option<Tile> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_that_comes_back_finds_its_seat() {
+        assert_eq!(reseat(vec![1, 2, 3, 4], &[4, 1]), [4, 2, 3, 1]);
+        assert_eq!(reseat(vec![1, 2], &[]), [1, 2]);
+    }
+
+    #[test]
+    fn each_zone_takes_the_nearest_window() {
+        let zones = [Rect::new(0, 0, 500, 600), Rect::new(500, 0, 500, 600)];
+        let windows = vec![Rect::new(600, 50, 300, 300), Rect::new(10, 10, 300, 300)];
+        let ordered = nearest(windows.clone(), &zones, |place| *place);
+        assert_eq!(ordered, [windows[1], windows[0]]);
+    }
 
     #[test]
     fn known_windows_keep_their_order_and_new_ones_follow() {

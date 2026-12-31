@@ -17,16 +17,24 @@ const GAPS: [i32; 8] = [0, 4, 8, 12, 16, 24, 32, Gap::MAX.0];
 pub enum Section {
     General,
     Bar,
+    Windows,
     Features,
     Shortcuts,
 }
 
 impl Section {
-    pub const ALL: [Self; 4] = [Self::General, Self::Bar, Self::Features, Self::Shortcuts];
+    pub const ALL: [Self; 5] = [
+        Self::General,
+        Self::Bar,
+        Self::Windows,
+        Self::Features,
+        Self::Shortcuts,
+    ];
 
     pub const fn label(self) -> &'static str {
         match self {
             Self::General => "General",
+            Self::Windows => "Windows",
             Self::Bar => "Bar",
             Self::Features => "Features",
             Self::Shortcuts => "Shortcuts",
@@ -110,6 +118,13 @@ impl Row {
     pub const fn section(self) -> Section {
         match self {
             Self::Choice(Choice::Edge) | Self::Module(_) => Section::Bar,
+            Self::Choice(Choice::AltTab | Choice::TilingGap)
+            | Self::Feature(
+                Feature::Tiling
+                | Feature::AutoTiling
+                | Feature::ActiveBorder
+                | Feature::WindowAnimations,
+            ) => Section::Windows,
             Self::Startup
             | Self::Quiet
             | Self::Banners

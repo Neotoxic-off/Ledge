@@ -2,6 +2,7 @@
 
 use std::{path::PathBuf, rc::Rc};
 
+use ledge_core::switch::Switch;
 use ledge_core::text::{CharLimit, sanitize};
 use ledge_win::{
     Result,
@@ -25,6 +26,7 @@ const FILE_ICON: char = '\u{E8A5}';
 const NEW_ICON: char = '\u{E710}';
 const PIN_ICON: char = '\u{E718}';
 const UNPIN_ICON: char = '\u{E77A}';
+const TILES_ICON: char = '\u{ECA5}';
 const CLOSE_ICON: char = '\u{E711}';
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +35,7 @@ pub enum MenuAction {
     OpenRecent(usize),
     NewWindow,
     TogglePin,
+    ToggleTiled,
     CloseAll,
 }
 
@@ -64,12 +67,15 @@ impl AppMenuView {
             icon: FILE_ICON,
             name: sanitize(&file_name(file), NAME_LIMIT),
         });
-        files.chain(commands(&self.app)).collect()
+        files
+            .chain(commands(&self.app, self.apps.tiled(&self.app)))
+            .collect()
     }
 }
 
 /// What can be done with an app now.
-fn commands(app: &BarApp) -> Vec<Item> {
+/// `tiled` tells whether its windows share the screen by themselves, when windows do.
+fn commands(app: &BarApp, tiled: Option<Switch>) -> Vec<Item> {
     let item = |action, icon, name: &str| Item {
         action,
         icon,
@@ -84,6 +90,13 @@ fn commands(app: &BarApp) -> Vec<Item> {
             None => item(MenuAction::TogglePin, PIN_ICON, "Pin to the bar"),
         });
     }
+    items.extend(tiled.map(|switch| {
+        let name = match switch {
+            Switch::On => "Never tile its windows",
+            Switch::Off => "Tile its windows",
+        };
+        item(MenuAction::ToggleTiled, TILES_ICON, name)
+    }));
     let close = match app.windows.len() {
         0 => return items,
         1 => "Close the window".to_owned(),
@@ -140,6 +153,7 @@ impl View for AppMenuView {
             }
             MenuAction::NewWindow => self.apps.launch(&self.app),
             MenuAction::TogglePin => self.apps.toggle_pin(&self.app),
+            MenuAction::ToggleTiled => self.apps.toggle_tiled(&self.app),
             MenuAction::CloseAll => close_all(&self.app),
         }
         Response::Close
@@ -177,7 +191,10 @@ mod tests {
     }
 
     fn names(app: &BarApp) -> Vec<String> {
-        commands(app).into_iter().map(|item| item.name).collect()
+        commands(app, None)
+            .into_iter()
+            .map(|item| item.name)
+            .collect()
     }
 
     #[test]

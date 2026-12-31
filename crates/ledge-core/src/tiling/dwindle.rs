@@ -2,6 +2,7 @@
 
 use super::{
     Layout, Room,
+    fit::widen,
     plan::{Axis, along},
     pull::{Edge, Pull, follow, pulled_edge},
     segment::Segment,
@@ -75,10 +76,27 @@ impl Room {
             .rev()
             .fold(own(innermost), |rest, window| {
                 match cuts.get(window).filter(|cut| cut.axis == axis) {
-                    Some(cut) => cut.least(own(window), rest, self.gap.0),
+                    Some(_) => own(window).saturating_add(self.gap.0).saturating_add(rest),
                     None => own(window).max(rest),
                 }
             })
+    }
+
+    /// From the largest cut to the smallest: each one leaves enough room for all those after it.
+    pub(super) fn fit_spiral(&self, splits: &Splits, least: &[(i32, i32)]) -> Splits {
+        let mut fitted = splits.clone();
+        for level in 0..self.count.saturating_sub(1) {
+            let cuts = self.cuts(&fitted);
+            let Some(cut) = cuts.get(level) else { break };
+            let sizes = [
+                least.get(level).map_or(0, |size| along(cut.axis, *size)),
+                self.least_from(&cuts, level + 1, cut.axis, least),
+            ];
+            if let Some(lengths) = widen(&cut.parts, &sizes) {
+                fitted.set(Line::Stack(level), lengths);
+            }
+        }
+        fitted
     }
 
     /// The cut whose border the user pulls: the one after the window, or the nearest one before it.
@@ -120,19 +138,6 @@ impl Room {
 }
 
 impl Cut {
-    /// The least length that gives both parts enough room without changing their shares.
-    fn least(&self, own: i32, rest: i32, gap: i32) -> i32 {
-        let share = |index: usize| {
-            let length = self.parts.get(index).map_or(1, |part| part.length);
-            i64::from(length.max(1))
-        };
-        let (first, second) = (share(0), share(1));
-        let whole =
-            |least: i32, part: i64| i64::from(least).saturating_mul(first + second) / part + 1;
-        let length = whole(own, first).max(whole(rest, second)) + i64::from(gap);
-        i32::try_from(length).unwrap_or(i32::MAX)
-    }
-
     /// The region of the windows after this one, with the gap around it.
     fn rest(&self, gap: i32) -> Option<Rect> {
         let part = self.parts.get(1)?;

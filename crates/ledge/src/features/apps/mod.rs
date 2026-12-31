@@ -10,7 +10,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use ledge_core::{identity::AppId, settings::Settings};
+use ledge_core::{
+    identity::AppId,
+    settings::{Feature, Settings},
+    switch::Switch,
+};
 use ledge_win::{shell::Waker, windows_list};
 
 use super::spaces::Spaces;
@@ -141,6 +145,21 @@ impl Apps {
 
     fn recent(&self) -> Vec<PathBuf> {
         self.recent.borrow().clone()
+    }
+
+    /// `None` when windows do not share the screen by themselves, or when Windows hides the app.
+    fn tiled(&self, app: &BarApp) -> Option<Switch> {
+        let settings = self.preferences.get();
+        let is_automatic = settings.feature(Feature::AutoTiling).is_on();
+        let id = app.id.as_ref().filter(|_| is_automatic)?;
+        Some(Switch::from(!settings.is_never_tiled(id)))
+    }
+
+    fn toggle_tiled(&self, app: &BarApp) {
+        if let Some(id) = &app.id {
+            self.preferences
+                .change(|settings| settings.toggle_tiled(id));
+        }
     }
 
     fn toggle_pin(&self, app: &BarApp) {

@@ -2,6 +2,7 @@
 
 mod control;
 mod describe;
+mod limits;
 mod normal;
 mod watch;
 
@@ -20,7 +21,8 @@ pub use control::{
     Slide, close, focus, foreground, maximise, minimise, move_to, restore, visible_bounds,
 };
 pub(crate) use describe::process_of;
-pub use describe::sizing;
+pub use describe::{is_topmost, sizing};
+pub use limits::least_size;
 pub use normal::normal_bounds;
 pub(crate) use watch::watch_moves;
 pub use watch::{WindowChange, WindowWatcher, watch};

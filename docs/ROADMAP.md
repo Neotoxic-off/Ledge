@@ -108,7 +108,7 @@ run. A status above `todo` says nothing more until they have.
 | Spaces, Win+Alt+1 to 9: apps and web pages opened together, each in its place | 4 | built |
 | Eight ready-made spaces: Work, Gaming, Code, Create, Study, Music, Web, Evening | 4 | built |
 | Tiling, Ctrl+Alt+G: windows share the screen, swap places, change layout, by mouse or keyboard; pulling a border resizes the neighbours with it | 4 | built |
-| + Automatic tiling: windows share the screen in a spiral as they open, close and minimise, on each virtual desktop apart. Windows that fill the screen, have a fixed size or belong to an administrator keep their place. Ctrl+Alt+F lets the active window float | 4 | built |
+| + Automatic tiling: windows share the screen in a spiral as they open, close and minimise, on each virtual desktop apart. No window gets less than the size its program accepts: the newest one lies over the others when there is no room. A tiled window that is maximised, in full screen or minimised finds its place again. Left alone: maximised when they open, always in front, of a fixed size, of an administrator, or of an app chosen in its menu in the bar. Ctrl+Alt+F lets the active window float. Switching it off puts every window back | 4 | built |
 | + The border of the active window has the accent colour | 4 | built |
 | Alt+Tab in six styles, or the one of Windows | 4 | built |
 | Windows that grow out of their icon and shrink into it, reversible halfway | 7 | built (not reversible halfway when Windows itself animates the restore) |

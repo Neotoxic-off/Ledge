@@ -1,4 +1,4 @@
-//! The tiling panel: six layouts drawn with the shape of the screen and the windows it holds.
+//! The tiling panel: the layouts drawn with the shape of the screen and the windows it holds.
 
 use std::rc::Rc;
 
@@ -9,7 +9,8 @@ use ledge_core::{
 };
 use ledge_win::{
     Result,
-    canvas::{Rect, whole_pixels},
+    canvas::{Align, Rect, whole_pixels},
+    monitors::MonitorRole,
 };
 
 use super::{Overview, Sharing, Tiling, active_monitor, board::scaled};
@@ -38,6 +39,9 @@ const ZONE_ALPHA: f32 = 0.16;
 const ICON: f32 = 18.0;
 const SLIDER: f32 = 40.0;
 const NOTES: f32 = 36.0;
+/// Under the picture of a layout.
+const NAME: f32 = 20.0;
+const KEYS: f32 = 20.0;
 const BUTTON: f32 = 44.0;
 const BUTTON_WIDTH: f32 = 128.0;
 /// Windows drawn when the screen has none.
@@ -50,7 +54,7 @@ pub enum TilingAction {
     Layout(Layout),
     Gap,
     Undo,
-    Apply,
+    Arrange,
 }
 
 pub struct TilingView {
@@ -132,10 +136,10 @@ impl TilingView {
         }
         let tabs = std::iter::repeat_n(SCREEN_TAB, self.displays.len()).sum::<f32>();
         let mut left = row.right() - tabs;
-        for index in 0..self.displays.len() {
+        for (index, display) in self.displays.iter().enumerate() {
             let slot = Slot {
                 area: Rect::new(left, row.y, SCREEN_TAB, row.height),
-                name: &format!("Screen {}", index + 1),
+                name: screen_name(display, &self.displays),
                 action: TilingAction::Screen(index),
             };
             ui.segment(slot, index == self.screen)?;
@@ -153,7 +157,8 @@ impl TilingView {
         let (width, height) = self.picture();
         let mut left = row.x;
         for &layout in layouts {
-            let picture = Rect::new(left + (CELL - width) / 2.0, row.y, width, height);
+            let cell = left;
+            let picture = Rect::new(cell + (CELL - width) / 2.0, row.y, width, height);
             left += CELL + CELL_GAP;
             let slot = Slot {
                 area: picture,
@@ -162,6 +167,8 @@ impl TilingView {
             };
             ui.choice(slot, self.looks_chosen(layout));
             self.draw_zones(ui, picture.inset(PICTURE_INSET), layout)?;
+            let name = Rect::new(cell, picture.bottom(), CELL, NAME);
+            ui.note(layout.label(), name, Align::Center)?;
         }
         Ok(())
     }
@@ -224,18 +231,19 @@ impl TilingView {
     }
 
     fn draw_buttons(&self, ui: &mut Ui<'_, '_, TilingAction>, row: Rect) -> Result<()> {
-        if self.overview.sharing == Sharing::Active {
-            ui.button(Slot {
-                area: Rect::new(row.x, row.y, BUTTON_WIDTH, row.height),
+        let area = Rect::new(row.right() - BUTTON_WIDTH, row.y, BUTTON_WIDTH, row.height);
+        match self.overview.sharing {
+            Sharing::Active => ui.button(Slot {
+                area,
                 name: "Put back",
                 action: TilingAction::Undo,
-            })?;
+            }),
+            Sharing::Possible => ui.main_button(Slot {
+                area,
+                name: "Arrange",
+                action: TilingAction::Arrange,
+            }),
         }
-        ui.main_button(Slot {
-            area: Rect::new(row.right() - BUTTON_WIDTH, row.y, BUTTON_WIDTH, row.height),
-            name: "Apply",
-            action: TilingAction::Apply,
-        })
     }
 
     /// What the user should know: windows left alone, or none to move.
@@ -257,12 +265,20 @@ impl View for TilingView {
 
     fn size(&self) -> PanelSize {
         let lines = self.layouts().len().div_ceil(LAYOUTS_PER_ROW);
-        let line = self.picture().1 + ROW_GAP;
+        let line = self.picture().1 + NAME + ROW_GAP;
         let layouts = std::iter::repeat_n(line, lines).sum::<f32>();
         let notes = self.notes().map_or(0.0, |_| NOTES + ROW_GAP);
         PanelSize {
             width: WIDTH,
-            height: 2.0 * PADDING + TITLE + ROW_GAP + layouts + notes + SLIDER + ROW_GAP + BUTTON,
+            height: 2.0 * PADDING
+                + TITLE
+                + ROW_GAP
+                + layouts
+                + notes
+                + SLIDER
+                + 2.0 * ROW_GAP
+                + KEYS
+                + BUTTON,
         }
     }
 
@@ -270,7 +286,7 @@ impl View for TilingView {
         let mut rows = Rows::new(self.size().area().inset(PADDING), ROW_GAP);
         self.draw_header(ui, rows.row(TITLE))?;
         for layouts in self.layouts().chunks(LAYOUTS_PER_ROW) {
-            self.draw_layouts(ui, rows.row(self.picture().1), layouts)?;
+            self.draw_layouts(ui, rows.row(self.picture().1 + NAME), layouts)?;
         }
         let gap = self.preferences.get().tiling_gap.0;
         let slot = Slot {
@@ -282,6 +298,11 @@ impl View for TilingView {
         if let Some(notes) = self.notes() {
             ui.paragraph(&notes, rows.row(NOTES))?;
         }
+        ui.note(
+            "Ctrl+Alt with an arrow moves, with Shift swaps, with F lets a window float",
+            rows.row(KEYS),
+            Align::Left,
+        )?;
         self.draw_buttons(ui, rows.row(BUTTON))
     }
 
@@ -295,12 +316,15 @@ impl View for TilingView {
         let monitor = self.display().screen.monitor.clone();
         match action {
             TilingAction::Screen(index) => self.show_screen(index),
-            TilingAction::Layout(layout) => self.chosen = layout,
+            TilingAction::Layout(layout) => {
+                self.tiling.share(&monitor, Some(layout));
+                self.show_screen(self.screen);
+            }
             TilingAction::Undo => {
                 self.tiling.undo(&monitor);
                 self.show_screen(self.screen);
             }
-            TilingAction::Apply => {
+            TilingAction::Arrange => {
                 self.tiling.share(&monitor, Some(self.chosen));
                 self.show_screen(self.screen);
             }
@@ -326,4 +350,16 @@ impl View for TilingView {
 /// Settings of a few pixels, exact as a decimal number.
 fn small(value: i32) -> f32 {
     to_dip(value, 1.0)
+}
+
+/// What tells a screen from the others: its shape, or its place when several have the same one.
+fn screen_name(display: &Display, all: &[Display]) -> &'static str {
+    let is_portrait = |one: &Display| one.screen.work_area.is_portrait();
+    let alike = |one: &&Display| is_portrait(one) == is_portrait(display);
+    match (all.iter().filter(alike).count(), display.role) {
+        (1, _) if is_portrait(display) => "Portrait",
+        (1, _) => "Landscape",
+        (_, MonitorRole::Primary) => "Main",
+        _ => "Other",
+    }
 }

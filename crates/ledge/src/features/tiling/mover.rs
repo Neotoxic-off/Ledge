@@ -66,7 +66,7 @@ pub struct Limit {
 }
 
 /// A terminal rounds its size to whole letters: that is not a refusal.
-const ROUNDING: i32 = 32;
+pub const ROUNDING: i32 = 32;
 
 /// A program that needs longer than this for a new size would make the movement jerk.
 const SLOW: Duration = Duration::from_millis(12);
@@ -216,7 +216,15 @@ fn slide(
 }
 
 fn finish(moves: &[Move]) -> Report {
-    let refused = moves.iter().filter(|wanted| place(wanted).is_err());
+    // The user minimised or maximised a window on its way: that wins.
+    let is_kept = |wanted: &&Move| {
+        wanted.state != WindowState::Normal
+            || windows_list::state(wanted.window) == WindowState::Normal
+    };
+    let refused = moves
+        .iter()
+        .filter(is_kept)
+        .filter(|wanted| place(wanted).is_err());
     Report::Refused(refused.map(|wanted| wanted.window).collect())
 }
 

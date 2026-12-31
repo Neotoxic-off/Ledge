@@ -128,7 +128,7 @@ All: title 20/600 top left where listed, optional Back 32 at its left, no logo, 
 | Discord call | 360x var | Time 32, members rows 44: speaking = 3 px `ok` bar left + "speaking"; mic, deafen 44 with state words; volume per member on hover or focus. MA: Hang up, `danger` with Ink text |
 | Spaces | 520x var | Rows 72: number key, name, icons 20 of its apps, small window map 96x54. MA: Save this layout |
 | Session restore | 480x var | Date of the session, rows 44 with checkbox, app, window title, target screen; missing apps listed last with reason. MA: Restore 7 windows (real count) |
-| Tiling | 440x320, V 440x432 | 7 layouts 128x72 drawn as real screen ratio (V: 72x128), current windows shown in the zones; gap slider. MA: Apply. Drop zone on screen: 2 px accent outline + accent 12%. The active window has the border of Windows in the bright accent |
+| Tiling | 440x320, V 440x432 | 7 layouts 128x72 drawn as real screen ratio (V: 72x128), current windows shown in the zones, its name under each; choosing one applies it, and the gap follows the slider. MA: Arrange, then Put back. Drop zone on screen: 2 px accent outline + accent 12%. The active window has the border of Windows in the bright accent |
 | Settings | 840x600 | Sections 200 in text, content 592, row 56 label + control at right, field 40 to filter. Change applies at once, "Undo" 5 s. V: same |
 | Look | 400x var | 7 rows 56: name + its own slider drawn live at right (96 wide); accents 8 swatches 32 with names; motion Bouncy / Calm. Panel and bar restyle at once. MA: Keep (Esc reverts) |
 | Power | 320x var | Lock, sleep, sign out, restart, shut down: rows 48, words always. Restart and shut down ask in the same row: "Shut down" hold 700 ms or Enter twice; unsaved apps are named. MA: none |

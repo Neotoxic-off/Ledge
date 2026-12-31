@@ -44,7 +44,8 @@ impl Room {
     #[must_use]
     pub fn pull(&self, splits: &Splits, pull: &Pull, least: &[(i32, i32)]) -> Option<Splits> {
         if self.is_spiral() {
-            return self.pull_spiral(splits, pull, least);
+            // The cuts after the border may need other shares in their new room.
+            return Some(self.fit(&self.pull_spiral(splits, pull, least)?, least));
         }
         let plan = self.plan();
         let (group, place) = plan.locate(pull.window)?;
@@ -75,7 +76,7 @@ impl Room {
 
 impl Plan {
     /// The least length of each group along the axis, in the order of the screen.
-    fn least_of_groups(&self, least: &[(i32, i32)]) -> Vec<i32> {
+    pub(super) fn least_of_groups(&self, least: &[(i32, i32)]) -> Vec<i32> {
         let mut lengths = vec![0; self.groups.len()];
         for (window, size) in least.iter().enumerate() {
             if let Some((group, _)) = self.locate(window) {
@@ -87,7 +88,7 @@ impl Plan {
     }
 
     /// The least length of each place of a line, in every group that follows it.
-    fn least_of_line(&self, line: Line, least: &[(i32, i32)]) -> Vec<i32> {
+    pub(super) fn least_of_line(&self, line: Line, least: &[(i32, i32)]) -> Vec<i32> {
         let mut lengths = Vec::new();
         for (window, size) in least.iter().enumerate() {
             if let Some((group, place)) = self.locate(window)

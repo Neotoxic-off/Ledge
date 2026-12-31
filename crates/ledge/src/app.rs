@@ -115,13 +115,14 @@ impl App {
                 // A release of Alt that already arrived comes first.
                 self.run_commands();
                 self.switcher.keep_alive();
-                self.features.tiling.forget_closed();
+                self.features.tiling.reconcile();
                 self.features.tick(ZonedDateTime::now().datetime());
                 self.panels.refresh();
                 // A new scale is not always announced, and nothing else opens a missing bar.
                 self.needs_bar |= self.bar.is_none() || self.has_moved_screen()?;
             }
             Event::Input(_, Input::DisplayChanged) | Event::TaskbarHidden => {
+                self.features.tiling.reconcile();
                 self.needs_bar = true;
             }
             Event::Input(surface, input) => self.react_to_input(surface, input)?,

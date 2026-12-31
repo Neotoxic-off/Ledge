@@ -19,7 +19,7 @@ use ledge_win::{
     instance::InstanceLock,
     pointers,
     process::{self, ProcessId},
-    taskbar,
+    taskbar, window_border,
 };
 
 pub const ARGUMENT: &str = "--guardian";
@@ -66,10 +66,12 @@ impl Guardian {
 pub fn give_back(journal: &Path) -> anyhow::Result<()> {
     let taskbar = taskbar::restore(journal);
     let banners = banners::give_back(&journal.with_file_name(banners::JOURNAL_FILE));
+    let borders = window_border::reset_all();
     // One failure must not prevent the other repairs.
     pointers::restore().context("cannot give the pointers back")?;
     taskbar.context("cannot give the taskbar back")?;
-    banners.context("cannot give the banners of Windows back")
+    banners.context("cannot give the banners of Windows back")?;
+    borders.context("cannot give the windows their borders back")
 }
 
 /// Runs in the guardian process until Ledge is gone, then restores the taskbar.

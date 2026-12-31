@@ -1,6 +1,9 @@
 //! Dragging a shared window onto the place of another one, or pulling its border.
 
-use ledge_core::tiling::{Pull, Splits, is_resize};
+use ledge_core::{
+    geometry::Rect,
+    tiling::{Pull, Splits, is_resize},
+};
 use ledge_win::{
     surface::{Bounds, pointer_position},
     windows_list::{self, WindowChange, WindowId},
@@ -8,13 +11,10 @@ use ledge_win::{
 
 use super::{
     Tiling, Zone,
-    board::{self, Board, pixels},
+    board::{self, Board},
     mover::{Limit, Move},
 };
 use crate::features::placement::to_rect;
-
-/// The smallest width and height a shared window gets, unless its program asks for more.
-const LEAST_SIZE: (i32, i32) = (200, 120);
 
 /// A shared window that the user is dragging.
 pub(super) struct Drag {
@@ -23,8 +23,6 @@ pub(super) struct Drag {
     now: Bounds,
     /// Those of the start: each step begins again from them, so a cancelled drag gives them back.
     splits: Splits,
-    /// What the programs refused during this drag.
-    limits: Vec<Limit>,
     phase: Phase,
 }
 
@@ -50,19 +48,6 @@ impl Drag {
     fn is_move(&self) -> bool {
         self.now != self.start && !self.is_resize()
     }
-
-    /// The smallest size of each window of a board.
-    fn least(&self, board: &Board) -> Vec<(i32, i32)> {
-        let scale = board.display.scale;
-        let usual = (pixels(LEAST_SIZE.0, scale), pixels(LEAST_SIZE.1, scale));
-        let least = |window: WindowId| {
-            let limits = self.limits.iter().filter(|limit| limit.window == window);
-            limits.fold(usual, |(width, height), limit| {
-                (width.max(limit.size.0), height.max(limit.size.1))
-            })
-        };
-        board.tiles.iter().map(|tile| least(tile.window)).collect()
-    }
 }
 
 impl Tiling {
@@ -70,20 +55,25 @@ impl Tiling {
     pub(super) fn follow_drags(&self) {
         for change in self.changes.take() {
             match change {
-                WindowChange::MoveStarted(window) if self.is_shared(window) => {
-                    let drag = self.start_drag(window);
-                    self.drag.replace(drag);
-                }
+                WindowChange::MoveStarted(window) => self.take_in_hand(window),
                 WindowChange::Moved(window) => {
+                    self.in_hand.set(None);
                     if let Some(drag) = self.drag.take().filter(|drag| drag.window == window) {
                         self.end_drag(drag);
                     }
                     self.settling.request(());
                 }
-                WindowChange::Vanished(window) if !self.is_shared(window) => {}
                 _ => self.settling.request(()),
             }
         }
+    }
+
+    fn take_in_hand(&self, window: WindowId) {
+        self.in_hand.set(Some(window));
+        // A window still on its way no longer pulls against the hand.
+        self.send(Vec::new(), Some(window));
+        let drag = self.start_drag(window);
+        self.drag.replace(drag);
     }
 
     fn start_drag(&self, window: WindowId) -> Option<Drag> {
@@ -94,8 +84,7 @@ impl Tiling {
             window,
             start,
             now: start,
-            splits: boards[board].splits.clone(),
-            limits: Vec::new(),
+            splits: self.fitted(&boards[board]),
             phase: Phase::Held,
         })
     }
@@ -144,7 +133,7 @@ impl Tiling {
                 now: to_rect(drag.now),
             };
             let room = board.room(self.preferences.get().tiling_gap);
-            room.pull(&drag.splits, &pull, &drag.least(board))
+            room.pull(&drag.splits, &pull, &self.least(board))
         });
         let pulled = match splits {
             Some(_) => Pulled::Split,
@@ -154,24 +143,38 @@ impl Tiling {
         pulled
     }
 
-    /// Takes the sizes that programs refused. When the drag is over, the windows settle again around them.
-    pub(super) fn learn_limits(&self, limits: Vec<Limit>) {
-        let mut held = self.drag.borrow_mut();
-        let Some(drag) = held.as_mut() else {
-            return;
-        };
-        drag.limits.extend(limits);
-        if drag.phase == Phase::Held {
+    /// The windows settle again around the sizes that programs refused.
+    pub(super) fn learn_limits(&self, limits: &[Limit]) {
+        let before = self.all_zones();
+        self.limits.borrow_mut().learn(limits);
+        self.split_again();
+        if self.is_dragging() {
             return;
         }
         let mut boards = self.boards.borrow_mut();
-        if let Some((index, _)) = board::find(&boards, drag.window) {
-            let before = self.zones(&boards[index]);
-            self.split(&mut boards[index], drag);
-            if self.zones(&boards[index]) != before {
-                self.arrange(&boards[index]);
+        for (board, former) in boards.iter_mut().zip(before) {
+            self.make_room(board);
+            if self.zones(board) != former {
+                self.arrange(board);
             }
         }
+    }
+
+    /// The border that the user has just let go goes as far as the limits allow.
+    fn split_again(&self) {
+        let held = self.drag.borrow();
+        let Some(drag) = held.as_ref().filter(|drag| drag.phase == Phase::Settling) else {
+            return;
+        };
+        let mut boards = self.boards.borrow_mut();
+        if let Some((index, _)) = board::find(&boards, drag.window) {
+            self.split(&mut boards[index], drag);
+        }
+    }
+
+    fn all_zones(&self) -> Vec<Vec<Rect>> {
+        let boards = self.boards.borrow();
+        boards.iter().map(|board| self.zones(board)).collect()
     }
 
     /// Where the dragged window would go, while the user drags one.

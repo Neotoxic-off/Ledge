@@ -16,6 +16,8 @@ pub struct ActiveBorder {
     waker: Waker,
     listening: RefCell<Listening<WindowWatcher>>,
     accent: Cell<Accent>,
+    /// The last window looked at, even one that has no border to colour.
+    judged: Cell<Option<WindowId>>,
     colored: RefCell<Option<ColoredBorder>>,
 }
 
@@ -25,6 +27,7 @@ impl ActiveBorder {
             waker,
             listening: RefCell::default(),
             accent: Cell::default(),
+            judged: Cell::default(),
             colored: RefCell::default(),
         }
     }
@@ -37,6 +40,7 @@ impl ActiveBorder {
             .follow(switch, || watch_focus(waker));
         if self.accent.replace(accent) != accent {
             self.colored.take();
+            self.judged.take();
         }
         self.poll();
     }
@@ -47,11 +51,11 @@ impl ActiveBorder {
             Some(_) => windows_list::foreground(),
             None => None,
         };
-        let mut colored = self.colored.borrow_mut();
-        if colored.as_ref().map(ColoredBorder::window) == active {
+        if self.judged.replace(active) == active {
             return;
         }
         // The former window gets its colour back first.
+        let mut colored = self.colored.borrow_mut();
         *colored = None;
         // A window that refuses, such as one of an administrator, keeps its own border.
         *colored = active

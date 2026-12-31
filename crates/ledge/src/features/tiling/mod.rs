@@ -5,23 +5,25 @@ mod automatic;
 mod board;
 mod drag;
 mod drop_zone;
+mod limits;
 mod mover;
 mod view;
 
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
+    time::Instant,
 };
 
 use ledge_core::{
     geometry::Rect,
     identity::{AppId, MonitorId},
-    switch::Switch,
-    tiling::{Direction, Layout, neighbour},
+    settings::Settings,
+    tiling::{Direction, Layout, Splits, neighbour},
 };
 use ledge_win::{
     shell::Waker,
-    windows_list::{self, WindowChange, WindowId, WindowWatcher},
+    windows_list::{self, Sizing, WindowChange, WindowId, WindowInfo, WindowState, WindowWatcher},
 };
 
 use super::placement::{Display, display_of, displays};
@@ -32,7 +34,8 @@ pub use board::Zone;
 use board::{Board, Candidates, Tile};
 use drag::Drag;
 pub use drop_zone::DropZone;
-use mover::{Arrangement, Move, Report};
+use limits::Limits;
+use mover::{Arrangement, Move, ROUNDING, Report};
 pub use view::TilingView;
 
 /// What the keyboard asks of the tiling.
@@ -51,6 +54,14 @@ pub enum TileStep {
     NextLayout,
     Focus(Direction),
     Swap(Direction),
+}
+
+/// Which windows share a screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// Not those that fill the screen or that the user let float.
+    Standing,
+    All,
 }
 
 /// What the panel shows of a screen.
@@ -76,10 +87,16 @@ pub struct Tiling {
     /// One for each screen whose windows share it.
     boards: RefCell<Vec<Board>>,
     drag: RefCell<Option<Drag>>,
+    limits: RefCell<Limits>,
     mover: Worker<Arrangement, Report>,
     refused: RefCell<Vec<WindowId>>,
     active_border: ActiveBorder,
-    automatic: Cell<Switch>,
+    /// The settings as they were last applied.
+    followed: RefCell<Option<Rc<Settings>>>,
+    /// The window that the user moves, shared or not.
+    in_hand: Cell<Option<WindowId>>,
+    /// When windows were last sent to their place.
+    arranged: Cell<Option<Instant>>,
     order: RefCell<Order>,
     /// Tells when the windows that come and go have settled.
     settling: Worker<(), ()>,
@@ -104,10 +121,13 @@ impl Tiling {
             preferences,
             boards: RefCell::default(),
             drag: RefCell::default(),
+            limits: RefCell::default(),
             mover: Worker::start("window mover", waker, mover::run),
             refused: RefCell::default(),
             active_border: ActiveBorder::new(waker),
-            automatic: Cell::new(Switch::Off),
+            followed: RefCell::default(),
+            in_hand: Cell::default(),
+            arranged: Cell::default(),
             order: RefCell::default(),
             settling: Worker::start("window order", waker, automatic::settle),
             changes,
@@ -122,7 +142,7 @@ impl Tiling {
                 Report::Refused(windows) => {
                     self.refused.replace(windows);
                 }
-                Report::Limits(limits) => self.learn_limits(limits),
+                Report::Limits(limits) => self.learn_limits(&limits),
             }
         }
         self.active_border.poll();
@@ -132,13 +152,18 @@ impl Tiling {
         }
     }
 
-    /// Forgets the windows that closed. The others keep their place.
+    /// Forgets the windows that closed. The others take their room when windows share the screen by themselves.
     pub fn forget_closed(&self) {
         let mut boards = self.boards.borrow_mut();
         for board in boards.iter_mut() {
-            board.retain(|tile| windows_list::visible_bounds(tile.window).is_ok());
+            let count = board.tiles.len();
+            board.retain(|tile| is_open(tile.window));
+            if board.tiles.len() != count && self.is_automatic() {
+                self.arrange(board);
+            }
         }
         boards.retain(|board| !board.tiles.is_empty());
+        self.limits.borrow_mut().forget_closed();
     }
 
     /// The windows of a screen, sharing it or ready to.
@@ -151,9 +176,9 @@ impl Tiling {
             sharing: Sharing::Active,
         });
         shared.unwrap_or_else(|| {
-            let candidates = Candidates::on(display);
+            let candidates = Candidates::among(&open_windows(), display, &[]);
             Overview {
-                layout: Layout::START,
+                layout: self.layout_of(monitor),
                 apps: apps_of(&candidates.tiles),
                 left_alone: candidates.left_alone,
                 sharing: Sharing::Possible,
@@ -190,42 +215,102 @@ impl Tiling {
         }
     }
 
-    /// Shares a screen between its windows, with the layout given or the one it already has.
+    /// Shares a screen between its windows, with the layout given or the one it already has. The first time, those
+    /// that filled it or floated join the others.
     pub fn share(&self, monitor: &MonitorId, layout: Option<Layout>) {
         let displays = displays();
         let Some(display) = display_of(&displays, monitor) else {
             return;
         };
-        self.order.borrow_mut().wake(monitor);
-        self.place(display.clone(), layout, Candidates::on(display));
+        self.preferences.change(|settings| {
+            settings.manual_screens.retain(|other| other != monitor);
+            if let Some(chosen) = layout {
+                settings.layouts.insert(monitor.clone(), chosen);
+            }
+        });
+        let is_new_layout = layout.is_some() && self.with_board(monitor, |_| ()).is_some();
+        let reach = if is_new_layout {
+            Reach::Standing
+        } else {
+            Reach::All
+        };
+        let candidates = self.candidates(display, &open_windows(), reach);
+        self.place(display.clone(), layout, candidates, reach);
     }
 
-    fn place(&self, display: Display, layout: Option<Layout>, candidates: Candidates) {
+    fn place(
+        &self,
+        display: Display,
+        layout: Option<Layout>,
+        candidates: Candidates,
+        reach: Reach,
+    ) {
         self.drag.take();
-        let mut boards = self.boards.borrow_mut();
-        let known = boards
-            .iter()
-            .position(|board| board.display.screen.monitor == display.screen.monitor);
-        let previous = known.map(|index| boards.remove(index));
-        let board = Board::new(display, layout, candidates, previous);
-        self.arrange(&board);
+        let monitor = display.screen.monitor.clone();
+        let previous = self.take_board(&monitor);
+        let first = previous.is_none().then(|| self.layout_of(&monitor));
+        let mut board = Board::new(display, layout.or(first), candidates, previous);
+        self.make_room(&mut board);
+        self.move_tiles(&board, reach);
         if !board.tiles.is_empty() {
-            boards.push(board);
+            self.boards.borrow_mut().push(board);
         }
     }
 
-    /// Gives every window of a screen its former place back.
+    /// Gives every window of a screen its former place back. It is then arranged only on request.
     pub fn undo(&self, monitor: &MonitorId) {
-        self.order.borrow_mut().rest(monitor);
         self.drag.take();
+        self.preferences.change(|settings| {
+            settings.manual_screens.retain(|other| other != monitor);
+            settings.manual_screens.push(monitor.clone());
+        });
+        if let Some(board) = self.take_board(monitor) {
+            self.send(board.tiles.iter().map(Tile::way_back).collect(), None);
+        }
+    }
+
+    fn layout_of(&self, monitor: &MonitorId) -> Layout {
+        let settings = self.preferences.get();
+        settings
+            .layouts
+            .get(monitor)
+            .copied()
+            .unwrap_or(Layout::START)
+    }
+
+    fn take_board(&self, monitor: &MonitorId) -> Option<Board> {
         let mut boards = self.boards.borrow_mut();
         let known = boards
             .iter()
             .position(|board| board.display.screen.monitor == *monitor);
-        if let Some(index) = known {
-            let board = boards.remove(index);
-            self.send(board.tiles.iter().map(Tile::way_back).collect(), None);
+        known
+            .map(|index| boards.remove(index))
+            .or_else(|| self.order.borrow_mut().take_absent(monitor))
+    }
+
+    /// The last windows leave the others while a program would have less room than it needs.
+    fn make_room(&self, board: &mut Board) {
+        self.limits.borrow_mut().ask(&board.tiles);
+        let mut back = Vec::new();
+        while board.tiles.len() > 1 && !self.has_room(board) {
+            let tile = board.remove(board.tiles.len() - 1);
+            board.crowded.push(tile.window);
+            board
+                .left_alone
+                .push(format!("{} needs more room", tile.title));
+            back.push(tile.way_back());
         }
+        if !back.is_empty() {
+            self.send(back, None);
+        }
+    }
+
+    fn has_room(&self, board: &Board) -> bool {
+        let is_enough = |(zone, (width, height)): (Rect, (i32, i32))| {
+            zone.width + ROUNDING >= width && zone.height + ROUNDING >= height
+        };
+        let zones = self.zones(board).into_iter();
+        zones.zip(self.least(board)).all(is_enough)
     }
 
     fn focus(&self, direction: Direction) {
@@ -254,17 +339,38 @@ impl Tiling {
     }
 
     fn zones(&self, board: &Board) -> Vec<Rect> {
-        board.zones(self.preferences.get().tiling_gap)
+        let gap = self.preferences.get().tiling_gap;
+        board.room(gap).windows(&self.fitted(board))
     }
 
+    /// The shares of a board, with enough room for the programs that need more.
+    fn fitted(&self, board: &Board) -> Splits {
+        let gap = self.preferences.get().tiling_gap;
+        board.room(gap).fit(&board.splits, &self.least(board))
+    }
+
+    fn least(&self, board: &Board) -> Vec<(i32, i32)> {
+        self.limits.borrow().of(board)
+    }
+
+    /// Sends the windows to their zones, except those that fill the screen for now.
     fn arrange(&self, board: &Board) {
-        let zones = self.zones(board).into_iter();
-        let moves = board.tiles.iter().zip(zones);
-        self.send(moves.map(|(tile, zone)| tile.go_to(zone)).collect(), None);
+        self.move_tiles(board, Reach::Standing);
+    }
+
+    fn move_tiles(&self, board: &Board, reach: Reach) {
+        let moves = board
+            .tiles
+            .iter()
+            .zip(self.zones(board))
+            .filter(|(tile, _)| reach == Reach::All || stands(tile.window))
+            .map(|(tile, zone)| tile.go_to(zone));
+        self.send(moves.collect(), None);
     }
 
     /// `held` is the window whose border the user pulls, if any.
     fn send(&self, moves: Vec<Move>, held: Option<WindowId>) {
+        self.arranged.set(Some(Instant::now()));
         let arrangement = Arrangement {
             moves,
             motion: self.preferences.get().look.motion,
@@ -279,15 +385,14 @@ impl Tiling {
         let refused = self.refused.borrow();
         let is_refused = |tile: &&Tile| refused.contains(&tile.window);
         let mut sentences = board.left_alone.clone();
-        sentences.extend(board.tiles.iter().filter(is_refused).map(|tile| {
-            let name = tile.app.as_ref().map_or("A window", |app| file_name(app));
-            format!("{name} refused to move")
-        }));
+        sentences.extend(
+            board
+                .tiles
+                .iter()
+                .filter(is_refused)
+                .map(|tile| format!("{} refused to move", tile.title)),
+        );
         sentences
-    }
-
-    fn is_shared(&self, window: WindowId) -> bool {
-        board::find(&self.boards.borrow(), window).is_some()
     }
 
     fn with_board<T>(&self, monitor: &MonitorId, read: impl FnOnce(&Board) -> T) -> Option<T> {
@@ -303,9 +408,21 @@ fn apps_of(tiles: &[Tile]) -> Vec<Option<AppId>> {
     tiles.iter().map(|tile| tile.app.clone()).collect()
 }
 
-/// The last part of a program path.
-fn file_name(app: &AppId) -> &str {
-    app.0.rsplit('\\').next().unwrap_or(&app.0)
+fn is_open(window: WindowId) -> bool {
+    windows_list::visible_bounds(window).is_ok()
+}
+
+/// False for a window that is minimised or fills the screen: it keeps its place on the board, and nobody moves it.
+fn stands(window: WindowId) -> bool {
+    windows_list::state(window) == WindowState::Normal
+        && windows_list::sizing(window) == Sizing::Resizable
+}
+
+fn open_windows() -> Vec<WindowInfo> {
+    windows_list::list().unwrap_or_else(|error| {
+        eprintln!("ledge: cannot list the open windows: {error}");
+        Vec::new()
+    })
 }
 
 /// The screen of the active window, or the primary one.

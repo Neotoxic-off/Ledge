@@ -19,11 +19,11 @@ pub use look::{Look, Panel};
 pub use opacity::{InvalidOpacity, Opacity};
 pub use reader::Warning;
 
-use crate::identity::AppId;
+use crate::identity::{AppId, MonitorId};
 use crate::shortcuts::{Action, Shortcut, Shortcuts};
 use crate::store::{StoreError, back_up, read_text, save_json};
 use crate::switch::Switch;
-use crate::tiling::Gap;
+use crate::tiling::{Gap, Layout};
 use reader::Reader;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -40,6 +40,12 @@ pub struct Settings {
     pub session_restore: SessionRestore,
     /// Between the windows that share a screen.
     pub tiling_gap: Gap,
+    /// The layout that the user chose for a screen.
+    pub layouts: BTreeMap<MonitorId, Layout>,
+    /// The screens whose windows the user put back: they are arranged only on request.
+    pub manual_screens: Vec<MonitorId>,
+    /// The apps whose windows never share a screen.
+    pub never_tiled: Vec<AppId>,
     pub clipboard_sync: ClipboardSync,
     pub start_with_windows: Switch,
     /// Notifications are kept but not shown.
@@ -60,6 +66,9 @@ impl Default for Settings {
             pinned_apps: Vec::new(),
             session_restore: SessionRestore::default(),
             tiling_gap: Gap::default(),
+            layouts: BTreeMap::new(),
+            manual_screens: Vec::new(),
+            never_tiled: Vec::new(),
             clipboard_sync: ClipboardSync::default(),
             start_with_windows: Switch::Off,
             do_not_disturb: Switch::Off,
@@ -82,6 +91,19 @@ impl Settings {
             .get(&feature)
             .copied()
             .unwrap_or_else(|| feature.default_switch())
+    }
+
+    #[must_use]
+    pub fn is_never_tiled(&self, app: &AppId) -> bool {
+        self.never_tiled.iter().any(|other| other.is_same_app(app))
+    }
+
+    pub fn toggle_tiled(&mut self, app: &AppId) {
+        if self.is_never_tiled(app) {
+            self.never_tiled.retain(|other| !other.is_same_app(app));
+        } else {
+            self.never_tiled.push(app.clone());
+        }
     }
 
     pub fn set_feature(&mut self, feature: Feature, switch: Switch) {
@@ -126,6 +148,9 @@ impl Settings {
         reader.list("pinned_apps", &mut settings.pinned_apps);
         reader.value("session_restore", &mut settings.session_restore);
         reader.value("tiling_gap", &mut settings.tiling_gap);
+        reader.map("layouts", &mut settings.layouts);
+        reader.list("manual_screens", &mut settings.manual_screens);
+        reader.list("never_tiled", &mut settings.never_tiled);
         reader.value("clipboard_sync", &mut settings.clipboard_sync);
         reader.value("start_with_windows", &mut settings.start_with_windows);
         reader.value("do_not_disturb", &mut settings.do_not_disturb);

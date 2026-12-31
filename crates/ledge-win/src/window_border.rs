@@ -7,7 +7,11 @@ use windows::Win32::{
     Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_COLOR_DEFAULT, DwmSetWindowAttribute},
 };
 
-use crate::{Result, interop::struct_size, windows_list::WindowId};
+use crate::{
+    Result,
+    interop::struct_size,
+    windows_list::{self, WindowId},
+};
 
 /// A window whose border has another colour until this is dropped.
 #[derive(Debug, PartialEq, Eq)]
@@ -23,11 +27,6 @@ impl ColoredBorder {
         set_color(window, COLORREF(u32::from_le_bytes([red, green, blue, 0])))?;
         Ok(Self { window })
     }
-
-    #[must_use]
-    pub const fn window(&self) -> WindowId {
-        self.window
-    }
 }
 
 impl Drop for ColoredBorder {
@@ -35,6 +34,18 @@ impl Drop for ColoredBorder {
         // It only fails when the window has closed.
         let _is_reset = set_color(self.window, COLORREF(DWMWA_COLOR_DEFAULT));
     }
+}
+
+/// Gives every window its own border back, after a Ledge that ended without doing it.
+///
+/// # Errors
+/// Fails when Windows cannot list the windows.
+pub fn reset_all() -> Result<()> {
+    for window in windows_list::list()? {
+        // Those of an administrator refuse, and were never changed.
+        let _is_reset = set_color(window.id, COLORREF(DWMWA_COLOR_DEFAULT));
+    }
+    Ok(())
 }
 
 fn set_color(window: WindowId, color: COLORREF) -> Result<()> {

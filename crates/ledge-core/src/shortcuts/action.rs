@@ -37,7 +37,7 @@ choices! {
         Space8 => "Space 8",
         Space9 => "Space 9",
         Tile => "Tile the windows",
-        Float => "Float or tile the window",
+        Float => "Let the window float, or tile it again",
         NextLayout => "Next tiling layout",
         FocusLeft => "Focus the window on the left",
         FocusRight => "Focus the window on the right",
