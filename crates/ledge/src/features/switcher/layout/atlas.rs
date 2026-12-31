@@ -2,7 +2,7 @@
 
 use ledge_win::canvas::Rect;
 
-use super::{Card, Extent, GAP, MARGIN, Mark, PADDING, Plan, Scene};
+use super::{Card, Extent, GAP, MARGIN, Mark, Names, PADDING, Plan, Scene};
 
 const WIDTH: f32 = 900.0;
 const HEIGHT: f32 = 560.0;
@@ -35,7 +35,7 @@ pub(super) fn atlas(scene: &Scene<'_>) -> Plan {
     });
     Plan {
         cards: cards.collect(),
-        headline: Some(Rect::new(
+        names: Names::Headline(Rect::new(
             PADDING,
             size.height - PADDING - HEADLINE,
             size.width - 2.0 * PADDING,
@@ -117,6 +117,9 @@ mod tests {
     fn the_selected_window_is_in_front_of_the_others() {
         let place = Rect::new(0.0, 0.0, 960.0, 540.0);
         let scene = Scene {
+            turn: 0.0,
+            arrival: 1.0,
+            caption: 0.0,
             ratios: &[1.0; 3],
             selected: 1,
             space: Extent {

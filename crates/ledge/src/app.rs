@@ -268,6 +268,7 @@ impl App {
         let has_features_moving = self
             .features
             .animate(&self.compositor, &self.painter, self.ease);
+        let is_switcher_moving = self.switcher.animate()?;
         let is_bar_moving = match &mut self.bar {
             Some(bar) => bar.animate()?,
             None => false,
@@ -278,7 +279,7 @@ impl App {
         } else {
             self.compositor.commit()?;
         }
-        Ok(self.panels.is_moving() || has_features_moving || is_bar_moving)
+        Ok(self.panels.is_moving() || has_features_moving || is_switcher_moving || is_bar_moving)
     }
 }
 

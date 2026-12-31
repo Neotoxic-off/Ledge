@@ -2,7 +2,7 @@
 
 use ledge_win::canvas::Rect;
 
-use super::{Card, Extent, GAP, LINE, MARGIN, PADDING, Plan, Scene, fit, fitting, visible};
+use super::{Card, Extent, GAP, LINE, MARGIN, Names, PADDING, Plan, Scene, fit, fitting, visible};
 
 const INNER: f32 = 8.0;
 const ICON: f32 = 20.0;
@@ -71,7 +71,7 @@ pub(super) fn index(scene: &Scene<'_>) -> Plan {
     Plan {
         size,
         cards: cards.collect(),
-        headline: None,
+        names: Names::OnCards,
     }
 }
 
@@ -115,7 +115,7 @@ pub(super) fn pair(scene: &Scene<'_>) -> Plan {
             height: top + PAIR_CELL + PADDING,
         },
         cards,
-        headline: None,
+        names: Names::OnCards,
     }
 }
 
@@ -168,7 +168,7 @@ pub(super) fn column(scene: &Scene<'_>) -> Plan {
             height: top + PADDING,
         },
         cards,
-        headline: None,
+        names: Names::OnCards,
     }
 }
 
@@ -193,7 +193,7 @@ pub(super) fn glyph(scene: &Scene<'_>) -> Plan {
             height: title + GLYPH_LINE + PADDING,
         },
         cards,
-        headline: Some(Rect::new(PADDING, title, width, GLYPH_LINE)),
+        names: Names::Headline(Rect::new(PADDING, title, width, GLYPH_LINE)),
     }
 }
 

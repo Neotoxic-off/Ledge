@@ -72,9 +72,20 @@ impl AppIcons {
 
     /// Draws the icon of an app, or a plain sign while it is not there.
     pub fn draw<A>(&self, ui: &Ui<'_, '_, A>, app: &AppId, area: Rect) -> Result<()> {
+        self.draw_faded(ui, app, area, 1.0)
+    }
+
+    /// Like [`Self::draw`], for an icon that comes or goes.
+    pub fn draw_faded<A>(
+        &self,
+        ui: &Ui<'_, '_, A>,
+        app: &AppId,
+        area: Rect,
+        opacity: f32,
+    ) -> Result<()> {
         match self.ready(app, |icon| ui.canvas.load(icon))? {
             Some(image) => {
-                ui.canvas.image(&image, area, 1.0);
+                ui.canvas.image(&image, area, opacity);
                 Ok(())
             }
             None => ui.icon(UNKNOWN_APP, area),

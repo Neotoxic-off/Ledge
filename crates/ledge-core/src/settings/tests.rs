@@ -89,7 +89,7 @@ fn defaults_are_the_agreed_ones() {
     }
     assert_eq!(settings.feature(Feature::Search), Switch::On);
     let choices = (settings.clipboard_sync, settings.alt_tab);
-    assert_eq!(choices, (ClipboardSync::OnClick, AltTabStyle::Windows));
+    assert_eq!(choices, (ClipboardSync::OnClick, AltTabStyle::Carousel));
     let expected = Look {
         style: Style::Glass,
         panel_styles: BTreeMap::new(),

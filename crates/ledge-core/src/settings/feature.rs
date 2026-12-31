@@ -56,6 +56,8 @@ impl Feature {
 choices! {
     #[derive(Default)]
     AltTabStyle {
+        #[default]
+        Carousel => "Carousel",
         Shelf => "Shelf",
         Index => "Index",
         Atlas => "Atlas",
@@ -63,7 +65,6 @@ choices! {
         Column => "Column",
         Glyph => "Glyph",
         /// Leaves Alt+Tab to Windows.
-        #[default]
         Windows => "Windows",
     }
 }

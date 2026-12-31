@@ -3,12 +3,16 @@
 mod board;
 mod card;
 mod layout;
+mod wheel;
 
 use std::{rc::Rc, sync::mpsc::Receiver, time::Duration};
 
-use ledge_core::settings::Look;
+use ledge_core::{
+    settings::{AltTabStyle, Look},
+    spring::Motion,
+};
 use ledge_win::{
-    Result,
+    Result, ease_of_access,
     keyboard::{Direction, is_alt_held},
     shell::Waker,
     surface::{Compositor, Input, SurfaceId},
@@ -17,6 +21,7 @@ use ledge_win::{
 
 use super::placement::AppIcons;
 use crate::{
+    panel::allowed_motion,
     preferences::Preferences,
     shortcuts::SwitchKey,
     worker::{Reporter, Wake, Worker, wait},
@@ -24,7 +29,7 @@ use crate::{
 use board::{Answer, Board};
 
 /// A quick tap changes window without showing anything.
-const DELAY: Duration = Duration::from_millis(120);
+const DELAY: Duration = Duration::from_millis(60);
 
 /// One use of Alt+Tab, from the first Tab to the release of Alt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,7 +82,9 @@ impl Switcher {
             return Ok(());
         };
         if choosing.board.is_none() && due == Some(choosing.turn) {
-            choosing.board = Board::open(compositor, &choosing.windows)?;
+            let motion = motion_of(&self.preferences)?;
+            let windows = (choosing.windows.as_slice(), choosing.selected);
+            choosing.board = Board::open(compositor, windows, motion)?;
             self.draw()
         } else if choosing
             .board
@@ -88,6 +95,19 @@ impl Switcher {
         } else {
             Ok(())
         }
+    }
+
+    /// Turns the carousel. Returns true while another frame is needed.
+    pub fn animate(&mut self) -> Result<bool> {
+        let board = self
+            .choosing
+            .as_mut()
+            .and_then(|choosing| choosing.board.as_mut());
+        let has_moved = board.is_some_and(Board::has_moved);
+        if has_moved {
+            self.draw()?;
+        }
+        Ok(has_moved)
     }
 
     /// Returns true when the input was for the switcher.
@@ -103,6 +123,11 @@ impl Switcher {
         match board.handle(input) {
             Answer::Nothing => {}
             Answer::Redraw => self.draw()?,
+            Answer::Step(direction) => self.step(direction)?,
+            Answer::Select(window) => {
+                self.select(window);
+                self.draw()?;
+            }
             Answer::Choose(window) => {
                 self.select(window);
                 self.finish()?;
@@ -174,6 +199,18 @@ impl Switcher {
             (settings.alt_tab, look),
             &self.icons,
         )
+    }
+}
+
+/// Only the carousel moves.
+fn motion_of(preferences: &Preferences) -> Result<Motion> {
+    let settings = preferences.get();
+    match settings.alt_tab {
+        AltTabStyle::Carousel => Ok(allowed_motion(
+            settings.look.motion,
+            ease_of_access::read()?,
+        )),
+        _ => Ok(Motion::Off),
     }
 }
 
