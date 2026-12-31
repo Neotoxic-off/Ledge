@@ -4,6 +4,7 @@
 mod apps;
 mod banner;
 mod content;
+mod desktops;
 mod dragging;
 mod entry;
 mod files;
@@ -48,6 +49,7 @@ use crate::{
 use apps::AppsPill;
 use banner::Banner;
 use content::Content;
+pub use desktops::{DesktopAction, DesktopDot, DesktopsPill};
 use dragging::Drag;
 use files::Files;
 use hover::Hover;
@@ -314,6 +316,7 @@ fn content_of(kind: PillKind, scene: &Scene<'_>, is_tray_open: bool) -> Option<C
             let is_open = is_tray_open;
             (!items.is_empty()).then_some(Content::Tray(TrayPill { items, is_open }))
         }
+        PillKind::Desktops => features.desktops.pill().map(Content::Desktops),
         PillKind::Status => Some(Content::Status(features.status())),
         PillKind::Clock => Some(Content::clock(scene.now)),
         PillKind::LoginCode => features.live(kind).map(Content::Code),

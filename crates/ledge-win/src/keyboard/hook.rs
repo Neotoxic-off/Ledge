@@ -42,7 +42,7 @@ use crate::{Error, Result};
 /// A key code that no keyboard has and no program uses.
 const UNASSIGNED_KEY: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 /// Marks the keys that Ledge sends, so that the hook ignores them.
-const OWN_INPUT: usize = 0x4C45_4447;
+pub(crate) const OWN_INPUT: usize = 0x4C45_4447;
 /// Asks the thread to install its hook again.
 const WM_RENEW: u32 = WM_APP;
 

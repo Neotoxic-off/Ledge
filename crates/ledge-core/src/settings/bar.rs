@@ -30,6 +30,8 @@ choices! {
         LoginCode => "Login code",
         /// The icons that programs put next to the clock.
         Tray => "Tray icons",
+        /// One dot for each virtual desktop of Windows.
+        Desktops => "Desktops",
         /// Start, search, task view, pinned and running apps.
         Apps => "Apps",
         /// Network, sound, headphones and battery.
@@ -52,7 +54,9 @@ impl Module {
             // Gone while music plays.
             | Self::Greeting
             // Gone without icons.
-            | Self::Tray => true,
+            | Self::Tray
+            // Gone with a single desktop.
+            | Self::Desktops => true,
             Self::Memory
             | Self::Processor
             | Self::Apps

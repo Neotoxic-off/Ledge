@@ -3,10 +3,7 @@
 use std::{
     fs::{File, OpenOptions},
     io::{self, ErrorKind, Read, Write},
-    os::windows::{
-        fs::OpenOptionsExt,
-        io::{AsRawHandle, FromRawHandle, OwnedHandle},
-    },
+    os::windows::{fs::OpenOptionsExt, io::OwnedHandle},
     path::Path,
     sync::Arc,
     time::Duration,
@@ -21,11 +18,14 @@ use windows::Win32::{
     System::{
         IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED},
         Pipes::ConnectNamedPipe,
-        Threading::{CreateEventW, SetEvent, WaitForMultipleObjects},
+        Threading::{SetEvent, WaitForMultipleObjects},
     },
 };
 
-use crate::Result;
+use crate::{
+    Result,
+    interop::{EventReset, event, raw},
+};
 
 /// For a read that only the end of the pipe, or an interruption, may end.
 pub const FOREVER: Duration = Duration::MAX;
@@ -180,27 +180,6 @@ impl Write for PipeStream {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
-}
-
-/// Who puts an event back to rest.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum EventReset {
-    /// The next operation.
-    Manual,
-    /// The wait that it ended.
-    Automatic,
-}
-
-fn event(reset: EventReset) -> Result<OwnedHandle> {
-    let is_manual = reset == EventReset::Manual;
-    // SAFETY: no name and no attributes are passed.
-    let event = unsafe { CreateEventW(None, is_manual, false, None) }?;
-    // SAFETY: the event was just created and nothing else owns it.
-    Ok(unsafe { OwnedHandle::from_raw_handle(event.0) })
-}
-
-fn raw(owner: &impl AsRawHandle) -> HANDLE {
-    HANDLE(owner.as_raw_handle())
 }
 
 fn is_absent(error: &io::Error) -> bool {

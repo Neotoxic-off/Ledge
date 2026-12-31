@@ -30,6 +30,7 @@ Units: dip at 100% scale. P = primary 1920x1080, V = portrait 1080x1920, used on
 | Music pill | w 220 (V 200): cover 28 r 14 at x 6, title 13/600 one line, progress 2 high on the pill floor. No dancing bars |
 | Running, focused | Running: dash 6x2 r 1 `text2`, y 34. Two or more windows: two dashes 6 with a gap of 3. Focused: dash 18x2 `accent`, y 34, plus slot fill `s2`. Width moves 6 to 18 with spring Quick |
 | Attention, badge | Attention: dash 18x2 `warn` + fill `warn` at 16%, two pulses of 600 ms then steady. Never endless. Badge: h 16, min w 16, r 8, `accent` fill, Ink 11/700, "99+" cap, 2 px ring in bar colour, overlaps icon top right by 6 |
+| Desktops | Just before the apps, only with two desktops or more. Slot 26, dot 8 in `text1` at 35%; current: capsule 22x8 `accent`, which slides and stretches with spring Quick. A small "+" fades in at the end under the pointer; its room is kept so that nothing moves |
 | Hover, press | A soft light glides under the pointer from slot to slot. After a short rest the name of the control shows above it. A press sinks. A starting app hops until its window is there, 12 times at most. Action fires on release |
 | Focus, open pill | Keyboard focus: 2 px `text1` ring, offset 2, r + 2. Visible in every style |
 | Drag, reorder | Starts at 6 of travel; item scale 1.06, shadow level 2, opacity 1, follows pointer 1:1 (no spring). Neighbour swaps when the item centre passes its centre, hysteresis 8. Free slot is an empty 40 gap, no dashed box. Esc returns it. Alt+Shift+arrows does the same by keyboard |

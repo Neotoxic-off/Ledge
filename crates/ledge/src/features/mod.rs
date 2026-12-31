@@ -11,6 +11,7 @@ mod calendar;
 mod context_menu;
 mod date;
 mod day;
+mod desktops;
 mod discord;
 mod document;
 mod downloads;
@@ -46,7 +47,7 @@ mod window_motion;
 use std::{path::Path, rc::Rc};
 
 use jiff::civil::DateTime;
-use ledge_core::settings::Feature;
+use ledge_core::settings::{Feature, Module};
 use ledge_win::{
     Result,
     audio::{Cue, play_cue},
@@ -75,6 +76,7 @@ use apps::{AppMenuView, Apps};
 use calculator::Calculator;
 use calendar::{Due, Planner};
 use context_menu::{ContextMenu, Stage};
+use desktops::Desktops;
 use discord::Calls;
 use downloads::Downloads;
 use look::Looks;
@@ -109,6 +111,7 @@ use window_motion::WindowMotion;
 pub struct Features {
     pub alarm: Rc<Alarm>,
     pub apps: Rc<Apps>,
+    pub desktops: Desktops,
     preferences: Rc<Preferences>,
     notifications: Rc<Notifications>,
     outbox: Rc<Outbox>,
@@ -150,10 +153,9 @@ impl Features {
     ) -> anyhow::Result<Self> {
         let sound = Rc::new(Sound::start(waker)?);
         let notifications = Rc::new(Notifications::start(waker, folder, Rc::clone(&preferences)));
-        let opener = Rc::new(Opener::start(waker));
         let kept = |file| folder.join(file);
         let (outbox, alarm) = (Rc::default(), Rc::new(Alarm::start(waker)));
-        let spaces = start_spaces(folder, waker, &opener);
+        let (opener, spaces) = start_spaces(folder, waker);
         Ok(Self {
             apps: Rc::new(Apps::start(waker, &preferences, &spaces, &alarm)),
             spaces,
@@ -170,6 +172,7 @@ impl Features {
             power: Rc::new(Power::start(waker)),
             sound,
             tray: Tray::new(waker),
+            desktops: Desktops::new(waker),
             calls: Rc::new(Calls::start(waker, Kept::in_file(kept("discord.json")))),
             downloads: Rc::new(Downloads::start(waker, folder)),
             mail: Rc::new(Mail::start(waker, Kept::in_file(kept("mail.json")))),
@@ -200,6 +203,7 @@ impl Features {
     pub fn poll(&self) {
         hour::follow_windows();
         self.calls.poll();
+        self.desktops.poll();
         self.downloads.poll();
         self.mail.poll();
         self.music.poll();
@@ -289,6 +293,8 @@ impl Features {
         let ease = ease_of_access::read()?;
         let settings = self.preferences.get();
         self.looks.follow();
+        self.desktops
+            .follow(settings.modules.switch(Module::Desktops));
         self.start.follow(settings.feature(Feature::Search));
         self.calls.follow(settings.feature(Feature::Call));
         self.downloads.follow(settings.feature(Feature::Downloads));
@@ -320,9 +326,10 @@ impl Features {
     }
 }
 
-fn start_spaces(folder: &Path, waker: Waker, opener: &Rc<Opener>) -> Rc<Spaces> {
-    let spaces = Spaces::start(folder, waker, Rc::clone(opener));
+fn start_spaces(folder: &Path, waker: Waker) -> (Rc<Opener>, Rc<Spaces>) {
+    let opener = Rc::new(Opener::start(waker));
+    let spaces = Spaces::start(folder, waker, Rc::clone(&opener));
     // shortcut: the names of the apps are read once, read them again when an app is installed.
     spaces.read_catalogue();
-    Rc::new(spaces)
+    (opener, Rc::new(spaces))
 }

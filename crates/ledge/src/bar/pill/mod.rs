@@ -19,6 +19,7 @@ use ledge_win::{
 use super::{
     apps::{Hops, Moment},
     content::{Content, PillAction},
+    desktops::{Capsule, DesktopAction},
     layout::{BAR_HEIGHT, EDGE_GAP, to_pixels},
     status::StatusAction,
     tooltip::Hint,
@@ -53,6 +54,7 @@ pub struct Pill {
     has_panel: bool,
     touch: Touch,
     hops: Hops,
+    capsule: Capsule,
     motion: Motion,
     travel: Travel,
     is_visible: bool,
@@ -78,6 +80,7 @@ impl Pill {
             has_panel: false,
             touch: Touch::new(Instant::now()),
             hops: Hops::default(),
+            capsule: Capsule::default(),
             motion: Motion::Off,
             travel: Travel::AtRest,
             is_visible: false,
@@ -123,6 +126,7 @@ impl Pill {
             self.surface.set_visible(false);
             self.controls.clear();
             self.travel = Travel::AtRest;
+            self.capsule = Capsule::default();
             self.is_visible = false;
             // The same news is said again when it comes back.
             if self.surface.audience() == Audience::Present {
@@ -157,10 +161,12 @@ impl Pill {
         let content = self.content.as_ref();
         let was_hopping = !self.hops.is_empty();
         self.hops.update(now, |app| Self::has_window(content, app));
-        if self.is_visible && (self.touch.has_moved(now) || was_hopping) {
+        let has_slid = self.capsule.has_moved(now);
+        if self.is_visible && (self.touch.has_moved(now) || was_hopping || has_slid) {
             self.draw()?;
         }
-        Ok(!self.touch.is_settled(now) || !self.hops.is_empty())
+        let is_settled = self.touch.is_settled(now) && self.capsule.is_settled(now);
+        Ok(!is_settled || !self.hops.is_empty())
     }
 
     pub fn set_focus(&mut self, focus: Option<usize>) {
@@ -183,6 +189,10 @@ impl Pill {
         if self.motion != motion {
             self.motion = motion;
             self.touch.set_motion(motion, now);
+            self.capsule.set_motion(motion, now);
+        }
+        if let Some(Content::Desktops(desktops)) = &self.content {
+            self.capsule.follow(desktops.mark(), (motion, now));
         }
         // Room above and below for the icons that grow, and for a pointer against the edge of the screen.
         let margin = to_pixels(EDGE_GAP, scale);
@@ -262,6 +272,9 @@ impl Pill {
                     Some(PillAction::ActivateApp(app)) if has_control => {
                         PillAction::ChangeVolume(app, steps)
                     }
+                    _ if self.kind == PillKind::Desktops => {
+                        PillAction::Desktops(DesktopAction::Turn(steps))
+                    }
                     _ => PillAction::TurnVolume(steps),
                 });
             }
@@ -311,6 +324,7 @@ impl Pill {
         let moment = Moment {
             feel: self.touch.feel(now),
             hops: &self.hops,
+            capsule: self.capsule.stretch(now),
             now,
         };
         // The light and the lens answer to the pointer.
@@ -397,6 +411,9 @@ fn on_click(action: Option<PillAction>, button: Button) -> Option<PillAction> {
         (Some(PillAction::ActivateApp(index)), Button::Middle) => {
             Some(PillAction::NewInstance(index))
         }
+        (Some(PillAction::Desktops(_)), Button::Right) => {
+            Some(PillAction::Desktops(DesktopAction::OpenTaskView))
+        }
         (_, Button::Right) => Some(PillAction::TogglePanel(PanelKind::Settings)),
         (_, Button::Middle) => None,
     }
@@ -417,6 +434,10 @@ mod tests {
             on_click(Some(PillAction::ToggleTray), Button::Right),
             settings
         );
+        let on_desktop = |button| on_click(Some(PillAction::Desktops(DesktopAction::Add)), button);
+        let task_view = PillAction::Desktops(DesktopAction::OpenTaskView);
+        assert_eq!(on_desktop(Button::Right), Some(task_view));
+        assert_eq!(on_desktop(Button::Middle), None);
         assert_eq!(on_click(None, Button::Right), settings);
         assert_eq!(on_click(None, Button::Middle), None);
     }

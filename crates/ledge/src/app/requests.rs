@@ -24,6 +24,10 @@ impl App {
                 let used = self.features.use_status(action);
                 return used.context("cannot use a status icon");
             }
+            BarRequest::UseDesktops(action) => {
+                let used = self.features.desktops.run(action);
+                return used.context("cannot use the desktops");
+            }
             BarRequest::NewInstance(app) => apps.launch(&app),
             BarRequest::ChangeVolume(app, steps) => apps.change_volume(&app, steps),
             BarRequest::TurnVolume(steps) => self.features.turn_volume(steps),
