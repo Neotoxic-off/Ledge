@@ -6,10 +6,12 @@ use ledge_core::{settings::Feature, switch::Switch};
 use ledge_win::Result;
 
 use super::{
-    Features, PanelKind, TrayItem, mail::MAIL_ICON, phone::PHONE_ICON, sound::Channel,
-    tools::is_available, updates::UPDATE_ICON,
+    Features, PanelKind, TrayItem, mail::MAIL_ICON, phone::PHONE_ICON, quick::Command,
+    sound::Channel, tools::is_available, updates::UPDATE_ICON,
 };
-use crate::bar::{LivePill, Meter, PanelSign, PillKind, Status, StatusAction, ToolSign};
+use crate::bar::{
+    LivePill, Meter, PanelSign, PillKind, Status, StatusAction, ToolSign, TrafficPill,
+};
 
 /// The panels whose sign is there while something waits for the user, unless it is in the tools.
 const PANELS: [(PanelKind, char); 2] =
@@ -51,13 +53,24 @@ impl Features {
         self.tray.items().to_vec()
     }
 
-    /// The load of the PC, for the two pills that show it.
+    /// The load of the PC, for the pills that show it.
     pub fn meter(&self, pill: PillKind) -> Option<Meter> {
         match pill {
             PillKind::Memory => Some(self.activity.meters.memory()),
             PillKind::Processor => Some(self.activity.meters.processor()),
+            PillKind::Graphics => Some(self.activity.devices.graphics()),
+            PillKind::Disk => Some(self.activity.devices.disk()),
             _ => None,
         }
+    }
+
+    pub fn traffic(&self) -> TrafficPill {
+        self.activity.devices.traffic()
+    }
+
+    /// Uncovers the desktop, or brings the windows back.
+    pub fn show_desktop(&self) {
+        self.quick.run(Command::ShowDesktop);
     }
 
     pub fn turn_volume(&self, steps: f32) {

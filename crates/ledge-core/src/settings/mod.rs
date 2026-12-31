@@ -78,7 +78,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             edge: Edge::default(),
-            modules: BarModules::full(),
+            modules: BarModules::usual(),
             features: BTreeMap::new(),
             look: Look::default(),
             alt_tab: AltTabStyle::default(),

@@ -41,6 +41,7 @@ impl App {
                 }
             }
             BarRequest::CopyCode => self.features.notifications().copy_latest_code(),
+            BarRequest::ShowDesktop => self.features.show_desktop(),
             BarRequest::MovePill { moved, shown } => self.move_pill(moved, &shown),
         }
         Ok(())

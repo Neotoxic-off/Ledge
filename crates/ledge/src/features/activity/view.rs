@@ -21,26 +21,26 @@ use crate::{
     ui::{Gesture, Rows, Slot, TextRole, Ui},
 };
 
-const WIDTH: f32 = 340.0;
-const PADDING: f32 = 16.0;
-const GAP: f32 = 10.0;
-const HEAD: f32 = 28.0;
-const CARD: f32 = 72.0;
-const CARD_INSET: f32 = 14.0;
-const CARD_RADIUS: f32 = 14.0;
+pub const WIDTH: f32 = 340.0;
+pub const PADDING: f32 = 16.0;
+pub const GAP: f32 = 10.0;
+pub const HEAD: f32 = 28.0;
+pub const CARD: f32 = 72.0;
+pub const CARD_INSET: f32 = 14.0;
+pub const CARD_RADIUS: f32 = 14.0;
 const RING: f32 = 44.0;
 const RING_WIDTH: f32 = 5.0;
 /// The figure of the card and the words under it.
-const FIGURE: f32 = 26.0;
-const WORDS: f32 = 92.0;
-const NOTE: f32 = 16.0;
+pub const FIGURE: f32 = 26.0;
+pub const WORDS: f32 = 92.0;
+pub const NOTE: f32 = 16.0;
 const LABEL: f32 = 16.0;
-const ROW: f32 = 38.0;
+pub const ROW: f32 = 38.0;
 const ICON: f32 = 24.0;
 const TILE_RADIUS: f32 = 7.0;
 /// How strong the ground of a letter is.
 const TILE_ALPHA: f32 = 0.2;
-const SPACE: f32 = 10.0;
+pub const SPACE: f32 = 10.0;
 const VALUE: f32 = 70.0;
 const BUTTON: f32 = 28.0;
 const END_WIDTH: f32 = 56.0;

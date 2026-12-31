@@ -21,6 +21,8 @@ const SIGN_SIZE: f32 = 16.0;
 const VALUE_WIDTH: f32 = 34.0;
 const RING_VALUE: f32 = 42.0;
 const TRACE_VALUE: f32 = 36.0;
+/// Fits "999 GB free".
+const ROOM_WIDTH: f32 = 80.0;
 const DETAIL: Rect = Rect::new(RING_VALUE + VALUE_WIDTH, 0.0, 50.0, BAR_HEIGHT);
 const TRACE: Rect = Rect::new(TRACE_VALUE + VALUE_WIDTH + 4.0, 13.0, 60.0, 18.0);
 const TRACE_WIDTH: f32 = 1.6;
@@ -46,49 +48,59 @@ pub struct Meter {
 pub enum Form {
     /// A ring that fills, for what is used up, with the amount in words.
     Ring(String),
+    /// The same ring, with what is left in words in place of the percent.
+    Room(String),
     /// The last readings, the latest on the right, for what changes all the time.
     Trace(Vec<Percent>),
 }
 
 impl Meter {
     pub fn width(&self) -> f32 {
-        let last = match self.form {
-            Form::Ring(_) => DETAIL,
-            Form::Trace(_) => TRACE,
+        let end = match self.form {
+            Form::Ring(_) => DETAIL.right(),
+            Form::Room(_) => RING_VALUE + ROOM_WIDTH,
+            Form::Trace(_) => TRACE.right(),
         };
-        last.right() + RIGHT
+        end + RIGHT
     }
 
     pub fn draw(&self, ui: &mut Ui<'_, '_, PillAction>) -> Result<()> {
-        let value = format!("{}%", self.load.get());
+        let value = match &self.form {
+            Form::Room(left) => left.clone(),
+            Form::Ring(_) | Form::Trace(_) => format!("{}%", self.load.get()),
+        };
         ui.region(Slot {
             area: Rect::new(0.0, 0.0, self.width(), BAR_HEIGHT).inset(INSET),
             name: &format!("{}: {value}", self.name),
             action: PillAction::TogglePanel(self.panel),
         });
-        let left = match &self.form {
+        let (left, width) = match &self.form {
             Form::Ring(detail) => {
-                self.draw_ring(ui, detail)?;
-                RING_VALUE
+                self.draw_ring(ui)?;
+                let quiet = TextRole::Label.style(ui.theme.muted, Align::Left);
+                ui.canvas.text(detail, DETAIL, &quiet)?;
+                (RING_VALUE, VALUE_WIDTH)
+            }
+            Form::Room(_) => {
+                self.draw_ring(ui)?;
+                (RING_VALUE, ROOM_WIDTH)
             }
             Form::Trace(history) => {
                 self.draw_trace(ui, history)?;
-                TRACE_VALUE
+                (TRACE_VALUE, VALUE_WIDTH)
             }
         };
-        let words = Rect::new(left, 0.0, VALUE_WIDTH, BAR_HEIGHT);
+        let words = Rect::new(left, 0.0, width, BAR_HEIGHT);
         let strong = TextRole::Strong.style(ui.theme.text, Align::Left);
         ui.canvas.text(&value, words, &strong)
     }
 
-    fn draw_ring(&self, ui: &Ui<'_, '_, PillAction>, detail: &str) -> Result<()> {
+    fn draw_ring(&self, ui: &Ui<'_, '_, PillAction>) -> Result<()> {
         let (canvas, theme) = (ui.canvas, ui.theme);
         canvas.arc(RING, 1.0, RING_WIDTH, theme.track)?;
         let color = color_of(self.load, theme);
         canvas.arc(RING, self.load.part(), RING_WIDTH, color)?;
-        self.draw_sign(ui, RING, RING_SIGN)?;
-        let quiet = TextRole::Label.style(theme.muted, Align::Left);
-        canvas.text(detail, DETAIL, &quiet)
+        self.draw_sign(ui, RING, RING_SIGN)
     }
 
     fn draw_trace(&self, ui: &Ui<'_, '_, PillAction>, history: &[Percent]) -> Result<()> {
@@ -109,9 +121,18 @@ impl Meter {
 
 /// The last readings as a line, coloured after the latest one.
 pub fn draw_history<A>(ui: &Ui<'_, '_, A>, history: &[Percent], area: Rect) -> Result<()> {
-    let points = points_of(history, area);
     let latest = history.last().copied().unwrap_or(Percent::of(0.0));
-    let color = color_of(latest, ui.theme);
+    draw_curve(ui, history, area, color_of(latest, ui.theme))
+}
+
+/// The last readings of what is never too much.
+pub fn draw_curve<A>(
+    ui: &Ui<'_, '_, A>,
+    history: &[Percent],
+    area: Rect,
+    color: Color,
+) -> Result<()> {
+    let points = points_of(history, area);
     let ground = color.with_alpha(TRACE_GROUND);
     ui.canvas.fill_under(&points, area, ground)?;
     ui.canvas.trace(&points, TRACE_WIDTH, color)

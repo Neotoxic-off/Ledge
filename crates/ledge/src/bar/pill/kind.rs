@@ -19,10 +19,14 @@ pub enum PillKind {
     Call,
     PhoneMessage,
     LoginCode,
+    Graphics,
+    Disk,
+    Network,
+    ShowDesktop,
 }
 
 impl PillKind {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 19] = [
         Self::Memory,
         Self::Processor,
         Self::Greeting,
@@ -38,6 +42,10 @@ impl PillKind {
         Self::Tools,
         Self::Status,
         Self::Clock,
+        Self::Graphics,
+        Self::Disk,
+        Self::Network,
+        Self::ShowDesktop,
     ];
 
     /// What the settings call the pill.
@@ -58,6 +66,10 @@ impl PillKind {
             Self::Call => Module::Call,
             Self::PhoneMessage => Module::PhoneNotification,
             Self::LoginCode => Module::LoginCode,
+            Self::Graphics => Module::Graphics,
+            Self::Disk => Module::Disk,
+            Self::Network => Module::Network,
+            Self::ShowDesktop => Module::ShowDesktop,
         }
     }
 
@@ -94,6 +106,10 @@ impl PillKind {
             Self::Call => "Ledge call",
             Self::PhoneMessage => "Ledge phone message",
             Self::LoginCode => "Ledge login code",
+            Self::Graphics => "Ledge graphics card",
+            Self::Disk => "Ledge disk",
+            Self::Network => "Ledge network",
+            Self::ShowDesktop => "Ledge show desktop",
         }
     }
 }

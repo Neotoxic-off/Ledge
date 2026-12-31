@@ -111,7 +111,7 @@ fn take(earlier: Option<Reading>, now: Instant) -> Reading {
 }
 
 /// The oldest one leaves once the graph is full.
-fn pushed(history: Vec<Percent>, latest: Option<Percent>) -> Vec<Percent> {
+pub fn pushed<T>(history: Vec<T>, latest: Option<T>) -> Vec<T> {
     let mut next = history;
     next.extend(latest);
     let excess = next.len().saturating_sub(HISTORY);
@@ -120,7 +120,7 @@ fn pushed(history: Vec<Percent>, latest: Option<Percent>) -> Vec<Percent> {
 }
 
 /// Nothing is busy before the first reading.
-fn latest(history: &[Percent]) -> Percent {
+pub fn latest(history: &[Percent]) -> Percent {
     history.last().copied().unwrap_or(Percent::of(0.0))
 }
 
@@ -178,7 +178,7 @@ mod tests {
         assert_eq!(few, [Percent::of(0.1), Percent::of(0.2)]);
         let full = pushed(vec![Percent::of(0.4); HISTORY], Some(Percent::of(0.9)));
         assert_eq!((full.len(), latest(&full)), (HISTORY, Percent::of(0.9)));
-        assert_eq!(pushed(Vec::new(), None), []);
+        assert_eq!(pushed(Vec::<Percent>::new(), None), []);
     }
 
     #[test]

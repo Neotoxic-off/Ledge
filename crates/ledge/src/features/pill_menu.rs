@@ -93,6 +93,9 @@ fn items(pill: PillKind, settings: &Settings) -> Vec<PillMenuAction> {
         PillKind::Timer => &[PanelKind::Timer],
         PillKind::Memory => &[PanelKind::Memory],
         PillKind::Processor => &[PanelKind::Processor],
+        PillKind::Graphics => &[PanelKind::Graphics],
+        PillKind::Disk => &[PanelKind::Disks],
+        PillKind::Network => &[PanelKind::Network],
         _ => &[],
     };
     let mut items: Vec<PillMenuAction> = panels
@@ -100,7 +103,10 @@ fn items(pill: PillKind, settings: &Settings) -> Vec<PillMenuAction> {
         .filter(|&&panel| is_available(panel, settings))
         .map(|&panel| PillMenuAction::Open(panel))
         .collect();
-    if matches!(pill, PillKind::Memory | PillKind::Processor) {
+    if matches!(
+        pill,
+        PillKind::Memory | PillKind::Processor | PillKind::Graphics
+    ) {
         items.push(PillMenuAction::OpenTaskManager);
     }
     let mut without = settings.modules.clone();

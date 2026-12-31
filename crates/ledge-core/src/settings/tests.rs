@@ -114,7 +114,26 @@ fn defaults_are_the_agreed_ones() {
         picture: None,
     };
     assert_eq!(settings.look, expected);
-    assert_eq!(settings.modules.as_slice(), Module::ALL);
+    let (usual, extra) = Module::ALL.split_at(15);
+    assert_eq!(settings.modules.as_slice(), usual);
+    let off = [
+        Module::Graphics,
+        Module::Disk,
+        Module::Network,
+        Module::ShowDesktop,
+    ];
+    assert_eq!(extra, off);
+}
+
+#[test]
+fn a_file_from_before_the_extra_modules_keeps_its_bar() {
+    let loaded = Settings::from_json(r#"{"modules": ["memory", "apps", "clock"]}"#);
+    assert_eq!(loaded.warnings, []);
+    let kept = [Module::Memory, Module::Apps, Module::Clock];
+    assert_eq!(loaded.settings.modules.as_slice(), kept);
+    let extra = Settings::from_json(r#"{"modules": ["apps", "show-desktop", "disk"]}"#);
+    let expected = [Module::Apps, Module::ShowDesktop, Module::Disk];
+    assert_eq!(extra.settings.modules.as_slice(), expected);
 }
 
 #[test]

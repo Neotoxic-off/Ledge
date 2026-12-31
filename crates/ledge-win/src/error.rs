@@ -84,6 +84,8 @@ pub enum Error {
     NoWindowPicture,
     #[error("this version of Windows does not let Ledge move windows between desktops")]
     DesktopsUnsupported,
+    #[error("Windows does not count the work of the graphics card: {0:#x}")]
+    GraphicsCounter(u32),
     #[error("the {0} thread stopped before it was ready")]
     ThreadStopped(&'static str),
 }

@@ -113,8 +113,11 @@ pub(super) const fn pill_of(panel: PanelKind) -> PillKind {
         | PanelKind::Notifications
         | PanelKind::Timer
         | PanelKind::YourDay => PillKind::Clock,
+        PanelKind::Disks => PillKind::Disk,
+        PanelKind::Graphics => PillKind::Graphics,
         PanelKind::Memory => PillKind::Memory,
         PanelKind::Music => PillKind::Music,
+        PanelKind::Network => PillKind::Network,
         PanelKind::Processor => PillKind::Processor,
         PanelKind::Start
         | PanelKind::Search

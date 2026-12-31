@@ -11,6 +11,7 @@ use super::{
     calculator::CalculatorView,
     calendar::CalendarView,
     day::{DaySources, DayView},
+    devices::{Device, DevicesView},
     discord::CallView,
     downloads::DownloadsView,
     input_language::LanguagesView,
@@ -111,6 +112,9 @@ impl Features {
             }
             PanelKind::Processor => self.activity_view(Part::Processor),
             PanelKind::Memory => self.activity_view(Part::Memory),
+            PanelKind::Graphics => self.devices_view(Device::Graphics),
+            PanelKind::Disks => self.devices_view(Device::Disks),
+            PanelKind::Network => self.devices_view(Device::Network),
             PanelKind::Languages => Hosted::boxed(LanguagesView::new(Rc::clone(&self.quick))),
             PanelKind::Power => Hosted::boxed(PowerView::new(Rc::clone(&self.power))),
             PanelKind::QuickSettings => Hosted::boxed(QuickView::new(Rc::clone(&self.quick))),
@@ -137,6 +141,10 @@ impl Features {
     fn activity_view(&self, part: Part) -> Box<dyn Host> {
         let (activity, icons) = (Rc::clone(&self.activity), Rc::clone(&self.icons));
         Hosted::boxed(ActivityView::new(activity, icons, part))
+    }
+
+    fn devices_view(&self, device: Device) -> Box<dyn Host> {
+        Hosted::boxed(DevicesView::new(Rc::clone(&self.activity.devices), device))
     }
 
     fn day_sources(&self) -> DaySources {

@@ -18,12 +18,13 @@ use super::{
     pill::Feel,
     status::Status,
     tools::{ToolSign, ToolsPill},
+    traffic::TrafficPill,
 };
 use crate::{
     desktop::{AppKey, AppState, BarApp},
     features::PanelKind,
     pictures::{Outcome, quiet_ui, save, theme},
-    ui::Theme,
+    ui::{Theme, sign_of},
 };
 
 const MARGIN: f32 = 12.0;
@@ -47,6 +48,30 @@ fn meters() -> [Content; 2] {
             sign: '\u{E950}',
             load: Percent::of(0.41),
             form: Form::Trace(loads.map(Percent::of).to_vec()),
+        }),
+    ]
+}
+
+fn extras() -> [Content; 3] {
+    let [_, Content::Meter(processor)] = meters() else {
+        unreachable!("the second meter is the processor");
+    };
+    [
+        Content::Meter(Meter {
+            panel: PanelKind::Graphics,
+            sign: sign_of(PanelKind::Graphics),
+            ..processor.clone()
+        }),
+        Content::Meter(Meter {
+            panel: PanelKind::Disks,
+            sign: sign_of(PanelKind::Disks),
+            load: Percent::of(0.77),
+            form: Form::Room("888 GB free".to_owned()),
+            ..processor
+        }),
+        Content::Traffic(TrafficPill {
+            download: "888 MB/s".to_owned(),
+            upload: "40 KB/s".to_owned(),
         }),
     ]
 }
@@ -95,6 +120,7 @@ fn status() -> Content {
 fn pictures_of_the_bar() -> Outcome {
     let now = jiff::civil::date(2026, 12, 31).at(16, 29, 0, 0);
     let [memory, processor] = meters();
+    let [graphics, disk, network] = extras();
     let pills = [
         ("bar-1-memory", memory, 140.0),
         ("bar-2-processor", processor, 148.0),
@@ -106,6 +132,10 @@ fn pictures_of_the_bar() -> Outcome {
             Content::clock(now, PanelKind::YourDay),
             118.0,
         ),
+        ("bar-8-graphics", graphics, 148.0),
+        ("bar-9-disk", disk, 136.0),
+        ("bar-10-network", network, 98.0),
+        ("bar-11-desktop", Content::ShowDesktop, 44.0),
     ];
     for (name, content, width) in pills {
         picture(name, width, &content)?;

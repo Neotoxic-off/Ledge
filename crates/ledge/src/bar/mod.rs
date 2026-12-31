@@ -27,6 +27,7 @@ mod slide;
 mod status;
 mod tools;
 mod tooltip;
+mod traffic;
 mod tray;
 
 use std::time::{Duration, Instant};
@@ -67,7 +68,7 @@ use layout::{BAR_HEIGHT, EDGE_GAP, beside, row, width_of_row};
 pub use layout::{RADIUS as PILL_RADIUS, to_pixels};
 use leaving::brink_of;
 pub use live::{LivePill, Percent, Picture};
-pub use meter::{Form, HISTORY, Meter, color_of, draw_history};
+pub use meter::{Form, HISTORY, Meter, color_of, draw_curve, draw_history};
 use pill::Pill;
 pub use pill::PillKind;
 use preview::{Card, Preview, Shown, fitting, size_of};
@@ -77,10 +78,21 @@ pub use status::{PanelSign, Status, StatusAction};
 pub use tools::ToolSign;
 use tools::ToolsPill;
 use tooltip::{Hint, Tooltip};
+pub use traffic::TrafficPill;
 use tray::TrayPill;
 
 /// Long enough to cross the bar without opening anything.
 const PREVIEW_DELAY: Duration = Duration::from_millis(140);
+
+/// What leaves first when the bar is full.
+const LEAST: [PillKind; 6] = [
+    PillKind::Greeting,
+    PillKind::Network,
+    PillKind::Disk,
+    PillKind::Graphics,
+    PillKind::Processor,
+    PillKind::Memory,
+];
 
 /// What the bar shows, and how.
 pub struct Scene<'a> {
@@ -281,7 +293,7 @@ impl Bar {
     /// Hides what matters least while the row is wider than the screen.
     fn make_room(&mut self, widths: &mut Vec<f32>) {
         let screen = to_dip(self.monitor.bounds.width.cast_signed(), self.monitor.scale);
-        for kind in [PillKind::Greeting, PillKind::Processor, PillKind::Memory] {
+        for kind in LEAST {
             if width_of_row(widths) <= screen {
                 return;
             }
@@ -413,7 +425,11 @@ fn content_of(kind: PillKind, scene: &Scene<'_>, is_tray_open: bool) -> Option<C
             let tools = features.tools();
             (!tools.is_empty()).then_some(Content::Tools(ToolsPill { tools }))
         }
-        PillKind::Memory | PillKind::Processor => features.meter(kind).map(Content::Meter),
+        PillKind::Memory | PillKind::Processor | PillKind::Graphics | PillKind::Disk => {
+            features.meter(kind).map(Content::Meter)
+        }
+        PillKind::Network => Some(Content::Traffic(features.traffic())),
+        PillKind::ShowDesktop => Some(Content::ShowDesktop),
         PillKind::Greeting => greeting(scene).map(|pill| news_or(features, pill)),
         PillKind::Music => features.live(kind).map(|pill| news_or(features, pill)),
         PillKind::Tray => {

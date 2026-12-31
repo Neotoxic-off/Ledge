@@ -38,6 +38,7 @@ pub enum BarRequest {
     ShowWindow(WindowId),
     CloseWindow(WindowId),
     CopyCode,
+    ShowDesktop,
     /// A pill was moved; the modules that are visible, in their new order.
     MovePill {
         moved: Module,
@@ -154,6 +155,7 @@ impl Bar {
                 None
             }
             PillAction::CopyCode => Some(BarRequest::CopyCode),
+            PillAction::ShowDesktop => Some(BarRequest::ShowDesktop),
             PillAction::Status(action) => Some(BarRequest::UseStatus(action)),
             PillAction::Desktops(action) => Some(BarRequest::UseDesktops(action)),
             PillAction::TogglePanel(panel) => Some(BarRequest::TogglePanel(panel, pill)),

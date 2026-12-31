@@ -347,7 +347,9 @@ mod tests {
             Direction::Previous,
         );
         let shown = rows(Section::Bar, "", &settings);
-        assert_eq!(shown.last(), Some(&Row::Module(Module::SystemStatus)));
+        // The parts that are off come after it.
+        let last = shown.iter().rfind(|row| row.is_on(&settings));
+        assert_eq!(last, Some(&Row::Module(Module::SystemStatus)));
     }
 
     #[test]
