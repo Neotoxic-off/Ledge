@@ -2,17 +2,22 @@
 
 use ledge_win::{
     Result,
-    canvas::Rect,
+    canvas::{Align, Color, Rect},
+    surface::Surface,
     windows_list::{WindowInfo, WindowState},
 };
 
-use super::layout::{Card, Mark};
+use super::layout::{Card, MAT, Mark};
 use crate::{
     features::placement::{AppIcons, caption, icon_source, title_of},
     ui::{Slot, TextRole, Ui},
 };
 
 const MARK: f32 = 2.0;
+/// Concentric with the pictures of Windows, which have rounded corners of 8.
+const FRAME_RADIUS: f32 = 8.0 + MAT;
+/// A frame hides what is behind it better than a sheet: nothing is blurred there.
+const FRAME_ALPHA: f32 = 0.92;
 const LONELY_ICON: f32 = 32.0;
 
 pub struct Shown<'a> {
@@ -39,11 +44,14 @@ pub fn draw_card(
         ui.record_choice(slot, shown.is_selected);
     }
     if let Some(area) = card.picture {
+        if card.mark == Mark::Frame {
+            draw_frame(ui, card);
+        }
         draw_picture(ui, area, shown, icons)?;
         draw_mark(ui, card, area, shown.is_selected);
     }
     if let Some((area, app)) = card.icon.zip(icon_source(shown.window)) {
-        icons.draw(ui, &app, area)?;
+        icons.draw_faded(ui, &app, area, card.icon_opacity)?;
     }
     let role = if shown.is_selected {
         TextRole::Strong
@@ -56,6 +64,22 @@ pub fn draw_card(
     }
     card.title
         .map_or(Ok(()), |title| ui.text(&caption, title, role))
+}
+
+fn draw_frame(ui: &Ui<'_, '_, usize>, card: &Card) {
+    let ground = ui.theme.background.with_alpha(FRAME_ALPHA * card.opacity);
+    ui.canvas.fill(card.area, FRAME_RADIUS, ground);
+}
+
+/// The width of the two lines that name a window.
+pub fn width_of_names(surface: &Surface, window: &WindowInfo) -> Result<f32> {
+    let measure = |text: &str, role: TextRole| {
+        surface.measure(text, &role.style(Color::WHITE, Align::Left), f32::MAX)
+    };
+    let title = measure(&title_of(window), TextRole::Strong)?.width;
+    let app = measure(&app_line(window), TextRole::Caption)?.width;
+    // Without it, a rounding can cut the last letter.
+    Ok(title.max(app) + 1.0)
 }
 
 /// Leaves the place of the live picture transparent, or shows the icon instead.
@@ -90,6 +114,10 @@ fn draw_mark(ui: &Ui<'_, '_, usize>, card: &Card, picture: Rect, is_selected: bo
     };
     match card.mark {
         Mark::Fill => {}
+        Mark::Frame => {
+            let color = color.with_alpha(color.alpha * card.opacity);
+            ui.canvas.stroke(card.area, FRAME_RADIUS, MARK, color);
+        }
         Mark::Outline => ui.canvas.stroke(picture, 0.0, MARK, color),
         Mark::Floor => {
             let floor = Rect::new(card.area.x, picture.bottom() + MARK, card.area.width, MARK);

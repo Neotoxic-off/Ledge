@@ -1,12 +1,15 @@
 //! Where each style of Alt+Tab puts the windows. Lengths are in the units of a view.
 
 mod atlas;
+mod carousel;
 mod lists;
 
 use std::ops::Range;
 
 use ledge_core::settings::AltTabStyle;
 use ledge_win::canvas::Rect;
+
+pub use carousel::MAT;
 
 const PADDING: f32 = 16.0;
 const GAP: f32 = 16.0;
@@ -34,6 +37,12 @@ pub struct Scene<'a> {
     /// The screens and the windows at their place, all in the same units.
     pub screens: &'a [Rect],
     pub places: &'a [Rect],
+    /// How far the carousel is past the selected window, in windows.
+    pub turn: f32,
+    /// How much of the carousel has arrived, from 0 to 1.
+    pub arrival: f32,
+    /// The width of the names of the selected window.
+    pub caption: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -51,6 +60,8 @@ pub enum Mark {
     Outline,
     /// The line that the picture stands on.
     Floor,
+    /// The picture is a card of its own, with an outline.
+    Frame,
 }
 
 /// One window in the switcher.
@@ -66,6 +77,9 @@ pub struct Card {
     /// The name of the app, under the title.
     pub app: Option<Rect>,
     pub mark: Mark,
+    /// Of the picture and its frame.
+    pub opacity: f32,
+    pub icon_opacity: f32,
 }
 
 impl Card {
@@ -78,6 +92,8 @@ impl Card {
             title: None,
             app: None,
             mark: Mark::Fill,
+            opacity: 1.0,
+            icon_opacity: 1.0,
         }
     }
 }
@@ -87,13 +103,35 @@ pub struct Plan {
     pub size: Extent,
     /// The last one is in front.
     pub cards: Vec<Card>,
-    /// The title of the selected window, when the cards have none.
-    pub headline: Option<Rect>,
+    pub names: Names,
+}
+
+/// Where the name of the selected window is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Names {
+    OnCards,
+    /// Its title, on a line of its own.
+    Headline(Rect),
+    /// On the only part that has a sheet under it.
+    Sheet(Rect),
+}
+
+impl Plan {
+    /// The part that has a sheet under it.
+    pub fn ground(&self) -> Rect {
+        match self.names {
+            Names::Sheet(sheet) => sheet,
+            Names::OnCards | Names::Headline(_) => {
+                Rect::new(0.0, 0.0, self.size.width, self.size.height)
+            }
+        }
+    }
 }
 
 /// `None` for the switcher of Windows.
 pub fn plan(style: AltTabStyle, scene: &Scene<'_>) -> Option<Plan> {
     Some(match style {
+        AltTabStyle::Carousel => carousel::carousel(scene),
         AltTabStyle::Shelf => shelf(scene),
         AltTabStyle::Index => lists::index(scene),
         AltTabStyle::Atlas => atlas::atlas(scene),
@@ -155,7 +193,7 @@ fn shelf(scene: &Scene<'_>) -> Plan {
             height: top - GAP + PADDING,
         },
         cards,
-        headline: None,
+        names: Names::OnCards,
     }
 }
 
@@ -241,6 +279,9 @@ mod tests {
             space: SCREEN,
             screens: &SCREENS,
             places,
+            turn: 0.0,
+            arrival: 1.0,
+            caption: 240.0,
         }
     }
 

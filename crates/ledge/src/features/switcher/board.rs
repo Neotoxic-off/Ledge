@@ -2,23 +2,28 @@
 
 mod measures;
 
+use std::time::Instant;
+
 use ledge_core::{
     identity::MonitorId,
     settings::{AltTabStyle, Look},
+    spring::Motion,
 };
 use ledge_win::{
     Result,
     automation::{Assist, Frame},
     canvas::{Align, Heard, Rect, whole_pixels},
     ease_of_access,
-    surface::{Bounds, Button, Compositor, Input, Surface, SurfaceId},
+    keyboard::Direction,
+    surface::{Bounds, Button, Compositor, Input, Pose, Surface, SurfaceId},
     thumbnails::{Thumbnail, ThumbnailOpacity},
     windows_list::WindowInfo,
 };
 
 use super::{
-    card::{Shown, draw_card},
-    layout::{Extent, Mark, Plan, Scene, plan},
+    card::{Shown, draw_card, width_of_names},
+    layout::{Extent, Mark, Names, Plan, Scene, plan},
+    wheel::Wheel,
 };
 use crate::{
     features::{
@@ -32,7 +37,7 @@ use crate::{
 };
 use measures::{corner_of, place_of, ratio_of, room_on, to_view};
 
-const DIMMED: ThumbnailOpacity = ThumbnailOpacity(115);
+const DIMMED: f32 = 0.45;
 const HIDDEN: ThumbnailOpacity = ThumbnailOpacity(0);
 type Controls = Vec<Control<usize>>;
 
@@ -43,6 +48,9 @@ pub enum Answer {
     Redraw,
     /// The position of a window in the list.
     Choose(usize),
+    /// The same, without going there yet.
+    Select(usize),
+    Step(Direction),
 }
 
 pub struct Board {
@@ -54,6 +62,9 @@ pub struct Board {
     places: Vec<Rect>,
     ratios: Vec<f32>,
     controls: Controls,
+    wheel: Wheel,
+    /// `None` before the first drawing.
+    shown: Option<(AltTabStyle, usize)>,
     pointer: Option<Point>,
     icons: IconsVersion,
     /// The window that screen readers have heard of.
@@ -63,7 +74,11 @@ pub struct Board {
 impl Board {
     /// Prepares the pictures on the screen of the first window. Nothing shows before `draw`.
     /// `None` while no screen is connected.
-    pub fn open(compositor: &Compositor, windows: &[WindowInfo]) -> Result<Option<Self>> {
+    pub fn open(
+        compositor: &Compositor,
+        (windows, selected): (&[WindowInfo], usize),
+        motion: Motion,
+    ) -> Result<Option<Self>> {
         let displays = displays();
         let monitor = windows.first().and_then(|window| window.monitor.clone());
         let monitor = MonitorId(monitor.unwrap_or_default());
@@ -96,6 +111,8 @@ impl Board {
             surface,
             display,
             controls: Vec::new(),
+            wheel: Wheel::new(windows.len(), selected, (motion, Instant::now())),
+            shown: None,
             pointer: None,
             icons: IconsVersion::default(),
             announced: None,
@@ -110,20 +127,42 @@ impl Board {
         icons.version() != self.icons
     }
 
-    pub fn draw(
+    /// Where everything is at this instant.
+    fn plan_now(
         &mut self,
         (windows, selected): (&[WindowInfo], usize),
-        (style, look): (AltTabStyle, &Look),
-        icons: &AppIcons,
-    ) -> Result<()> {
+        style: AltTabStyle,
+    ) -> Result<Option<Plan>> {
+        let now = Instant::now();
+        self.wheel.follow(selected, now);
+        self.shown = Some((style, selected));
+        let named = windows.get(selected);
+        let caption = named.map_or(Ok(0.0), |window| width_of_names(&self.surface, window))?;
         let scene = Scene {
             ratios: &self.ratios,
             selected,
             space: self.space(),
             screens: &self.screens,
             places: &self.places,
+            turn: self.wheel.turn(now),
+            arrival: self.wheel.arrival(now),
+            caption,
         };
-        let Some(plan) = plan(style, &scene) else {
+        Ok(plan(style, &scene))
+    }
+
+    /// Whether a frame is due.
+    pub fn has_moved(&mut self) -> bool {
+        self.wheel.has_moved(Instant::now())
+    }
+
+    pub fn draw(
+        &mut self,
+        (windows, selected): (&[WindowInfo], usize),
+        (style, look): (AltTabStyle, &Look),
+        icons: &AppIcons,
+    ) -> Result<()> {
+        let Some(plan) = self.plan_now((windows, selected), style)? else {
             return Ok(());
         };
         if style == AltTabStyle::Atlas
@@ -137,7 +176,14 @@ impl Board {
         self.surface
             .place(self.centred(plan.size), self.display.scale)?;
         self.draw_plan(&plan, (windows, selected), look, icons)?;
-        self.show_pictures(&plan, selected);
+        let arrival = self.wheel.arrival(Instant::now());
+        self.surface.set_pose(Pose {
+            scale: 1.0,
+            anchor: (0.0, 0.0),
+            opacity: arrival,
+            shift: 0.0,
+        })?;
+        self.show_pictures(&plan, selected, arrival);
         self.surface.set_visible(true);
         if self.announced != Some(selected)
             && let Some(window) = windows.get(selected)
@@ -159,14 +205,24 @@ impl Board {
                 button: Button::Left,
             } => control_at(&self.controls, Point::from_pixels(x, y, scale))
                 .map_or(Answer::Nothing, |index| {
-                    Answer::Choose(self.controls[index].action)
+                    self.click(self.controls[index].action)
                 }),
+            Input::Wheel { steps, .. } if steps > 0.0 => Answer::Step(Direction::Backward),
+            Input::Wheel { steps, .. } if steps < 0.0 => Answer::Step(Direction::Forward),
             Input::Assist(Assist::Use(id)) => control_with_id(&self.controls, id)
                 .map_or(Answer::Nothing, |index| {
                     Answer::Choose(self.controls[index].action)
                 }),
             Input::Assist(Assist::Listen) => Answer::Redraw,
             _ => Answer::Nothing,
+        }
+    }
+
+    /// On the carousel, a window comes to the middle before it is chosen.
+    fn click(&self, window: usize) -> Answer {
+        match self.shown {
+            Some((AltTabStyle::Carousel, selected)) if selected != window => Answer::Select(window),
+            _ => Answer::Choose(window),
         }
     }
 
@@ -217,11 +273,12 @@ impl Board {
             focus: None,
             shows_focus: false,
         };
-        let whole = Rect::new(0.0, 0.0, plan.size.width, plan.size.height);
+        let ground = plan.ground();
+        let radius = theme.body_radius.min(ground.height / 2.0);
         let (pictures, controls) = (&self.pictures, &mut self.controls);
         let mut heard = None;
         self.surface.draw(|canvas| {
-            theme.draw_ground(canvas, whole, theme.body_radius)?;
+            theme.draw_ground(canvas, ground, radius)?;
             let mut ui = Ui::new(canvas, theme, attention);
             for card in &plan.cards {
                 if let Some(window) = windows.get(card.window) {
@@ -234,7 +291,7 @@ impl Board {
                     draw_card(&mut ui, card, &shown, icons)?;
                 }
             }
-            if let Some((area, window)) = plan.headline.zip(windows.get(selected)) {
+            if let (Names::Headline(area), Some(window)) = (plan.names, windows.get(selected)) {
                 let style = TextRole::Title.style(theme.text, Align::Center);
                 canvas.text(&caption(window), area, &style)?;
             }
@@ -242,8 +299,7 @@ impl Board {
             heard = canvas.take_heard();
             Ok(())
         })?;
-        self.surface
-            .set_glass(theme.glass(whole), theme.body_radius)?;
+        self.surface.set_glass(theme.glass(ground), radius)?;
         if let Some(heard) = heard {
             self.publish(&heard);
         }
@@ -258,7 +314,7 @@ impl Board {
     }
 
     /// Places the live pictures. Those that the plan leaves out disappear.
-    fn show_pictures(&self, plan: &Plan, selected: usize) {
+    fn show_pictures(&self, plan: &Plan, selected: usize, arrival: f32) {
         for (window, picture) in self.pictures.iter().enumerate() {
             let Some(picture) = picture else {
                 continue;
@@ -269,12 +325,16 @@ impl Board {
                 card.is_some_and(|card| card.mark == Mark::Outline) && window != selected;
             let opacity = match area {
                 None => HIDDEN,
-                Some(_) if is_dimmed => DIMMED,
-                Some(_) => ThumbnailOpacity::FULL,
+                Some(_) if is_dimmed => opacity_of(DIMMED),
+                Some(_) => opacity_of(card.map_or(1.0, |card| card.opacity) * arrival),
             };
             let area = area.unwrap_or(Rect::new(0.0, 0.0, 1.0, 1.0));
             // A window that closed meanwhile leaves an empty place.
             let _is_shown = picture.show(area, self.surface.scale(), opacity);
         }
     }
+}
+
+fn opacity_of(part: f32) -> ThumbnailOpacity {
+    ThumbnailOpacity(u8::try_from(whole_pixels(part * 255.0)).unwrap_or(u8::MAX))
 }

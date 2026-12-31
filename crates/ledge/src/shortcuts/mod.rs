@@ -247,7 +247,7 @@ mod tests {
         let wanted = Wanted::new(&settings, NOTHING);
         assert!(!has(&wanted, Action::Tile));
         assert!(has(&wanted, Action::Calendar));
-        assert_eq!(wanted.alt_tab, AltTab::Windows);
+        assert_eq!(wanted.alt_tab, AltTab::Ledge);
     }
 
     #[test]

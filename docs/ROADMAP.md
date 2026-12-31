@@ -110,7 +110,7 @@ run. A status above `todo` says nothing more until they have.
 | Tiling, Ctrl+Alt+G: windows share the screen, swap places, change layout, by mouse or keyboard; pulling a border resizes the neighbours with it | 4 | built |
 | + Automatic tiling: windows share the screen in a spiral as they open, close and minimise, on each virtual desktop apart. No window gets less than the size its program accepts: the newest one lies over the others when there is no room. A tiled window that is maximised, in full screen or minimised finds its place again. Left alone: maximised when they open, always in front, of a fixed size, of an administrator, or of an app chosen in its menu in the bar. Ctrl+Alt+F lets the active window float. Switching it off puts every window back | 4 | built |
 | + The border of the active window has the accent colour | 4 | built |
-| Alt+Tab in six styles, or the one of Windows | 4 | built |
+| Alt+Tab as a carousel or in six other styles, or the one of Windows | 4 | built |
 | Windows that grow out of their icon and shrink into it, reversible halfway | 7 | built (not reversible halfway when Windows itself animates the restore) |
 | Right-click menu on the desktop, files and folders, with the entries of Windows | 7 | built, off until tried |
 

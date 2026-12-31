@@ -134,10 +134,11 @@ All: title 20/600 top left where listed, optional Back 32 at its left, no logo, 
 | Power | 320x var | Lock, sleep, sign out, restart, shut down: rows 48, words always. Restart and shut down ask in the same row: "Shut down" hold 700 ms or Enter twice; unsaved apps are named. MA: none |
 | Right-click menu | 260 min, 340 max | Opens from the pointer corner, r 12, Close-speed spring without bounce, 140 ms max. Rows 32, glyph 16, text 13, shortcut `text3`. First group = 4 text+glyph rows, not an icon strip. Delete last, `danger` glyph. Submenu 200 ms delay with a triangle safe area |
 
-Alt+Tab, commits when Alt is released; shown only after 120 ms so a quick tap does not flash; titles always visible, minimized windows marked in words.
+Alt+Tab, commits when Alt is released; shown only after 60 ms so a quick tap does not flash; titles always visible, minimized windows marked in words.
 | Name | Construction | Size |
 |---|---|---|
-| **Shelf** (default) | Thumbnails 150 high on one common floor line; the selected one is 190 high; title under the floor | w max 1600, wraps to 2 rows; V 1000 |
+| **Carousel** (default) | The selected window in the middle, with its icon, title and app on a sheet under it; the others recede on both sides, smaller and fainter, with their icon. No sheet behind, no overlap. It turns on a spring by the shortest way, also with the wheel; a click on a side brings a window to the middle, a click there goes to it | middle 46% of the width, sides 32% and 16% of it; V 50% |
+| **Shelf** | Thumbnails 150 high on one common floor line; the selected one is 190 high; title under the floor | w max 1600, wraps to 2 rows; V 1000 |
 | **Index** | Title list 360 left, rows 40; preview 720x450 right | 1112x482; V preview above |
 | **Atlas** | Both screens drawn small with windows at their true place; selected in front, others 45% | 900x560 |
 | **Pair** | Current and next window at 560 wide side by side, others as icons 32 under | 1160x440; V stacked |
@@ -150,6 +151,6 @@ Alt+Tab, commits when Alt is released; shown only after 120 ms so a quick tap do
 ## 8. Avoid
 - Template look: purple-to-blue gradients, glass blur, glowing edges, coloured shadows, everything a round card in a round card, equal 4x3 icon grids, circles behind every icon, sparkles for "smart" functions, emoji.
 - Filler: greetings, fake dashboards (memory ring next to a to-do), decorative charts, dancing music bars, centred empty-state drawings, slogans. Empty state = one sentence + the action.
-- Too close to the reference: white filled pill sliders, arc dials, notched meters, vertical capsules, flat colour blocks with a number, carousel with dots for styles, overlapping 3D switcher, three-column notes, icon strip on top of the menu, countdown ring on the close button, full-bleed cover player; the names Onde, Pebbles, Graphite, Ink, Glow, Poster.
+- Too close to the reference: white filled pill sliders, arc dials, notched meters, vertical capsules, flat colour blocks with a number, carousel with dots for styles, a switcher of tilted overlapping windows (ours is flat, each window apart from the next), three-column notes, icon strip on top of the menu, countdown ring on the close button, full-bleed cover player; the names Onde, Pebbles, Graphite, Ink, Glow, Poster.
 - Craft faults: text under 12, half-pixel lines (snap to device pixels at every scale), icons centred by box instead of by eye, figures that shift width, two filled buttons side by side, state by colour alone, animation that delays input, bounce on menus or on closing.
 - Acceptance: test each panel over white, black, orange and busy wallpapers, at 100%, 125% and 150%, with keyboard only, with animations off, and with Windows contrast themes (then system colours replace all tokens).
