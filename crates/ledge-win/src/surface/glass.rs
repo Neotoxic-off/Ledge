@@ -4,8 +4,8 @@ use windows::{
     System::DispatcherQueueController,
     UI::Color as UiColor,
     UI::Composition::{
-        CompositionRoundedRectangleGeometry, Compositor, ContainerVisual,
-        Desktop::DesktopWindowTarget, DropShadow, LayerVisual, SpriteVisual,
+        CompositionDropShadowSourcePolicy, CompositionRoundedRectangleGeometry, Compositor,
+        ContainerVisual, Desktop::DesktopWindowTarget, DropShadow, LayerVisual, SpriteVisual,
     },
     Win32::{
         Foundation::HWND,
@@ -23,9 +23,11 @@ use super::Pose;
 use crate::{Result, canvas::Rect};
 
 /// The shadow under a sheet, in device-independent pixels.
-const SHADOW_BLUR: f32 = 24.0;
+const SHADOW_BLUR: f32 = 28.0;
 const SHADOW_DROP: f32 = 6.0;
-const SHADOW_OPACITY: f32 = 0.42;
+const SHADOW_OPACITY: f32 = 0.3;
+/// Windows cuts a shadow at the bounds of its layer: the layer is larger than the sheet by this much on each side.
+const SHADOW_ROOM: f32 = SHADOW_BLUR + SHADOW_DROP;
 /// The black that casts the shadow stays this far inside the sheet, in real pixels: at the same size, it showed
 /// through the smoothed edge as a dark line.
 const HIDDEN_EDGE: f32 = 2.0;
@@ -151,9 +153,12 @@ impl Sheet {
         caster.SetBrush(&compositor.CreateColorBrushWithColor(BLACK)?)?;
         let shadow = compositor.CreateDropShadow()?;
         shadow.SetColor(BLACK)?;
-        shadow.SetOpacity(SHADOW_OPACITY)?;
+        // Without it, Windows casts the shadow of the whole rectangle of the layer.
+        shadow.SetSourcePolicy(CompositionDropShadowSourcePolicy::InheritFromVisualContent)?;
         let layer = compositor.CreateLayerVisual()?;
         layer.SetShadow(&shadow)?;
+        // The opacity of the shadow itself changed nothing on the screen.
+        layer.SetOpacity(SHADOW_OPACITY)?;
         layer.Children()?.InsertAtTop(&caster)?;
         Ok(Self {
             cut: None,
@@ -179,8 +184,18 @@ impl Sheet {
         self.pane.SetSize(size_of_sheet(area, 0.0))?;
         self.shape.SetSize(size_of_sheet(area, 0.0))?;
         self.shape.SetCornerRadius(both(radius))?;
-        self.layer.SetOffset(corner)?;
-        self.layer.SetSize(size_of_sheet(area, 0.0))?;
+        let room = SHADOW_ROOM * scale;
+        self.layer.SetOffset(Vector3 {
+            x: area.x - room,
+            y: area.y - room,
+            z: 0.0,
+        })?;
+        self.layer.SetSize(size_of_sheet(area, -room))?;
+        self.caster.SetOffset(Vector3 {
+            x: room,
+            y: room,
+            z: 0.0,
+        })?;
         self.caster.SetSize(size_of_sheet(area, 0.0))?;
         self.caster_shape.SetOffset(both(HIDDEN_EDGE))?;
         self.caster_shape

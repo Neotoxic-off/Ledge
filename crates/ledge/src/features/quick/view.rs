@@ -1,6 +1,6 @@
 //! The quick settings panel: what its controls do.
 
-use std::{rc::Rc, time::Instant};
+use std::{mem, rc::Rc, time::Instant};
 
 use ledge_core::spring::{Motion, Purpose, Spring};
 use ledge_win::{Result, brightness::Brightness, power::PowerChoice, radios::Wireless, wifi::Bond};
@@ -46,6 +46,8 @@ pub enum QuickAction {
 pub struct QuickView {
     quick: Rc<Quick>,
     shown: Shown,
+    /// The keyboard starts again at the top of a page that opens.
+    is_new_page: bool,
     /// How far the page still is from its place.
     slide: Spring,
     motion: Motion,
@@ -64,6 +66,7 @@ impl QuickView {
                 scroll: Scroll::default(),
             },
             quick,
+            is_new_page: false,
             slide: Spring::new(0.0, Motion::Off, Instant::now()),
             motion: Motion::Off,
         }
@@ -81,6 +84,7 @@ impl QuickView {
         self.shown.page = page;
         self.shown.scroll = Scroll::default();
         self.quick.watch(Some(page));
+        self.is_new_page = true;
         self.slide = Spring::new(side, self.motion, now);
         self.slide.retarget_for(Purpose::Quick, 0.0, now);
         Response::Redraw
@@ -204,6 +208,9 @@ impl View for QuickView {
 
     fn draw(&mut self, ui: &mut QuickUi<'_, '_>) -> Result<()> {
         let away = to_single(self.slide.sample(Instant::now()).position);
+        if mem::take(&mut self.is_new_page) {
+            ui.focus_next();
+        }
         let canvas = ui.canvas;
         let shown = &mut self.shown;
         canvas.clipped(shown.size().area(), |canvas| {

@@ -14,7 +14,7 @@ Units: dip at 100% scale. P = primary 1920x1080, V = portrait 1080x1920, used on
 ## 2. Bar
 | Item | Value |
 |---|---|
-| Height, islands | h 44, r 22, 8 from the screen edge, 8 apart, each with a shadow (blur 24, 6 down, 42%). The light under the pointer is 4 inside the island, r 18: same centre. Pointer hits extend to the screen edge |
+| Height, islands | h 44, r 22, 8 from the screen edge, 8 apart, each with a shadow (blur 28, 6 down, 30%). The light under the pointer is 4 inside the island, r 18: same centre. Pointer hits extend to the screen edge |
 | Zones | Left: live (music, timer, download, call). Centre: launcher and apps, centred on screen. Right: status, clock. Zones never push each other. On V: same order, w 1064; live pill max 200 (icon + one value), clock shows time only, apps max 13 slots, then a "+N" slot |
 | Meters | Each has its own graph. Memory, which fills up: ring 26 with its sign inside, percent, GB. Processor, which changes all the time: sign, percent, trace of the last 24 readings on a fading ground. Accent, `warn` from 80%, `danger` from 95% |
 | App slot | 42x44, icon 28, always drawn from a larger picture. Under the pointer icons grow like a lens: up to 1.4 times, fading out over 96 on each side |
