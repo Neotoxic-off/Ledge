@@ -21,10 +21,11 @@ use windows::{
         },
         System::LibraryLoader::GetModuleHandleW,
         UI::WindowsAndMessaging::{
-            CreateWindowExW, DestroyWindow, GetCursorPos, HWND_TOPMOST, SW_HIDE, SW_SHOWNOACTIVATE,
-            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos, ShowWindow,
-            WINDOW_EX_STYLE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
-            WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+            CreateWindowExW, DestroyWindow, GetCursorPos, HWND_TOPMOST, SET_WINDOW_POS_FLAGS,
+            SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
+            SWP_NOZORDER, SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WS_EX_LAYERED,
+            WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+            WS_EX_TRANSPARENT, WS_POPUP,
         },
     },
     core::{HSTRING, Interface},
@@ -226,6 +227,7 @@ struct OwnedWindow(HWND);
 impl Drop for OwnedWindow {
     fn drop(&mut self) {
         file_drag::refuse(self.0);
+        input::let_through(self.0, Vec::new());
         automation::disconnect(self.0);
         // SAFETY: the window was created on this thread (it is not Send) and dies only here.
         let _destroyed = unsafe { DestroyWindow(self.0) };
@@ -386,6 +388,10 @@ impl Surface {
     /// # Errors
     /// Fails when Windows refuses the position.
     pub fn place(&mut self, bounds: Bounds, scale: f32) -> Result<()> {
+        self.position(bounds, scale, SET_WINDOW_POS_FLAGS::default())
+    }
+
+    fn position(&mut self, bounds: Bounds, scale: f32, order: SET_WINDOW_POS_FLAGS) -> Result<()> {
         // SAFETY: the window is live and owned by this thread.
         unsafe {
             SetWindowPos(
@@ -395,12 +401,53 @@ impl Surface {
                 bounds.y,
                 i32::try_from(bounds.width).unwrap_or(i32::MAX),
                 i32::try_from(bounds.height).unwrap_or(i32::MAX),
-                SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+                SWP_NOACTIVATE | SWP_NOOWNERZORDER | order,
             )
         }?;
         self.bounds = bounds;
         self.scale = scale;
         Ok(())
+    }
+
+    /// Moves or resizes the window like [`Surface::place`], but leaves it under what covers it.
+    ///
+    /// # Errors
+    /// Fails when Windows refuses the position.
+    pub fn place_in_order(&mut self, bounds: Bounds, scale: f32) -> Result<()> {
+        self.position(bounds, scale, SWP_NOZORDER)
+    }
+
+    /// Comes in front of the other windows of the bar.
+    ///
+    /// # Errors
+    /// Fails when Windows refuses.
+    pub fn raise(&self) -> Result<()> {
+        // SAFETY: the window is live and owned by this thread.
+        Ok(unsafe {
+            SetWindowPos(
+                self.window.0,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+            )
+        }?)
+    }
+
+    /// Gives the pointer in these parts to the windows of the bar under this one.
+    pub fn let_through(&self, parts: &[Rect]) {
+        let scale = self.scale;
+        let holes = parts.iter().map(|part| {
+            Rect::new(
+                part.x * scale,
+                part.y * scale,
+                part.width * scale,
+                part.height * scale,
+            )
+        });
+        input::let_through(self.window.0, holes.collect());
     }
 
     /// Goes just behind another window.

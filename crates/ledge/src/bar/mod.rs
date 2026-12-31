@@ -59,14 +59,15 @@ pub use desktops::{DesktopAction, DesktopDot, DesktopsPill};
 use dock::Dock;
 use dragging::Drag;
 use files::Files;
+pub use greeting::greeting_at;
 use hover::Hover;
 pub use input::BarRequest;
 use keyboard::Keyboard;
-pub use layout::to_pixels;
 use layout::{BAR_HEIGHT, EDGE_GAP, beside, row, width_of_row};
+pub use layout::{RADIUS as PILL_RADIUS, to_pixels};
 use leaving::brink_of;
 pub use live::{LivePill, Percent, Picture};
-pub use meter::{Form, HISTORY, Meter, draw_history};
+pub use meter::{Form, HISTORY, Meter, color_of, draw_history};
 use pill::Pill;
 pub use pill::PillKind;
 use preview::{Card, Preview, Shown, fitting, size_of};
@@ -224,7 +225,7 @@ impl Bar {
             widths.extend(pill.update(content, scene.theme)?);
         }
         self.make_room(&mut widths);
-        let places = row(&widths, &self.monitor, self.edge);
+        let places = row(&widths, &self.joined(), &self.monitor, self.edge);
         if !self.retreat.is_gone(now) {
             let shown = self.pills.iter_mut().filter(|pill| pill.has_content());
             for (pill, place) in shown.zip(places) {
@@ -242,9 +243,39 @@ impl Bar {
         let Some(theme) = self.theme else {
             return Ok(());
         };
-        let shown = self.pills.iter().filter(|pill| pill.has_content());
+        // A pill that became a panel has its island there.
+        let shown = self
+            .pills
+            .iter()
+            .filter(|pill| pill.has_content() && !pill.is_grown());
         let places = shown.map(|pill| pill.surface().bounds());
         self.dock.carry(places, theme)
+    }
+
+    /// The pills that show, from left to right, with those that share an island together.
+    fn islands(&self) -> Vec<Vec<PillKind>> {
+        let mut islands: Vec<Vec<PillKind>> = Vec::new();
+        let shown = self.pills.iter().filter(|pill| pill.has_content());
+        for (pill, is_joined) in shown.zip(self.joined()) {
+            match islands.last_mut() {
+                Some(island) if is_joined => island.push(pill.kind),
+                _ => islands.push(vec![pill.kind]),
+            }
+        }
+        islands
+    }
+
+    /// For each pill that shows, whether it shares the island of the one before. They part while
+    /// the user moves one.
+    fn joined(&self) -> Vec<bool> {
+        let shown = self.pills.iter().filter(|pill| pill.has_content());
+        let mut before = None;
+        shown
+            .map(|pill| {
+                let earlier = before.replace(pill.kind);
+                !self.is_dragging() && earlier.is_some_and(|earlier| pill.kind.joins(earlier))
+            })
+            .collect()
     }
 
     /// Hides what matters least while the row is wider than the screen.
@@ -331,11 +362,17 @@ impl Bar {
     }
 
     /// Joins the pills to their panels, and separates the others.
-    pub fn join(&mut self, panels: &PanelStack) {
+    pub fn join(&mut self, panels: &PanelStack) -> Result<()> {
         self.has_panel = panels.has_open();
+        let islands = self.islands();
         for pill in &mut self.pills {
             pill.set_panel(panels.is_attached_to(pill.kind));
+            let island = islands.iter().find(|kinds| kinds.contains(&pill.kind));
+            // The whole island turns into the panel of one of its pills.
+            let mut growths = island.into_iter().flatten();
+            pill.grow(growths.find_map(|&kind| panels.growth_of(kind)))?;
         }
+        Ok(())
     }
 
     fn reserve_space(&self) {
@@ -386,7 +423,7 @@ fn content_of(kind: PillKind, scene: &Scene<'_>, is_tray_open: bool) -> Option<C
         }
         PillKind::Desktops => features.desktops.pill().map(Content::Desktops),
         PillKind::Status => Some(Content::Status(features.status())),
-        PillKind::Clock => Some(Content::clock(scene.now)),
+        PillKind::Clock => Some(Content::clock(scene.now, features.clock_panel())),
         PillKind::LoginCode => features.live(kind).map(Content::Code),
         kind => features.live(kind).map(Content::Live),
     }

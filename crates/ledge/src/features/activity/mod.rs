@@ -17,7 +17,7 @@ use ledge_core::text::{CharLimit, sanitize};
 use ledge_win::{
     desktop,
     load::{self, ProcessorTimes},
-    programs::{self as running, description, is_part_of_windows},
+    programs::{self as running, description, has_icon, is_part_of_windows},
     shell::Waker,
 };
 
@@ -191,7 +191,7 @@ struct Reader {
     times: Times,
     clock: Option<ProcessorTimes>,
     /// What each program says of itself, which does not change.
-    known: HashMap<PathBuf, (String, bool)>,
+    known: HashMap<PathBuf, Description>,
 }
 
 impl Reader {
@@ -205,9 +205,10 @@ impl Reader {
         let mut programs = keep_busiest(grouped, LISTED);
         for program in &mut programs {
             let known = self.known.entry(program.path.clone());
-            let (name, can_end) = known.or_insert_with(|| describe(&program.path));
-            program.name.clone_from(name);
-            program.can_end = *can_end;
+            let told = known.or_insert_with(|| describe(&program.path));
+            program.name.clone_from(&told.name);
+            program.can_end = told.can_end;
+            program.has_icon = told.has_icon;
         }
         Ok(Findings {
             programs,
@@ -216,8 +217,13 @@ impl Reader {
     }
 }
 
-/// The name of a program, and whether it may be ended.
-fn describe(program: &Path) -> (String, bool) {
+struct Description {
+    name: String,
+    can_end: bool,
+    has_icon: bool,
+}
+
+fn describe(program: &Path) -> Description {
     let stem = || {
         let stem = program.file_stem().unwrap_or(program.as_os_str());
         stem.to_string_lossy().into_owned()
@@ -225,7 +231,11 @@ fn describe(program: &Path) -> (String, bool) {
     let name = description(program).unwrap_or_else(stem);
     let is_ledge = std::env::current_exe().is_ok_and(|own| own == program);
     let can_end = !is_ledge && !is_part_of_windows(program);
-    (sanitize(&name, NAME_LIMIT), can_end)
+    Description {
+        name: sanitize(&name, NAME_LIMIT),
+        can_end,
+        has_icon: has_icon(program),
+    }
 }
 
 #[cfg(test)]
@@ -245,10 +255,11 @@ mod tests {
 
     #[test]
     fn ledge_cannot_be_ended_from_its_own_panel() -> std::io::Result<()> {
-        assert!(!describe(&std::env::current_exe()?).1);
+        assert!(!describe(&std::env::current_exe()?).can_end);
+        let tool = describe(Path::new(r"D:\none\tool.exe"));
         assert_eq!(
-            describe(Path::new(r"D:\none\tool.exe")),
-            ("tool".to_owned(), true)
+            (tool.name.as_str(), tool.can_end, tool.has_icon),
+            ("tool", true, false)
         );
         Ok(())
     }

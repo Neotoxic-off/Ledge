@@ -9,6 +9,11 @@ const SUN: char = '\u{E706}';
 const MOON: char = '\u{E708}';
 const WIDTH: f32 = 172.0;
 
+/// What to say at this time.
+pub fn greeting_at(time: Time) -> &'static str {
+    words_at(time).1
+}
+
 /// A click opens the day of the user.
 pub fn pill(time: Time) -> LivePill {
     let (picture, title) = words_at(time);

@@ -45,10 +45,37 @@ impl Bar {
             .collect();
         buttons.sort_by_key(|(pill, _)| *pill != kind);
         if let Some(&(pill, button)) = buttons.first() {
-            return Some(self.origin_at(Some(pill), button));
+            return Some(self.origin_in(pill, button, panel));
         }
         let pill = self.visible_pill(kind)?;
-        Some(self.origin_at(Some(pill.kind), pill.resting_place()))
+        Some(self.origin_in(pill.kind, pill.resting_place(), panel))
+    }
+
+    /// The pill, with those that share its island.
+    fn island_of(&self, kind: PillKind) -> Option<Bounds> {
+        let island = self
+            .islands()
+            .into_iter()
+            .find(|kinds| kinds.contains(&kind))?;
+        let mut places = self
+            .pills
+            .iter()
+            .filter(|pill| island.contains(&pill.kind))
+            .map(Pill::resting_place);
+        let first = places.next()?;
+        Some(places.fold(first, |whole, next| Bounds {
+            width: next.x.saturating_add_unsigned(next.width).abs_diff(whole.x),
+            ..whole
+        }))
+    }
+
+    /// Every panel but a menu is its pill grown large.
+    fn origin_in(&self, kind: PillKind, part: Bounds, panel: PanelKind) -> Origin<'_> {
+        let is_menu = matches!(panel, PanelKind::PillMenu | PanelKind::Languages);
+        Origin {
+            grown: (!is_menu).then(|| self.island_of(kind)).flatten(),
+            ..self.origin_at(Some(kind), part)
+        }
     }
 
     /// The same for the menu of an app, which grows from its icon.
@@ -62,6 +89,7 @@ impl Bar {
             edge: self.edge,
             pill,
             bounds,
+            grown: None,
             bar: self.dock.surface().window_id(),
         }
     }

@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use ledge_win::load::{self, ProcessorTimes};
+use ledge_win::load::{self, ProcessorTimes, uptime};
 
 use super::{PanelKind, activity::Load};
 use crate::bar::{Form, HISTORY, Meter, Percent};
@@ -61,14 +61,14 @@ impl Meters {
         let words = [reading.memory_used, reading.memory_total].map(bytes_in_words);
         Load {
             history: reading.memory,
-            detail: Some(words.join(" of ")),
+            detail: words.join(" of "),
         }
     }
 
     pub fn processor_load(&self) -> Load {
         Load {
             history: self.read().processor,
-            detail: None,
+            detail: up_for(uptime()),
         }
     }
 
@@ -125,6 +125,15 @@ fn latest(history: &[Percent]) -> Percent {
 }
 
 /// In megabytes below one gigabyte.
+fn up_for(time: Duration) -> String {
+    let minutes = time.as_secs() / 60;
+    match (minutes / (24 * 60), minutes / 60 % 24, minutes % 60) {
+        (0, 0, minutes) => format!("Up for {minutes} min"),
+        (0, hours, minutes) => format!("Up for {hours} h {minutes} min"),
+        (days, hours, _) => format!("Up for {days} d {hours} h"),
+    }
+}
+
 pub fn bytes_in_words(bytes: u64) -> String {
     if bytes < GIBIBYTE {
         format!("{} MB", bytes / MEBIBYTE)
@@ -142,6 +151,14 @@ fn gigabytes(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_time_since_the_start_has_two_units_at_most() {
+        let told = |minutes: u64| up_for(Duration::from_secs(minutes * 60));
+        assert_eq!(told(0), "Up for 0 min");
+        assert_eq!(told(60), "Up for 1 h 0 min");
+        assert_eq!(told(3 * 24 * 60 + 125), "Up for 3 d 2 h");
+    }
 
     #[test]
     fn memory_is_told_with_one_decimal() {

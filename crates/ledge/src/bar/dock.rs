@@ -14,6 +14,9 @@ use crate::ui::{Theme, to_dip};
 /// Room for the shadow, on the side of the screen.
 const SHADOW: f32 = 40.0;
 
+/// Closer than this, two pills touch.
+const TOUCH: f32 = 0.1;
+
 pub struct Dock {
     surface: Surface,
     edge: Edge,
@@ -45,13 +48,13 @@ impl Dock {
     /// Goes under pills at these places, wherever they are on their way.
     pub fn carry(&mut self, pills: impl Iterator<Item = Bounds>, theme: Theme) -> Result<()> {
         let (screen, scale) = (self.surface.bounds().x, self.surface.scale());
-        let sides: Vec<(f32, f32)> = pills
+        let sides = pills
             .map(|pill| {
                 let left = pill.x - screen;
                 let right = left.saturating_add_unsigned(pill.width);
                 (to_dip(left, scale), to_dip(right, scale))
             })
-            .collect();
+            .fold(Vec::new(), join);
         let wanted = Some((sides, theme));
         if self.drawn != wanted {
             self.drawn = wanted;
@@ -82,6 +85,15 @@ impl Dock {
     }
 }
 
+/// Pills that touch share an island.
+fn join(mut islands: Vec<(f32, f32)>, (left, right): (f32, f32)) -> Vec<(f32, f32)> {
+    match islands.last_mut() {
+        Some(last) if (left - last.1).abs() < TOUCH => last.1 = right,
+        _ => islands.push((left, right)),
+    }
+    islands
+}
+
 /// The strip along the edge of the screen that holds the sheet and its shadow.
 fn place_of(monitor: &Monitor, edge: Edge) -> Bounds {
     let screen = monitor.bounds;
@@ -96,5 +108,17 @@ fn place_of(monitor: &Monitor, edge: Edge) -> Bounds {
         y,
         height,
         ..screen
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_pills_that_touch_share_an_island() {
+        let pills = [(0.0, 50.0), (50.0, 80.0), (88.0, 120.0)];
+        let islands = pills.into_iter().fold(Vec::new(), join);
+        assert_eq!(islands, [(0.0, 80.0), (88.0, 120.0)]);
     }
 }

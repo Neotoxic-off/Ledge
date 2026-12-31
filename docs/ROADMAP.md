@@ -61,7 +61,7 @@ run. A status above `todo` says nothing more until they have.
 | + Light or dark colours for Windows, from the quick settings | 2 | built |
 | Wheel over an app changes the volume of that app only | 2 | built |
 | + Pinned apps, badges, progress, flashing apps, window previews, jump lists | 2 | built (badges and progress come with the tray icons, off until tried; not those of Store apps) |
-| + Middle click for a new instance, file dropped on an icon, Show desktop, input language | 2 | built |
+| + Middle click for a new instance, file dropped on an icon, Show desktop, menu of the input languages | 2 | built |
 | + Pills reordered from the keyboard | 2 | built |
 | + Virtual desktops as dots: click, wheel, task view, a new desktop | 2 | built |
 

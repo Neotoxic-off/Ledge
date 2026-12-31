@@ -1,10 +1,10 @@
 //! Pictures of the panel, see [`crate::pictures`].
 
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Instant};
 
 use super::{
     Findings, Part, Program,
-    view::{Load, Shown, size},
+    view::{Load, Question, Shown, size},
 };
 use crate::{
     bar::Percent,
@@ -19,6 +19,7 @@ fn program(name: &str, (share, memory): (u64, u64), can_end: bool) -> Program {
         share,
         memory: memory << 20,
         can_end,
+        has_icon: name.len().is_multiple_of(2),
     }
 }
 
@@ -32,7 +33,10 @@ fn shown(asked: Option<&str>) -> Shown {
         program("Bakery", (0, 95), true),
     ];
     Shown {
-        asked: asked.map(|name| PathBuf::from(format!(r"D:\none\{name}.exe"))),
+        asked: asked.map(|name| Question {
+            program: PathBuf::from(format!(r"D:\none\{name}.exe")),
+            since: Instant::now(),
+        }),
         refused: Some(PathBuf::from(r"D:\none\Attic Music.exe")),
         findings: Findings {
             programs,
@@ -47,11 +51,16 @@ fn pictures_of_the_panel() -> Outcome {
     let wave = |step: u8| Percent::of(0.4 + 0.3 * (f64::from(step) * 0.7).sin());
     let history: Vec<Percent> = (0..18).map(wave).collect();
     let cases = [
-        ("activity-processor", Part::Processor, None, None),
+        (
+            "activity-processor",
+            Part::Processor,
+            "Up for 10 h 17 min".to_owned(),
+            None,
+        ),
         (
             "activity-memory",
             Part::Memory,
-            Some("27.5 GB of 63.9 GB".to_owned()),
+            "27.5 GB of 63.9 GB".to_owned(),
             Some("Lighthouse Studio"),
         ),
     ];

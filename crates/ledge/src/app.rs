@@ -263,7 +263,7 @@ impl App {
         self.panels.restyle(look, ease);
         self.panels.set_backdrop(self.features.looks.backdrop());
         if let Some(bar) = &mut self.bar {
-            bar.join(&self.panels);
+            bar.join(&self.panels)?;
             bar.refresh(&Scene {
                 desktop: &self.desktop,
                 features: &self.features,
@@ -286,7 +286,10 @@ impl App {
             .animate(&self.compositor, &self.painter, self.ease);
         let is_switcher_moving = self.switcher.animate()?;
         let is_bar_moving = match &mut self.bar {
-            Some(bar) => bar.animate()?,
+            Some(bar) => {
+                bar.join(&self.panels)?;
+                bar.animate()?
+            }
             None => false,
         };
         if self.panels.animate()? > 0 {

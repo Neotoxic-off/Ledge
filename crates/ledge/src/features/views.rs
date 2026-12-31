@@ -13,6 +13,7 @@ use super::{
     day::{DaySources, DayView},
     discord::CallView,
     downloads::DownloadsView,
+    input_language::LanguagesView,
     look::LookView,
     mail::MailView,
     music::MusicView,
@@ -110,6 +111,7 @@ impl Features {
             }
             PanelKind::Processor => self.activity_view(Part::Processor),
             PanelKind::Memory => self.activity_view(Part::Memory),
+            PanelKind::Languages => Hosted::boxed(LanguagesView::new(Rc::clone(&self.quick))),
             PanelKind::Power => Hosted::boxed(PowerView::new(Rc::clone(&self.power))),
             PanelKind::QuickSettings => Hosted::boxed(QuickView::new(Rc::clone(&self.quick))),
             PanelKind::Sound => Hosted::boxed(SoundView::new(Rc::clone(&self.sound))),

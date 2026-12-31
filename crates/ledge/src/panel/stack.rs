@@ -37,7 +37,9 @@ pub struct Origin<'a> {
     /// The pill that opens up; `None` when the panel grows from one of its icons.
     pub pill: Option<PillKind>,
     pub bounds: Bounds,
-    /// The window of the bar: panels come out from behind it.
+    /// The whole pill, when it turns into the panel.
+    pub grown: Option<Bounds>,
+    /// The window of the bar: a panel next to it comes out from behind it.
     pub bar: WindowId,
 }
 
@@ -109,6 +111,12 @@ impl PanelStack {
 
     pub fn is_attached_to(&self, pill: PillKind) -> bool {
         self.panels.iter().any(|shown| shown.pill == Some(pill))
+    }
+
+    /// How far this pill has turned into its panel, or `None` when it is only a pill.
+    pub fn growth_of(&self, pill: PillKind) -> Option<f32> {
+        let mut own = self.panels.iter().filter(|shown| shown.pill == Some(pill));
+        own.find_map(|shown| shown.panel.growth())
     }
 
     pub fn has_open(&self) -> bool {

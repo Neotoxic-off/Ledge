@@ -61,6 +61,16 @@ impl PillKind {
         }
     }
 
+    /// These share one island when they stand side by side.
+    pub const fn joins(self, before: Self) -> bool {
+        self.is_state() && before.is_state()
+    }
+
+    /// Tells how the PC is, whatever the user does.
+    const fn is_state(self) -> bool {
+        matches!(self, Self::Tools | Self::Status | Self::Clock)
+    }
+
     /// A pill that comes for a moment: screen readers say it at once.
     pub const fn is_news(self) -> bool {
         matches!(self, Self::PhoneMessage | Self::LoginCode)

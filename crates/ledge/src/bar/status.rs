@@ -28,7 +28,6 @@ const QUIET_BELL: char = '\u{E7ED}';
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusAction {
     ClickTray(TrayKey, TrayButton),
-    NextLanguage,
 }
 
 /// A sign that opens the panel of a feature.
@@ -72,7 +71,7 @@ impl Status {
     fn entries(&self) -> Vec<Entry> {
         let language = self.language.as_ref().map(|language| {
             Entry::new(
-                PillAction::Status(StatusAction::NextLanguage),
+                PillAction::TogglePanel(PanelKind::Languages),
                 &format!("Keyboard: {}", language.name),
                 Sign::Word(language.code.clone()),
             )

@@ -14,12 +14,13 @@ use ledge_win::{
     surface::{Key, KeyPress},
 };
 
+use super::head::{HEAD, WEEK, draw_head, draw_week};
 use crate::{
     features::{
         PanelKind,
         calendar::{
-            Editor, EditorAction, Planner, RowActions, describe_next, draw_delete, draw_deleted,
-            draw_item, draw_notice, untimed_on,
+            Editor, EditorAction, Planner, RowActions, describe, describe_next, draw_delete,
+            draw_deleted, draw_item, draw_notice, understand, untimed_on,
         },
         outbox::{Outbox, Request},
         timer::Timers,
@@ -27,35 +28,40 @@ use crate::{
     hour::hour,
     panel::{KeyHint, PanelSize, Response, View},
     preferences::Preferences,
-    ui::{Gesture, Point, Rows, Scroll, Slot, TextRole, Ui},
+    ui::{Gesture, Point, Rows, Scroll, Slot, TextField, TextRole, Ui},
 };
 
-const SIZE: PanelSize = PanelSize {
-    width: 400.0,
-    height: 480.0,
-};
-const PADDING: f32 = 20.0;
-const GAP: f32 = 8.0;
-const TITLE: f32 = 36.0;
+const WIDTH: f32 = 360.0;
+/// The most it takes, and what the fields of a change need.
+const TALLEST: f32 = 480.0;
+/// Room for what a typed line means, when nothing else is listed.
+const SHORTEST_LIST: f32 = 72.0;
+const PADDING: f32 = 16.0;
+const GAP: f32 = 10.0;
 const ROW: f32 = 40.0;
 const TIME: f32 = 56.0;
-const BUTTON: f32 = 44.0;
+const FIELD: f32 = 40.0;
 const DELETE: f32 = 32.0;
 const FREE: f32 = 20.0;
 const VISIBLE_NOTICES: usize = 3;
-const KEYS: &[KeyHint] = &[KeyHint::new("Enter", "Keep the change")];
+const HINT: &str = "Add to today: lunch 13:00";
+const KEYS: &[KeyHint] = &[KeyHint::new("Enter", "Add it, or keep the change")];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DayAction {
     Toggle(ItemId),
     Edit(ItemId),
     Editor(EditorAction),
+    /// The field that adds something.
+    Entry,
     Remove(ItemId),
     /// Brings back what was just deleted.
     Restore,
     Dismiss(ItemId),
     Open(PanelKind),
 }
+
+type Listed = Vec<(ItemId, Item)>;
 
 /// What the page is made of.
 pub struct DaySources {
@@ -69,6 +75,7 @@ pub struct DayView {
     sources: DaySources,
     now: DateTime,
     list: Scroll,
+    entry: TextField,
     editor: Editor,
     /// Something was deleted here, and can come back.
     has_removed: bool,
@@ -84,6 +91,7 @@ impl DayView {
             sources,
             now,
             list: Scroll::default(),
+            entry: TextField::default(),
         }
     }
 
@@ -93,9 +101,9 @@ impl DayView {
     }
 
     /// What is still to come today, first in time first.
-    fn next(&self) -> Vec<(ItemId, Item)> {
+    fn next(&self) -> Listed {
         let agenda = self.sources.planner.agenda();
-        let mut next: Vec<(ItemId, Item)> = agenda
+        let mut next: Listed = agenda
             .on_day(self.now.date())
             .filter(|(_, item)| item.switch.is_on())
             .filter(|(_, item)| {
@@ -109,16 +117,41 @@ impl DayView {
         next
     }
 
+    /// What is still to come, then what has no time.
+    fn listed(&self) -> (Listed, Listed) {
+        if !self.has_calendar() {
+            return (Vec::new(), Vec::new());
+        }
+        let today = self.now.date();
+        let tasks = untimed_on(&self.sources.planner.agenda(), today, today);
+        (self.next(), tasks)
+    }
+
+    /// As tall as what the panel tells.
+    fn height(&self) -> f32 {
+        if self.editor.is_open() {
+            return TALLEST;
+        }
+        let planner = &self.sources.planner;
+        let notices = planner.notices().len().min(VISIBLE_NOTICES);
+        let timer = usize::from(self.sources.timers.remaining().is_some());
+        let mut height = 2.0 * PADDING + HEAD;
+        height += (0..notices + timer).map(|_| GAP + ROW).sum::<f32>();
+        if self.has_calendar() {
+            height += GAP + WEEK + GAP + FIELD;
+            if notices == 0 && describe_next(&planner.agenda(), self.now).is_some() {
+                height += GAP + FREE;
+            }
+        }
+        let (next, tasks) = self.listed();
+        let list: f32 = next.iter().chain(&tasks).map(|_| ROW).sum();
+        (height + GAP + list.max(SHORTEST_LIST)).min(TALLEST)
+    }
+
     fn draw_list(&mut self, ui: &mut Ui<'_, '_, DayAction>, area: Rect) -> Result<()> {
-        let (next, tasks) = if self.has_calendar() {
-            let today = self.now.date();
-            let tasks = untimed_on(&self.sources.planner.agenda(), today, today);
-            (self.next(), tasks)
-        } else {
-            (Vec::new(), Vec::new())
-        };
+        let (next, tasks) = self.listed();
         if next.is_empty() && tasks.is_empty() {
-            return ui.paragraph("Nothing left today. Add something in the calendar.", area);
+            return ui.note("Nothing left today", area, Align::Center);
         }
         let content = next.iter().chain(&tasks).map(|_| ROW).sum();
         ui.scrolled(area, content, &mut self.list, |ui, place| {
@@ -146,13 +179,25 @@ impl DayView {
         if self.editor.is_open() {
             Editor::height_in(width)
         } else if self.removed_title().is_some() {
-            ROW + GAP + BUTTON
+            ROW + GAP + FIELD
+        } else if self.entry.text().trim().is_empty() {
+            FIELD
         } else {
-            BUTTON
+            FREE + GAP + FIELD
         }
     }
 
-    /// The fields of what is being changed, else what was deleted and the way to the calendar.
+    fn add(&mut self) -> Response {
+        let Ok(draft) = understand(self.entry.text(), self.now, self.now.date()) else {
+            return Response::Ignored;
+        };
+        self.sources.planner.add(draft);
+        self.entry.clear();
+        Response::Redraw
+    }
+
+    /// The fields of what is being changed, else what was deleted or understood and the field that
+    /// adds something.
     fn draw_foot(&mut self, ui: &mut Ui<'_, '_, DayAction>, area: Rect) -> Result<()> {
         if self.editor.is_open() {
             return self.editor.draw(ui, area, self.now, DayAction::Editor);
@@ -160,12 +205,20 @@ impl DayView {
         if let Some(title) = self.removed_title() {
             let line = Rect::new(area.x, area.y, area.width, ROW);
             draw_deleted(ui, line, &title, DayAction::Restore)?;
+        } else if !self.entry.text().trim().is_empty() {
+            let line = Rect::new(area.x, area.y, area.width, FREE);
+            let words = match understand(self.entry.text(), self.now, self.now.date()) {
+                Ok(draft) => describe(&draft),
+                Err(error) => error.to_string(),
+            };
+            ui.note(&words, line, Align::Left)?;
         }
-        ui.main_button(Slot {
-            area: Rect::new(area.x, area.bottom() - BUTTON, area.width, BUTTON),
-            name: "Open the calendar",
-            action: DayAction::Open(PanelKind::Calendar),
-        })
+        let slot = Slot {
+            area: Rect::new(area.x, area.bottom() - FIELD, area.width, FIELD),
+            name: "Add an event, something to do, an alarm or a bill",
+            action: DayAction::Entry,
+        };
+        ui.field(slot, &mut self.entry, HINT)
     }
 }
 
@@ -177,14 +230,21 @@ impl View for DayView {
     }
 
     fn size(&self) -> PanelSize {
-        SIZE
+        PanelSize {
+            width: WIDTH,
+            height: self.height(),
+        }
     }
 
     fn draw(&mut self, ui: &mut Ui<'_, '_, DayAction>) -> Result<()> {
-        let area = SIZE.area().inset(PADDING);
+        let area = self.size().area().inset(PADDING);
         let mut rows = Rows::new(area, GAP);
-        let date = self.now.strftime("%A %-d %B").to_string();
-        ui.text(&date, rows.row(TITLE), TextRole::Title)?;
+        draw_head(ui, rows.row(HEAD), self.now)?;
+        if self.has_calendar() && !self.editor.is_open() {
+            let agenda = self.sources.planner.agenda();
+            let is_marked = |day| agenda.on_day(day).next().is_some();
+            draw_week(ui, rows.row(WEEK), self.now.date(), is_marked)?;
+        }
         let notices = self.sources.planner.notices();
         // The notices and the fields of a change need the room first.
         if self.has_calendar()
@@ -223,6 +283,13 @@ impl View for DayView {
         if let DayAction::Editor(part) = action {
             return self.editor.act(part, gesture, self.now);
         }
+        if action == DayAction::Entry {
+            return if self.entry.apply(gesture) {
+                Response::Redraw
+            } else {
+                Response::Ignored
+            };
+        }
         if gesture != Gesture::Click {
             return Response::Ignored;
         }
@@ -230,7 +297,7 @@ impl View for DayView {
         match action {
             DayAction::Toggle(id) => planner.toggle_task(id, self.now.date()),
             DayAction::Edit(id) => self.editor.open(id),
-            DayAction::Editor(_) => return Response::Ignored,
+            DayAction::Editor(_) | DayAction::Entry => return Response::Ignored,
             DayAction::Remove(id) => {
                 self.editor.forget(id);
                 planner.remove(id);
@@ -251,15 +318,20 @@ impl View for DayView {
 
     fn press_key(&mut self, press: KeyPress) -> Response {
         match press.key {
-            Key::Enter => self.editor.save(self.now),
+            Key::Enter if self.editor.is_open() => self.editor.save(self.now),
+            Key::Enter => self.add(),
             Key::Escape if self.editor.close() => Response::Redraw,
             _ => Response::Ignored,
         }
     }
 
     fn type_character(&mut self, character: char) -> Response {
-        let title = DayAction::Editor(EditorAction::Title);
-        self.act(title, Gesture::Type(character))
+        let field = if self.editor.is_open() {
+            DayAction::Editor(EditorAction::Title)
+        } else {
+            DayAction::Entry
+        };
+        self.act(field, Gesture::Type(character))
     }
 
     fn scroll(&mut self, _point: Point, steps: f32) -> Response {

@@ -1,7 +1,7 @@
 # Ledge art direction: buildable specification
 Units: dip at 100% scale. P = primary 1920x1080, V = portrait 1080x1920, used only when the primary screen is portrait: the bar is on the primary screen only. "Ink" = `#0C0D0F`.
 ## 0. Direction
-- **Islands of glass (chosen).** The bar is a row of capsules, one per subject, each with its soft shadow, 8 apart. A panel floats 10 above the button that opens it and comes out from behind the bar.
+- **Islands of glass (chosen).** The bar is a row of capsules, one per subject, each with its soft shadow, 8 apart. A pill grows into its panel, which stands on the line of the bar and covers it. Menus float 10 above what opens them. The tools, the status and the clock share one capsule when they stand side by side.
 - **One sheet (rejected).** A single wide sheet with hairlines hid where a subject ends, and covered more of the screen.
 - **Glass.** The live blurred picture of what is behind, cut to the round shape of the sheet, under a tint of the body colour at the chosen opacity (72% at least, so that text stays readable on any wallpaper), with a rim of light from white 24% at the top to 14% at the bottom. What casts the shadow is 2 pixels smaller than the sheet: no dark line shows on an edge, and a faint sheen over the top 48.
 ## 1. Principles
@@ -19,7 +19,7 @@ Units: dip at 100% scale. P = primary 1920x1080, V = portrait 1080x1920, used on
 | Meters | Each has its own graph. Memory, which fills up: ring 26 with its sign inside, percent, GB. Processor, which changes all the time: sign, percent, trace of the last 24 readings on a fading ground. Accent, `warn` from 80%, `danger` from 95% |
 | App slot | 42x44, icon 28, always drawn from a larger picture. Under the pointer icons grow like a lens: up to 1.4 times, fading out over 96 on each side |
 | Tools | Notes, calendar, your day, timer, calculator, mail, settings by default; the user picks, orders and removes them. Slots as for the status: thin signs of the Windows icon font, one family, no coloured tiles. What waits is counted in a badge |
-| Status, clock | Status slot 34, glyph 16 from the Windows icon font. Clock: time 13/600, 8, date 13/400 `text2`, 12 or 24 hours as in Windows |
+| Status, clock | Status slot 34, glyph 16 from the Windows icon font. Clock: date 13/400 `text2`, 8, time 13/600, 12 or 24 hours as in Windows; it opens the day. The language opens a menu of 260 with rows of 36 |
 | Music pill | w 220 (V 200): cover 28 r 14 at x 6, title 13/600 one line, progress 2 high on the pill floor. No dancing bars |
 | Running, focused | Running: dash 6x2 r 1 `text2`, y 34. Two or more windows: two dashes 6 with a gap of 3. Focused: dash 18x2 `accent`, y 34, plus slot fill `s2`. Width moves 6 to 18 with spring Quick |
 | Attention, badge | Attention: dash 18x2 `warn` + fill `warn` at 16%, two pulses of 600 ms then steady. Never endless. Badge: h 16, min w 16, r 8, `accent` fill, Ink 11/700, "99+" cap, 2 px ring in bar colour, overlaps icon top right by 6 |
@@ -95,7 +95,7 @@ Ledger state colours: danger `#C9302C`, ok = light Moss, warn = light Amber. The
 | Close, both modes | 700 | 52.9 (critical) | about 10% of the height left at 150 ms |
 | Quick (press, marker, toggle, reordered neighbours) | 900 | 54 | 90% at 114 ms |
 - **Changes in a panel.** Nothing jumps: switches and tiles slide from one state to the other, a list slides to where the wheel sends it, the light of the pointer glides from one control to the next and fades when it leaves. All on the quick spring, for every panel (`ui/motions.rs`).
-- **Opening.** The panel grows from 0.92 to 1 around the top of its pill and fades in, both on one spring.
+- **Opening.** The pill itself becomes the panel: its sheet, corners and rim go from one to the other on one spring. The content of the pill leaves in the first quarter, that of the panel comes from 0.45 on, 28 lower than its place. A menu, or a panel narrower than its pill, grows from 0.92 to 1 and fades in.
 - **Hiding.** The bar slides out of the screen 2.5 s after its last use and slides back when the pointer touches the edge. It stays while a panel is open. Without the setting it keeps a strip of the screen for itself.
 - **Pointer.** The light of the pointer has the shape of the control: a circle for an icon, a capsule for a button and a slider, the radius of the row for a row.
 - **Content.** Drawn once at final size; it moves with its sheet, so no empty slab.
@@ -117,7 +117,8 @@ All: title 20/600 top left where listed, optional Back 32 at its left, no logo, 
 | Clock, timer, alarm | 400x440 | Three text tabs; figure 56; timer: figure is editable in place, presets 1 5 10 25; remaining = ring of 212 that empties around the figure; alarm rows 56 + toggle. MA: Start or Pause |
 | Calculator | 322x412 | Figure 32 right, expression 14 over it (104 high); keys 4x5 of 68x48, gap 6; digits `s2`, operators `s1`, equals accent. History by scrolling the display. MA: = |
 | Music | 420x276, 420x640 with lyrics | Cover 132 r 8 left, title 20/600 two lines, artist 14; seek row 32 with both times; controls 44 / 56 / 44; output device line. Cover colour is not used on the panel. MA: Play/Pause. Lyrics 20/30, current line `text1`, others `text3` |
-| Processor, memory | 380x526 | Name 20 left, percent 32 right. Card 84 with the last 24 readings. Detail line. Six rows of 44: icon 26, name, value, end 32; the ground of a row is as long as its part of the busiest one. Ending asks in the row, with Keep where the first click was; a program of Windows has no end button. Button: Open Task Manager. Read each second, only while open |
+| Your day | 360 x content, 480 at most | Greeting 12, date 14/600, time 32 right. Card 68 with the week, today on an accent circle, a dot under a day that holds something; it opens the calendar. Notices, timer, what is left today, then a field that adds a line and says what it understood |
+| Processor, memory | 340x396 | Name 14/600 left, time since the start or GB right, sign of the Task Manager. Card 72: ring 44 and percent 20 for the memory; percent 20, processes and the last 24 readings for the processor. Six rows of 38: icon 24 (or the first letter on a tile), name, value `text2`; the end sign shows under the pointer. Ending asks in the row, and a double click does not answer. A program of Windows cannot be ended. Read each second, only while open |
 | Downloads | 400x var | Row 72: name (middle ellipsis), "414 MB of 1.2 GB, 17 s left"; ring 40 around the icon; pause and cancel 32 right. Finished: Open folder. MA: Pause all |
 | Sound | 400x var | Output list (radio rows 44), master slider 56, app rows 56: icon 24, slider, mute; input list with a live level line 4. MA: none |
 | Discord call | 360x var | Time 32, members rows 44: speaking = 3 px `ok` bar left + "speaking"; mic, deafen 44 with state words; volume per member on hover or focus. MA: Hang up, `danger` with Ink text |

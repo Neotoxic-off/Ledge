@@ -44,6 +44,7 @@ choices! {
         AltTab => "Alt+Tab",
         AppMenu => "App menu",
         PillMenu => "Pill menu",
+        Languages => "Keyboard languages",
     }
 }
 

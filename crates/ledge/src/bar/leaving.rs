@@ -66,7 +66,10 @@ impl Bar {
         };
         self.dock.surface().set_pose(pose)?;
         for pill in &self.pills {
-            pill.surface().set_pose(pose)?;
+            pill.surface().set_pose(Pose {
+                opacity: pill.opacity(),
+                ..pose
+            })?;
         }
         if self.retreat.is_gone(now) {
             self.show_pills(now);
@@ -80,7 +83,9 @@ impl Bar {
         // First, so that it stays under them.
         self.dock.surface().set_visible(!self.is_aside && !is_gone);
         for pill in self.pills.iter().filter(|pill| pill.has_content()) {
-            pill.surface().set_visible(!self.is_aside && !is_gone);
+            let is_there = pill.opacity() > 0.0;
+            pill.surface()
+                .set_visible(!self.is_aside && !is_gone && is_there);
         }
         self.brink.set_visible(!self.is_aside && is_gone);
         if is_gone {

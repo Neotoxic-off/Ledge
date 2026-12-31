@@ -15,6 +15,7 @@ use ledge_core::{
 };
 use ledge_win::{
     Result,
+    appbar::Edge,
     automation::Assist,
     ease_of_access::{EaseOfAccess, TextScale},
     monitors::Monitor,
@@ -23,6 +24,7 @@ use ledge_win::{
 };
 
 use crate::{
+    bar::to_pixels,
     features::PanelKind,
     ui::{Place, Point, Theme},
 };
@@ -67,15 +69,50 @@ impl Appearance {
     }
 }
 
+/// What a panel comes out of.
+struct Source {
+    monitor: Monitor,
+    edge: Edge,
+    bounds: Bounds,
+    grown: Option<Bounds>,
+    bar: WindowId,
+}
+
+impl From<&Origin<'_>> for Source {
+    fn from(origin: &Origin<'_>) -> Self {
+        Self {
+            monitor: origin.monitor.clone(),
+            edge: origin.edge,
+            bounds: origin.bounds,
+            grown: origin.grown,
+            bar: origin.bar,
+        }
+    }
+}
+
+impl Source {
+    fn placement(&self, size: PanelSize, text_scale: TextScale) -> (Placement, f32) {
+        let screen = enlarged((self.bounds, self.edge), &self.monitor, size, text_scale);
+        let growing = self
+            .grown
+            .filter(|pill| pill.width <= to_pixels(size.width, screen.scale));
+        let placement = match growing {
+            Some(pill) => Placement::over(pill, self.edge, &screen, size),
+            None => Placement::beside(self.bounds, self.edge, &screen, size),
+        };
+        (placement, screen.scale)
+    }
+}
+
 pub struct Panel {
     body: Surface,
     placement: Placement,
     theme: Theme,
     text_scale: TextScale,
     progress: Spring,
-    monitor: Monitor,
-    pill: Bounds,
-    bar: WindowId,
+    /// The progress that was last drawn.
+    drawn: Option<f64>,
+    origin: Source,
     view: Box<dyn Host>,
     backdrop: Option<Rc<Backdrop>>,
     is_stale: bool,
@@ -92,22 +129,19 @@ impl Panel {
         appearance: Appearance,
         backdrop: Option<Rc<Backdrop>>,
     ) -> Result<Self> {
-        let (monitor, pill) = (origin.monitor, origin.bounds);
-        let place = (pill, origin.edge);
-        let screen = enlarged(place, monitor, view.size(), appearance.text_scale);
-        let placement = Placement::beside(pill, origin.edge, &screen, view.size());
+        let origin = Source::from(origin);
+        let (placement, scale) = origin.placement(view.size(), appearance.text_scale);
         let now = Instant::now();
         let mut progress = Spring::new(CLOSED, appearance.motion, now).with_travel(TRAVEL);
         progress.retarget_for(Purpose::Open, OPEN, now);
         let mut panel = Self {
-            body: compositor.surface(view.name(), placement.body, screen.scale)?,
+            body: compositor.surface(view.name(), placement.body, scale)?,
             placement,
             theme: appearance.theme,
             text_scale: appearance.text_scale,
             progress,
-            monitor: monitor.clone(),
-            pill,
-            bar: origin.bar,
+            drawn: None,
+            origin,
             view,
             backdrop,
             is_stale: true,
@@ -116,7 +150,7 @@ impl Panel {
         panel.view.set_motion(appearance.motion);
         // Screen readers ignore what a hidden window says. Nothing shows before the next commit.
         panel.body.set_visible(true);
-        panel.go_behind_bar();
+        panel.settle_order();
         panel.animate(now)?;
         Ok(panel)
     }
@@ -132,13 +166,17 @@ impl Panel {
     /// Takes the keyboard. Windows may refuse; the panel still works with the mouse.
     pub fn take_focus(&self) -> bool {
         let has_focus = self.body.focus();
-        self.go_behind_bar();
+        self.settle_order();
         has_focus
     }
 
     /// The margin of the panel must not take the clicks meant for the bar.
-    fn go_behind_bar(&self) {
-        if let Err(error) = self.body.go_behind(self.bar) {
+    fn settle_order(&self) {
+        self.body.let_through(&self.placement.holes());
+        if self.placement.covers_pill() {
+            return;
+        }
+        if let Err(error) = self.body.go_behind(self.origin.bar) {
             // The bar may have been opened again meanwhile.
             eprintln!("ledge: a panel stays in front of the bar: {error}");
         }
@@ -162,6 +200,13 @@ impl Panel {
 
     pub fn is_opening(&self) -> bool {
         self.progress.target() > CLOSED
+    }
+
+    /// How far the pill has turned into this panel, or `None` when the panel is next to it.
+    pub fn growth(&self) -> Option<f32> {
+        self.placement
+            .covers_pill()
+            .then(|| to_single(self.progress.sample(Instant::now()).position).max(0.0))
     }
 
     /// Closed, with nothing left to show: the panel can be dropped.
@@ -220,28 +265,28 @@ impl Panel {
     pub fn animate(&mut self, now: Instant) -> Result<()> {
         // Asked first, so that the last step of a move is drawn too.
         let is_moving = self.view.is_moving();
-        if self.is_stale || is_moving || self.was_moving {
+        let progress = self.progress.sample(now).position;
+        let has_grown = self.placement.covers_pill() && self.drawn != Some(progress);
+        if self.is_stale || is_moving || self.was_moving || has_grown {
             self.fit()?;
-            self.draw_body()?;
+            self.draw_body(progress)?;
+            self.drawn = Some(progress);
             self.is_stale = false;
             self.was_moving = is_moving;
         }
-        let progress = self.progress.sample(now).position;
         self.body.set_pose(self.placement.pose(progress))
     }
 
     /// Follows a view that became taller or shorter, and the size of the texts.
     // shortcut: the size changes at once, extend with the calm spring when a panel has pages.
     fn fit(&mut self) -> Result<()> {
-        let (edge, size) = (self.placement.edge, self.view.size());
-        let screen = enlarged((self.pill, edge), &self.monitor, size, self.text_scale);
-        let placement = Placement::beside(self.pill, edge, &screen, size);
+        let (placement, scale) = self.origin.placement(self.view.size(), self.text_scale);
         if placement == self.placement {
             return Ok(());
         }
         self.placement = placement;
-        self.body.place(placement.body, screen.scale)?;
-        self.go_behind_bar();
+        self.body.place(placement.body, scale)?;
+        self.settle_order();
         Ok(())
     }
 
@@ -278,17 +323,21 @@ impl Panel {
         }
     }
 
-    fn draw_body(&mut self) -> Result<()> {
+    fn draw_body(&mut self, progress: f64) -> Result<()> {
         let (view, theme) = (&mut self.view, self.theme);
-        let area = self.placement.area();
-        let radius = theme.body_radius;
+        let shape = self.placement.shape(progress, theme.body_radius);
+        let (area, radius) = (shape.area, shape.radius);
         let backdrop = self.backdrop.as_deref();
         self.body.draw(|canvas| {
             if let Some(backdrop) = backdrop {
                 backdrop.draw(canvas, area)?;
             }
             theme.draw_ground(canvas, area, radius)?;
-            canvas.shifted(MARGIN, MARGIN, |canvas| view.draw(canvas, theme))
+            canvas.faded(shape.opacity, |canvas| {
+                canvas.shifted(MARGIN, MARGIN + shape.sink, |canvas| {
+                    view.draw(canvas, theme)
+                })
+            })
         })?;
         self.body.set_clip(area, radius)?;
         self.body.set_glass(theme.glass(area), radius)?;

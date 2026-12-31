@@ -1,6 +1,10 @@
 //! Turns window messages into typed input events.
 
-use std::{cell::Cell, ops::RangeInclusive};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    ops::RangeInclusive,
+};
 
 use windows::{
     Win32::{
@@ -13,10 +17,10 @@ use windows::{
             },
             Shell::ABN_POSCHANGED,
             WindowsAndMessaging::{
-                DefWindowProcW, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, RegisterClassW, WM_CHAR,
-                WM_DISPLAYCHANGE, WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN,
-                WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-                WM_RBUTTONUP, WM_SETFOCUS, WM_SYSKEYDOWN, WNDCLASSW,
+                DefWindowProcW, HTTRANSPARENT, IDC_ARROW, LoadCursorW, MA_NOACTIVATE,
+                RegisterClassW, WM_CHAR, WM_DISPLAYCHANGE, WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS,
+                WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
+                WM_MOUSEWHEEL, WM_NCHITTEST, WM_RBUTTONUP, WM_SETFOCUS, WM_SYSKEYDOWN, WNDCLASSW,
             },
         },
     },
@@ -28,7 +32,7 @@ use crate::{
     Result,
     appbar::WM_RESERVATION,
     automation::{self, Assist, WM_ASSIST},
-    canvas::to_f32,
+    canvas::{Rect, to_f32},
     shell,
 };
 
@@ -41,6 +45,8 @@ const HIGH_HALVES: RangeInclusive<u16> = 0xD800..=0xDBFF;
 
 thread_local! {
     static HALF: Cell<Option<u16>> = const { Cell::new(None) };
+    /// The parts of each window that belong to the windows under it.
+    static HOLES: RefCell<HashMap<isize, Vec<Rect>>> = RefCell::default();
 }
 
 /// Identifies a surface in the events it sends.
@@ -108,6 +114,33 @@ pub(super) fn register_class() -> Result<()> {
     Ok(())
 }
 
+/// Gives these parts of the window, in real pixels, to the windows of the bar under it.
+pub(super) fn let_through(window: HWND, holes: Vec<Rect>) {
+    HOLES.with_borrow_mut(|all| {
+        if holes.is_empty() {
+            all.remove(&(window.0 as isize));
+        } else {
+            all.insert(window.0 as isize, holes);
+        }
+    });
+}
+
+/// The position is on the screen, as Windows gives it when it looks for the window under the pointer.
+fn is_hole(window: HWND, lparam: LPARAM) -> bool {
+    let mut position = POINT {
+        x: low_word(lparam.0),
+        y: high_word(lparam.0),
+    };
+    // SAFETY: `position` outlives the call, which only writes to it.
+    let _converted =
+        unsafe { windows::Win32::Graphics::Gdi::ScreenToClient(window, &raw mut position) };
+    let (x, y) = (to_f32(position.x), to_f32(position.y));
+    HOLES.with_borrow(|all| {
+        all.get(&(window.0 as isize))
+            .is_some_and(|holes| holes.iter().any(|hole| hole.contains(x, y)))
+    })
+}
+
 extern "system" fn window_procedure(
     window: HWND,
     message: u32,
@@ -117,6 +150,9 @@ extern "system" fn window_procedure(
     if message == WM_MOUSEACTIVATE {
         // Clicking the bar must not take the focus from the user's application.
         return LRESULT(isize::try_from(MA_NOACTIVATE).unwrap_or(0));
+    }
+    if message == WM_NCHITTEST && is_hole(window, lparam) {
+        return LRESULT(isize::try_from(HTTRANSPARENT).unwrap_or(-1));
     }
     if message == WM_GETOBJECT
         && let Some(answer) = automation::answer(window, wparam, lparam)

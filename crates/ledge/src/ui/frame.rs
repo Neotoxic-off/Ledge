@@ -173,6 +173,13 @@ impl<'frame, 'painter, A> Ui<'frame, 'painter, A> {
         Ok(())
     }
 
+    /// The pointer is in this area, or the keyboard on the next control: what it can do may show.
+    pub fn is_looked_at(&self, area: Rect) -> bool {
+        let has_focus = self.attention.focus == Some(self.controls.len());
+        let is_in = |point: Point| point.is_in(area);
+        self.attention.pointer.is_some_and(is_in) || (has_focus && self.attention.shows_focus)
+    }
+
     /// An area that the caller has already drawn, or draws right after.
     pub fn region(&mut self, slot: Slot<'_, A>) {
         self.record(slot, Role::Button);

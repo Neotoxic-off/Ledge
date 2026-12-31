@@ -131,7 +131,7 @@ fn points_of(history: &[Percent], area: Rect) -> Vec<(f32, f32)> {
     points
 }
 
-fn color_of(load: Percent, theme: Theme) -> Color {
+pub fn color_of(load: Percent, theme: Theme) -> Color {
     match load.get() {
         FULL.. => theme.danger,
         BUSY..FULL => theme.warn,

@@ -10,9 +10,9 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BUFFER_PRECISION_8BPC_UNORM,
     D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED, D2D1_COLOR_SPACE_SRGB,
     D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_EXTEND_MODE_CLAMP,
-    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
-    D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, ID2D1DeviceContext,
-    ID2D1LinearGradientBrush, ID2D1SolidColorBrush,
+    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_LAYER_PARAMETERS1,
+    D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+    ID2D1DeviceContext, ID2D1LinearGradientBrush, ID2D1SolidColorBrush,
 };
 use windows_numerics::{Matrix3x2, Vector2};
 
@@ -24,6 +24,9 @@ use super::{
     text_map::TextMap,
 };
 use crate::{Result, apps::Icon};
+
+/// Farther than any drawing goes.
+const FAR: f32 = 100_000.0;
 
 /// One drawing pass. Coordinates are device-independent pixels.
 pub struct Canvas<'painter> {
@@ -325,6 +328,26 @@ impl<'painter> Canvas<'painter> {
         let result = draw(self);
         // SAFETY: `previous` outlives the call.
         unsafe { self.context.SetTransform(&raw const previous) };
+        result
+    }
+
+    /// Draws as one picture that lets what is under it show: 0 is invisible, 1 solid.
+    pub fn faded<T>(&self, opacity: f32, draw: impl FnOnce(&Self) -> T) -> T {
+        if opacity >= 1.0 {
+            return draw(self);
+        }
+        let layer = D2D1_LAYER_PARAMETERS1 {
+            contentBounds: Rect::new(-FAR, -FAR, 2.0 * FAR, 2.0 * FAR).to_d2d(),
+            maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+            maskTransform: Matrix3x2::identity(),
+            opacity: opacity.max(0.0),
+            ..Default::default()
+        };
+        // SAFETY: `layer` outlives the call and holds no mask; the matching pop is just below.
+        unsafe { self.context.PushLayer(&raw const layer, None) };
+        let result = draw(self);
+        // SAFETY: matches the push above.
+        unsafe { self.context.PopLayer() };
         result
     }
 

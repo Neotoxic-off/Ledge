@@ -26,7 +26,7 @@ use ledge_win::shell::Waker;
 
 use super::document::Document;
 pub use editor::{Editor, EditorAction};
-pub use entry::{Draft, describe_repeat, understand};
+pub use entry::{Draft, describe, describe_repeat, understand};
 pub use free::describe_next;
 pub use rows::{RowActions, draw_delete, draw_deleted, draw_item, draw_notice};
 pub use tasks::untimed_on;

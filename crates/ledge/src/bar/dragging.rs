@@ -144,7 +144,7 @@ impl Bar {
             .map(|&index| self.pills[index].width())
             .collect();
         let to = settle(&widths, from, (centre, slack), |widths| {
-            row(widths, &self.monitor, self.edge)
+            row(widths, &[], &self.monitor, self.edge)
         });
         let moved = self.pills.remove(shown[from]);
         self.pills.insert(shown[to], moved);

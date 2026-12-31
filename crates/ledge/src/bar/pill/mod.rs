@@ -12,7 +12,7 @@ use ledge_win::{
     automation::{Assist, Audience, Frame, NodeId},
     canvas::{Canvas, Heard, Rect},
     monitors::Monitor,
-    surface::{Bounds, Button, Compositor, Input, Surface, SurfaceId},
+    surface::{Bounds, Button, Compositor, Input, Pose, Surface, SurfaceId},
     tray::TrayButton,
 };
 
@@ -33,6 +33,8 @@ pub use touch::Feel;
 use touch::Touch;
 use travel::Travel;
 
+/// A pill that turns into a panel has lost its content after a quarter of the way.
+const FADE: f32 = 4.0;
 /// Same centre as the corners of the bar.
 const RADIUS: f32 = layout::RADIUS - SLOT_INSET;
 const LIGHT_ALPHA: f32 = 0.14;
@@ -50,6 +52,8 @@ pub struct Pill {
     width: f32,
     /// Its panel is open.
     has_panel: bool,
+    /// How far it has turned into its panel: 0 is a pill, 1 the panel.
+    growth: Option<f32>,
     touch: Touch,
     hops: Hops,
     capsule: Capsule,
@@ -78,6 +82,7 @@ impl Pill {
             focus: None,
             width: 0.0,
             has_panel: false,
+            growth: None,
             touch: Touch::new(Instant::now()),
             hops: Hops::default(),
             capsule: Capsule::default(),
@@ -144,6 +149,38 @@ impl Pill {
         self.has_panel = has_panel;
     }
 
+    /// Its panel took its place.
+    pub const fn is_grown(&self) -> bool {
+        self.growth.is_some()
+    }
+
+    /// Its content leaves long before the panel is open.
+    pub fn opacity(&self) -> f32 {
+        let growth = self.growth.unwrap_or(0.0);
+        FADE.mul_add(-growth, 1.0).clamp(0.0, 1.0)
+    }
+
+    /// Follows the panel that this pill turns into.
+    pub fn grow(&mut self, growth: Option<f32>) -> Result<()> {
+        if self.growth == growth {
+            return Ok(());
+        }
+        let was_there = self.growth.is_some() && self.opacity() > 0.0;
+        self.growth = growth;
+        let is_there = self.opacity() > 0.0;
+        if is_there && !was_there {
+            // Its content fades in front of the panel.
+            self.surface.raise()?;
+        }
+        self.surface.set_visible(self.is_visible && is_there);
+        self.surface.set_pose(Pose {
+            scale: 1.0,
+            anchor: (0.0, 0.0),
+            opacity: self.opacity(),
+            shift: 0.0,
+        })
+    }
+
     /// The icon of this app hops until a window of the app is there.
     pub fn start_hopping(&mut self, app: AppKey) {
         self.hops.start(app, Instant::now());
@@ -205,12 +242,17 @@ impl Pill {
         let current = self.surface.bounds();
         let left = self.next_left(place, scale, (motion, now));
         if current != (Bounds { x: left, ..place }) {
-            self.surface.place(Bounds { x: left, ..place }, scale)?;
+            let place = Bounds { x: left, ..place };
+            if (current.y, current.height) == (place.y, place.height) {
+                self.surface.place_in_order(place, scale)?;
+            } else {
+                self.surface.place(place, scale)?;
+            }
             self.is_stale |= (current.width, current.height) != (place.width, place.height);
         }
         if self.is_stale {
             let heard = self.draw()?;
-            self.surface.set_visible(true);
+            self.surface.set_visible(self.opacity() > 0.0);
             // Screen readers ignore what a hidden window says.
             if let Some(heard) = heard {
                 self.publish(heard);

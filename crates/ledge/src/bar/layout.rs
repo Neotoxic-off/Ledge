@@ -17,8 +17,9 @@ pub fn width_of_row(widths: &[f32]) -> f32 {
     widths.iter().map(|width| width + PILL_GAP).sum::<f32>() + PILL_GAP
 }
 
-/// Centres pills of these widths on the screen and returns their places in real pixels.
-pub fn row(widths: &[f32], monitor: &Monitor, edge: Edge) -> Vec<Bounds> {
+/// Centres pills of these widths on the screen and returns their places in real pixels. A joined
+/// pill touches the one before it.
+pub fn row(widths: &[f32], joined: &[bool], monitor: &Monitor, edge: Edge) -> Vec<Bounds> {
     let scale = monitor.scale;
     let height = to_pixels(BAR_HEIGHT, scale);
     let gap = to_pixels(PILL_GAP, scale);
@@ -27,7 +28,11 @@ pub fn row(widths: &[f32], monitor: &Monitor, edge: Edge) -> Vec<Bounds> {
         .iter()
         .map(|&width| to_pixels(width, scale))
         .collect();
-    let gaps = gap * u32::try_from(widths.len().saturating_sub(1)).unwrap_or(0);
+    let gap_before = |index: usize| {
+        let is_joined = joined.get(index).is_some_and(|&is_joined| is_joined);
+        if index == 0 || is_joined { 0 } else { gap }
+    };
+    let gaps: u32 = (0..widths.len()).map(gap_before).sum();
     let total = widths.iter().sum::<u32>() + gaps;
     let screen = monitor.bounds;
     let top = match edge {
@@ -37,14 +42,16 @@ pub fn row(widths: &[f32], monitor: &Monitor, edge: Edge) -> Vec<Bounds> {
     let mut left = screen.width.saturating_sub(total) / 2;
     widths
         .into_iter()
-        .map(|width| {
+        .enumerate()
+        .map(|(index, width)| {
+            left += gap_before(index);
             let place = Bounds {
                 x: screen.x.saturating_add_unsigned(left),
                 y: screen.y.saturating_add_unsigned(top),
                 width,
                 height,
             };
-            left += width + gap;
+            left += width;
             place
         })
         .collect()
@@ -106,10 +113,27 @@ mod tests {
 
     #[test]
     fn row_is_centred_and_keeps_the_gaps() {
-        let places = row(&[100.0, 200.0], &portrait_screen(), Edge::Bottom);
+        let places = row(&[100.0, 200.0], &[], &portrait_screen(), Edge::Bottom);
         let left: Vec<i32> = places.iter().map(|place| place.x).collect();
         assert_eq!(left, [-1080 + 386, -1080 + 386 + 108]);
         assert!(places.iter().all(|place| place.y == -418 + 1920 - 52));
+    }
+
+    #[test]
+    fn a_joined_pill_touches_the_one_before_it() {
+        let widths = [100.0, 200.0, 60.0];
+        let places = row(
+            &widths,
+            &[false, true, false],
+            &portrait_screen(),
+            Edge::Bottom,
+        );
+        let ends: Vec<i32> = places
+            .iter()
+            .map(|place| place.x.saturating_add_unsigned(place.width))
+            .collect();
+        assert_eq!(places[1].x, ends[0]);
+        assert_eq!(places[2].x, ends[1] + 8);
     }
 
     #[test]
@@ -128,7 +152,7 @@ mod tests {
 
     #[test]
     fn row_wider_than_the_screen_starts_at_its_left_edge() {
-        let places = row(&[4000.0], &portrait_screen(), Edge::Top);
+        let places = row(&[4000.0], &[], &portrait_screen(), Edge::Top);
         assert_eq!((places[0].x, places[0].y), (-1080, -410));
     }
 }

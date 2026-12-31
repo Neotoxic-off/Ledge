@@ -6,8 +6,8 @@ use ledge_core::{settings::Feature, switch::Switch};
 use ledge_win::Result;
 
 use super::{
-    Features, PanelKind, TrayItem, input_language, mail::MAIL_ICON, phone::PHONE_ICON,
-    sound::Channel, tools::is_available, updates::UPDATE_ICON,
+    Features, PanelKind, TrayItem, mail::MAIL_ICON, phone::PHONE_ICON, sound::Channel,
+    tools::is_available, updates::UPDATE_ICON,
 };
 use crate::bar::{LivePill, Meter, PanelSign, PillKind, Status, StatusAction, ToolSign};
 
@@ -19,6 +19,15 @@ impl Features {
     /// Whether the bar offers Start.
     pub fn launcher(&self) -> Switch {
         self.preferences.get().feature(Feature::Search)
+    }
+
+    /// The panel behind the clock: the day, or the calendar without it.
+    pub fn clock_panel(&self) -> PanelKind {
+        if is_available(PanelKind::YourDay, &self.preferences.get()) {
+            PanelKind::YourDay
+        } else {
+            PanelKind::Calendar
+        }
     }
 
     /// What the status pill shows.
@@ -35,7 +44,6 @@ impl Features {
     pub fn use_status(&self, action: StatusAction) -> Result<()> {
         match action {
             StatusAction::ClickTray(key, button) => self.tray.click(key, button),
-            StatusAction::NextLanguage => input_language::use_next(),
         }
     }
 

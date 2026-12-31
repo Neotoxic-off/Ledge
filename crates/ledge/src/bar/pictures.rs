@@ -101,7 +101,11 @@ fn pictures_of_the_bar() -> Outcome {
         ("bar-3-timer", timer(), 112.0),
         ("bar-5-tools", tools(), 318.0),
         ("bar-6-status", status(), 80.0),
-        ("bar-7-clock", Content::clock(now), 118.0),
+        (
+            "bar-7-clock",
+            Content::clock(now, PanelKind::YourDay),
+            118.0,
+        ),
     ];
     for (name, content, width) in pills {
         picture(name, width, &content)?;

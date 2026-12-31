@@ -21,6 +21,8 @@ pub struct Program {
     pub memory: u64,
     /// False for a part of Windows, and for Ledge.
     pub can_end: bool,
+    /// Without one, Windows shows the same empty window for every program.
+    pub has_icon: bool,
 }
 
 impl Program {
@@ -64,6 +66,7 @@ pub fn group(processes: &[ProcessUse], earlier: &Times, elapsed: u64) -> Vec<Pro
             share: 0,
             memory: 0,
             can_end: false,
+            has_icon: false,
         });
         program.processes += 1;
         program.memory = program.memory.saturating_add(process.memory);

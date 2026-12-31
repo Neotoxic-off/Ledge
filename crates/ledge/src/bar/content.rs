@@ -41,6 +41,8 @@ pub enum Content {
     /// A login code: a click copies it.
     Code(LivePill),
     Clock {
+        /// What a click opens.
+        panel: PanelKind,
         time: String,
         date: String,
     },
@@ -69,8 +71,9 @@ pub enum PillAction {
 }
 
 impl Content {
-    pub fn clock(now: DateTime) -> Self {
+    pub fn clock(now: DateTime, panel: PanelKind) -> Self {
         Self::Clock {
+            panel,
             time: hour(now.time()),
             date: now.strftime("%a %-d").to_string(),
         }
@@ -85,7 +88,7 @@ impl Content {
             Self::Status(status) => status.width(surface),
             Self::Live(live) | Self::Code(live) => Ok(live.width),
             Self::Meter(meter) => Ok(meter.width()),
-            Self::Clock { time, date } => {
+            Self::Clock { time, date, .. } => {
                 let measure = |text: &str, role: TextRole| {
                     surface.measure(text, &role.style(Color::WHITE, Align::Left), f32::MAX)
                 };
@@ -112,18 +115,18 @@ impl Content {
             Self::Live(live) => live.draw(ui, &live.name(), PillAction::TogglePanel(live.panel)),
             // Without its title, which holds the code: other programs can read a name.
             Self::Code(code) => code.draw(ui, code.subject, PillAction::CopyCode),
-            Self::Clock { time, date } => {
+            Self::Clock { panel, time, date } => {
                 ui.region(Slot {
                     area: Rect::new(0.0, 0.0, width, BAR_HEIGHT).inset(SLOT_INSET),
-                    name: "Calendar",
-                    action: PillAction::TogglePanel(PanelKind::Calendar),
+                    name: panel.label(),
+                    action: PillAction::TogglePanel(*panel),
                 });
                 let (canvas, theme) = (ui.canvas, ui.theme);
                 let line = Rect::new(TEXT_PADDING, 0.0, width - 2.0 * TEXT_PADDING, BAR_HEIGHT);
-                let time_style = TextRole::Strong.style(theme.text, Align::Left);
-                canvas.text(time, line, &time_style)?;
-                let date_style = TextRole::Label.style(theme.muted, Align::Right);
-                canvas.text(date, line, &date_style)
+                let date_style = TextRole::Label.style(theme.muted, Align::Left);
+                canvas.text(date, line, &date_style)?;
+                let time_style = TextRole::Strong.style(theme.text, Align::Right);
+                canvas.text(time, line, &time_style)
             }
         }
     }
@@ -136,7 +139,7 @@ mod tests {
     #[test]
     fn clock_shows_hours_minutes_and_day() {
         let now = jiff::civil::date(2026, 12, 31).at(9, 5, 0, 0);
-        let Content::Clock { time, date } = Content::clock(now) else {
+        let Content::Clock { time, date, .. } = Content::clock(now, PanelKind::YourDay) else {
             unreachable!("clock always builds a clock");
         };
         assert_eq!((time.as_str(), date.as_str()), ("09:05", "Thu 31"));

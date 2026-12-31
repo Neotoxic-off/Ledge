@@ -1,14 +1,23 @@
 //! How busy the PC is.
 
+use std::time::Duration;
+
 use windows::Win32::{
     Foundation::FILETIME,
     System::{
-        SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
+        SystemInformation::{GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX},
         Threading::GetSystemTimes,
     },
 };
 
 use crate::Result;
+
+/// The time since Windows started.
+#[must_use]
+pub fn uptime() -> Duration {
+    // SAFETY: takes no argument and only reads.
+    Duration::from_millis(unsafe { GetTickCount64() })
+}
 
 /// The time that all processors spent since the PC started, in units of 100 nanoseconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

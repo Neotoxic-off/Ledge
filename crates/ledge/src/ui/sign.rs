@@ -26,6 +26,7 @@ pub const fn sign_of(panel: Panel) -> char {
         Panel::Processor => '\u{E950}',
         Panel::Memory => '\u{EEA0}',
         Panel::Look => '\u{E790}',
+        Panel::Languages => '\u{E765}',
         _ => '\u{E713}',
     }
 }

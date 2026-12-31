@@ -1,12 +1,30 @@
 //! The language the keyboard types in, shown only when there is a choice.
 
-use std::cell::Cell;
+use std::{cell::Cell, rc::Rc};
 
 use ledge_win::{
     Result,
+    canvas::{Align, Rect},
     language::{self, InputLanguage},
-    windows_list,
+    windows_list::{self, WindowId},
 };
+
+use super::quick::{Command, Quick};
+use crate::{
+    panel::{PanelSize, Response, View},
+    ui::{Gesture, Rows, Slot, TextRole, Ui},
+};
+
+const WIDTH: f32 = 260.0;
+const PADDING: f32 = 8.0;
+const ROW: f32 = 36.0;
+const GLYPH: f32 = 36.0;
+const CODE: f32 = 48.0;
+const SEPARATION: f32 = 9.0;
+const CHECK: char = '\u{E73E}';
+const GEAR: char = '\u{E713}';
+const SETTINGS: &str = "Language settings";
+const SETTINGS_PAGE: &str = "ms-settings:regionlanguage";
 
 /// Whether there is a choice, counted again now and then: the bar asks at every drawing.
 #[derive(Default)]
@@ -25,33 +43,100 @@ impl InputLanguages {
     }
 }
 
-/// Changes the language of the window in use.
-pub fn use_next() -> Result<()> {
-    let installed = language::installed();
-    let (Some(current), Some(window)) = (language::current(), windows_list::foreground()) else {
-        return Ok(());
-    };
-    match next(&installed, &current) {
-        Some(following) => language::switch(window, following),
-        None => Ok(()),
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LanguageAction {
+    /// The place of the language in the list.
+    Use(usize),
+    OpenSettings,
+}
+
+/// The languages to choose from.
+pub struct LanguagesView {
+    installed: Vec<InputLanguage>,
+    current: Option<InputLanguage>,
+    /// The window that had the keyboard before this menu.
+    window: Option<WindowId>,
+    quick: Rc<Quick>,
+}
+
+impl LanguagesView {
+    pub fn new(quick: Rc<Quick>) -> Self {
+        Self {
+            installed: language::installed(),
+            current: language::current(),
+            window: windows_list::foreground(),
+            quick,
+        }
+    }
+
+    fn use_language(&self, index: usize) {
+        let (Some(window), Some(chosen)) = (self.window, self.installed.get(index)) else {
+            return;
+        };
+        if let Err(error) = language::switch(window, chosen) {
+            eprintln!("ledge: cannot change the language of the keyboard: {error}");
+        }
     }
 }
 
-/// The one after the last is the first.
-fn next<'a, T: PartialEq>(all: &'a [T], current: &T) -> Option<&'a T> {
-    let place = all.iter().position(|one| one == current);
-    all.iter().cycle().nth(place.map_or(0, |index| index + 1))
-}
+impl View for LanguagesView {
+    type Action = LanguageAction;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+    fn name(&self) -> &'static str {
+        "Ledge keyboard languages"
+    }
 
-    #[test]
-    fn next_goes_around() {
-        assert_eq!(next(&['a', 'b'], &'a'), Some(&'b'));
-        assert_eq!(next(&['a', 'b'], &'b'), Some(&'a'));
-        assert_eq!(next(&['a', 'b'], &'z'), Some(&'a'));
-        assert_eq!(next(&[], &'a'), None);
+    fn size(&self) -> PanelSize {
+        let rows: f32 = self.installed.iter().map(|_| ROW).sum();
+        PanelSize {
+            width: WIDTH,
+            height: 2.0 * PADDING + rows + SEPARATION + ROW,
+        }
+    }
+
+    fn draw(&mut self, ui: &mut Ui<'_, '_, LanguageAction>) -> Result<()> {
+        let area = self.size().area().inset(PADDING);
+        let mut rows = Rows::new(area, 0.0);
+        for (index, language) in self.installed.iter().enumerate() {
+            let row = rows.row(ROW);
+            let is_current = self.current.as_ref() == Some(language);
+            let slot = Slot {
+                area: row,
+                name: &language.name,
+                action: LanguageAction::Use(index),
+            };
+            ui.record_choice(slot, is_current);
+            if is_current {
+                ui.icon(CHECK, Rect::new(row.x, row.y, GLYPH, ROW))?;
+            }
+            let words = Rect::new(row.x + GLYPH, row.y, row.width - GLYPH - CODE, ROW);
+            ui.text(&language.name, words, TextRole::Label)?;
+            let code = Rect::new(row.right() - CODE, row.y, CODE - PADDING, ROW);
+            ui.note(&language.code, code, Align::Right)?;
+        }
+        let line = rows.row(SEPARATION);
+        let middle = line.y + line.height / 2.0;
+        let line = Rect::new(line.x + PADDING, middle, line.width - 2.0 * PADDING, 1.0);
+        ui.canvas.fill(line, 0.0, ui.theme.track);
+        let row = rows.row(ROW);
+        ui.region(Slot {
+            area: row,
+            name: SETTINGS,
+            action: LanguageAction::OpenSettings,
+        });
+        ui.icon(GEAR, Rect::new(row.x, row.y, GLYPH, ROW))?;
+        let words = Rect::new(row.x + GLYPH, row.y, row.width - GLYPH, ROW);
+        ui.text(SETTINGS, words, TextRole::Label)
+    }
+
+    fn act(&mut self, action: LanguageAction, gesture: Gesture) -> Response {
+        if gesture != Gesture::Click {
+            return Response::Ignored;
+        }
+        match action {
+            LanguageAction::Use(index) => self.use_language(index),
+            LanguageAction::OpenSettings => self.quick.run(Command::Open(SETTINGS_PAGE)),
+        }
+        Response::Close
     }
 }

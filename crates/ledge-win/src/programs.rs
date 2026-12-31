@@ -6,7 +6,7 @@ use windows::{
     Win32::{
         Storage::EnhancedStorage::PKEY_FileDescription,
         System::ProcessStatus::K32EnumProcesses,
-        UI::Shell::{IShellItem2, SHCreateItemFromParsingName},
+        UI::Shell::{ExtractIconExW, IShellItem2, SHCreateItemFromParsingName},
     },
     core::HSTRING,
 };
@@ -51,6 +51,14 @@ pub fn description(program: &Path) -> Option<String> {
     let text = unsafe { item.GetString(&PKEY_FileDescription) }.ok()?;
     let words = take_string(text);
     Some(words.trim().to_owned()).filter(|words| !words.is_empty())
+}
+
+/// Whether the file of a program holds a picture of its own.
+#[must_use]
+pub fn has_icon(program: &Path) -> bool {
+    let name = HSTRING::from(program);
+    // SAFETY: the name outlives the call, which only counts the icons: no handle is made.
+    unsafe { ExtractIconExW(&name, -1, None, None, 0) > 0 }
 }
 
 /// Whether a program belongs to Windows itself, which may stop working without it.
