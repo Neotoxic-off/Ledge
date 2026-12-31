@@ -3,7 +3,7 @@
 use ledge_core::{
     geometry::Rect,
     identity::AppId,
-    tiling::{Gap, Layout},
+    tiling::{Gap, Layout, Room, Splits},
 };
 use ledge_win::{
     canvas::whole_pixels,
@@ -25,6 +25,14 @@ pub struct Tile {
 }
 
 impl Tile {
+    pub const fn go_to(&self, place: Rect) -> Move {
+        Move {
+            window: self.window,
+            place,
+            state: WindowState::Normal,
+        }
+    }
+
     /// The move that undoes the sharing.
     pub fn way_back(&self) -> Move {
         Move {
@@ -79,39 +87,79 @@ pub struct Board {
     pub layout: Layout,
     /// In the order of the zones.
     pub tiles: Vec<Tile>,
+    /// What the user changed of the shares of the layout.
+    pub splits: Splits,
     pub left_alone: Vec<String>,
 }
 
 impl Board {
-    /// The windows that already shared the screen keep their order and their former place.
+    /// The windows that already shared the screen keep their order and their former place. Choosing a layout gives its
+    /// own shares back.
     pub fn new(
         display: Display,
         layout: Option<Layout>,
         candidates: Candidates,
         previous: Option<Self>,
     ) -> Self {
-        let known = previous.as_ref().map(|board| board.layout);
         let preferred = Layout::preferred(display.screen.work_area);
-        let tiles = previous.map_or_else(Vec::new, |board| board.tiles);
+        let (known, tiles, splits) = previous.map_or_else(
+            || (preferred, Vec::new(), Splits::default()),
+            |mut board| {
+                board.retain(|tile| {
+                    let mut present = candidates.tiles.iter();
+                    present.any(|other| other.window == tile.window)
+                });
+                (board.layout, board.tiles, board.splits)
+            },
+        );
         Self {
-            layout: layout.or(known).unwrap_or(preferred),
+            layout: layout.unwrap_or(known),
             tiles: merge(tiles, candidates.tiles, |tile| tile.window),
+            splits: match layout {
+                Some(_) => Splits::default(),
+                None => splits,
+            },
             left_alone: candidates.left_alone,
             display,
         }
     }
 
     pub fn zones(&self, gap: Gap) -> Vec<Rect> {
-        let area = self.display.screen.work_area;
-        self.layout
-            .arrange(self.tiles.len(), area, scaled(gap, self.display.scale))
+        self.room(gap).windows(&self.splits)
+    }
+
+    pub fn room(&self, gap: Gap) -> Room {
+        Room {
+            layout: self.layout,
+            count: self.tiles.len(),
+            area: self.display.screen.work_area,
+            gap: scaled(gap, self.display.scale),
+        }
+    }
+
+    /// Takes a window out. The others keep their sizes in proportion at the next arrangement.
+    pub fn remove(&mut self, index: usize) -> Tile {
+        self.room(Gap::default()).close(&mut self.splits, index);
+        self.tiles.remove(index)
+    }
+
+    pub fn retain(&mut self, keep: impl Fn(&Tile) -> bool) {
+        for index in (0..self.tiles.len()).rev() {
+            if !keep(&self.tiles[index]) {
+                self.remove(index);
+            }
+        }
     }
 }
 
 /// The gap in real pixels. A setting out of range is brought back.
 pub fn scaled(gap: Gap, scale: f32) -> Gap {
-    let dips = i16::try_from(gap.0.clamp(0, Gap::MAX.0)).map_or(0.0, f32::from);
-    Gap(i32::try_from(whole_pixels(dips * scale)).unwrap_or(0))
+    Gap(pixels(gap.0.clamp(0, Gap::MAX.0), scale))
+}
+
+pub fn pixels(dips: i32, scale: f32) -> i32 {
+    let dips = i16::try_from(dips).map_or(0.0, f32::from);
+    i32::try_from(whole_pixels(dips * scale)).unwrap_or(0)
 }
 
 /// Finds a window: the position of its board, then its position there.
@@ -125,13 +173,6 @@ pub fn find(boards: &[Board], window: WindowId) -> Option<(usize, usize)> {
 pub fn zone_at(zones: &[Rect], (x, y): (i32, i32)) -> Option<usize> {
     let pointer = Rect::new(x, y, 1, 1);
     zones.iter().position(|zone| zone.contains(pointer))
-}
-
-/// True when the user pulled a border: one side of the window stayed in place, the other did not.
-pub const fn is_resize(before: Rect, now: Rect) -> bool {
-    let across = (before.x == now.x) != (before.right() == now.right());
-    let down = (before.y == now.y) != (before.bottom() == now.bottom());
-    across || down
 }
 
 /// Keeps the known items that are still present, in their order, then adds the new ones.
@@ -175,22 +216,6 @@ mod tests {
         let present = vec![(4, "new"), (3, "new"), (1, "new")];
         let merged = merge(known, present, |item| item.0);
         assert_eq!(merged, [(1, "old"), (3, "old"), (4, "new")]);
-    }
-
-    #[test]
-    fn a_pulled_border_is_not_a_drag() {
-        let start = Rect::new(100, 100, 400, 300);
-        let cases = [
-            (Rect::new(150, 100, 400, 300), false),
-            (Rect::new(150, 180, 400, 300), false),
-            (Rect::new(150, 180, 600, 450), false),
-            (Rect::new(100, 100, 450, 300), true),
-            (Rect::new(50, 100, 450, 300), true),
-            (Rect::new(100, 100, 450, 350), true),
-        ];
-        for (now, expected) in cases {
-            assert_eq!(is_resize(start, now), expected, "{now:?}");
-        }
     }
 
     #[test]

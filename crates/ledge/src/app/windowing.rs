@@ -59,8 +59,10 @@ impl App {
         self.shortcuts.follow(&settings, abilities);
     }
 
-    /// Marks the place under a dragged window. Returns true while the user drags one.
+    /// Moves the neighbours of a resized window and marks the place under a dragged one. Returns true while the user
+    /// drags one.
     pub(super) fn follow_drag(&mut self) -> bool {
+        self.features.tiling.follow_resize();
         if let Err(error) = self.mark_drop_zone() {
             eprintln!("ledge: cannot mark the place of the dragged window: {error}");
         }

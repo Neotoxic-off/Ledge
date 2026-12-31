@@ -103,10 +103,7 @@ pub fn visible_bounds(window: WindowId) -> Result<Bounds> {
 /// Fails when the window is gone, elevated or does not respond.
 pub fn move_to(window: WindowId, target: Bounds) -> Result<()> {
     let handle = window.handle();
-    // SAFETY: accepts any handle and only reads.
-    if unsafe { IsHungAppWindow(handle) }.as_bool() {
-        return Err(Error::WindowNotResponding);
-    }
+    check_responds(handle)?;
     if state(window) != WindowState::Normal {
         // SAFETY: a stale handle only makes the call a no-op.
         let _was_visible = unsafe { ShowWindow(handle, SW_SHOWNOACTIVATE) };
@@ -122,14 +119,13 @@ pub fn move_to(window: WindowId, target: Bounds) -> Result<()> {
     Ok(())
 }
 
-/// Moves a window without changing its size and without waiting for its program: for the steps of
-/// an animation.
+/// Moves a window many times in a row, for the steps of an animation or to follow the pointer.
 #[derive(Debug, Clone, Copy)]
 pub struct Slide {
     window: WindowId,
     /// The invisible borders, read once: Windows reports the two rectangles of a moving window at
     /// different times.
-    border: (i32, i32),
+    border: RECT,
 }
 
 impl Slide {
@@ -140,11 +136,12 @@ impl Slide {
         let (visible, outer) = (visible_edges(handle)?, outer_edges(handle)?);
         Ok(Self {
             window,
-            border: (outer.left - visible.left, outer.top - visible.top),
+            border: with_borders(outer, visible, RECT::default()),
         })
     }
 
-    /// Asks for the visible top left corner to be at `x` and `y`.
+    /// Asks for the visible top left corner to be at `x` and `y`, without changing the size and without waiting for
+    /// the program.
     ///
     /// # Errors
     /// Fails when the window is gone or elevated.
@@ -154,14 +151,28 @@ impl Slide {
             SetWindowPos(
                 self.window.handle(),
                 None,
-                x + self.border.0,
-                y + self.border.1,
+                x + self.border.left,
+                y + self.border.top,
                 0,
                 0,
                 SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOSIZE | SWP_NOZORDER,
             )
         }?;
         Ok(())
+    }
+
+    /// Moves and resizes the window, and returns the rectangle it took: a program may refuse to be that small. It
+    /// waits for the program, so that a slow one never has several sizes to catch up with.
+    ///
+    /// # Errors
+    /// Fails when the window is gone, elevated or does not respond.
+    pub fn resize_to(self, target: Bounds) -> Result<Bounds> {
+        let handle = self.window.handle();
+        check_responds(handle)?;
+        let none = RECT::default();
+        place(handle, with_borders(edges(target), none, self.border))?;
+        let outer = outer_edges(handle)?;
+        Ok(bounds(with_borders(outer, self.border, none)))
     }
 }
 
@@ -199,6 +210,14 @@ fn with_borders(target: RECT, visible: RECT, outer: RECT) -> RECT {
         right: target.right + outer.right - visible.right,
         bottom: target.bottom + outer.bottom - visible.bottom,
     }
+}
+
+fn check_responds(window: HWND) -> Result<()> {
+    // SAFETY: accepts any handle and only reads.
+    if unsafe { IsHungAppWindow(window) }.as_bool() {
+        return Err(Error::WindowNotResponding);
+    }
+    Ok(())
 }
 
 fn place(window: HWND, outer: RECT) -> Result<()> {
@@ -307,6 +326,18 @@ mod tests {
         assert!(pump_until(
             || visible_bounds(window.id()).ok() == Some(moved)
         ));
+        let smaller = Bounds {
+            width: 320,
+            height: 240,
+            ..target
+        };
+        let slide = Slide::new(window.id())?;
+        assert_eq!(slide.resize_to(smaller)?, smaller);
+        let too_small = Bounds {
+            width: 1,
+            ..smaller
+        };
+        assert!(slide.resize_to(too_small)?.width > 1);
         minimise(window.id())?;
         assert!(pump_until(|| state(window.id()) == WindowState::Minimised));
         close(window.id())?;

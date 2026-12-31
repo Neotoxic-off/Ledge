@@ -104,7 +104,7 @@ run. A status above `todo` says nothing more until they have.
 | Yesterday's windows back in place, Win+Alt+0; asked after a restart, never opened alone | 4 | built |
 | Spaces, Win+Alt+1 to 9: apps and web pages opened together, each in its place | 4 | built |
 | Eight ready-made spaces: Work, Gaming, Code, Create, Study, Music, Web, Evening | 4 | built |
-| Tiling, Ctrl+Alt+G: windows share the screen, swap places, change layout, by mouse or keyboard | 4 | built |
+| Tiling, Ctrl+Alt+G: windows share the screen, swap places, change layout, by mouse or keyboard; pulling a border resizes the neighbours with it | 4 | built |
 | Alt+Tab in six styles, or the one of Windows | 4 | built |
 | Windows that grow out of their icon and shrink into it, reversible halfway | 7 | built, off until tried (not reversible halfway when Windows itself animates the restore) |
 | Right-click menu on the desktop, files and folders, with the entries of Windows | 7 | built, off until tried |

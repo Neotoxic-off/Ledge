@@ -6,10 +6,7 @@ mod drop_zone;
 mod mover;
 mod view;
 
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 use ledge_core::{
     geometry::Rect,
@@ -27,7 +24,7 @@ pub use board::Zone;
 use board::{Board, Candidates, Tile};
 use drag::Drag;
 pub use drop_zone::DropZone;
-use mover::{Arrangement, Move, Refused};
+use mover::{Arrangement, Move, Report};
 pub use view::TilingView;
 
 /// What the keyboard asks of the tiling.
@@ -68,8 +65,8 @@ pub struct Tiling {
     preferences: Rc<Preferences>,
     /// One for each screen whose windows share it.
     boards: RefCell<Vec<Board>>,
-    drag: Cell<Option<Drag>>,
-    mover: Worker<Arrangement, Refused>,
+    drag: RefCell<Option<Drag>>,
+    mover: Worker<Arrangement, Report>,
     refused: RefCell<Vec<WindowId>>,
     changes: Rc<RefCell<Vec<WindowChange>>>,
     _watcher: WindowWatcher,
@@ -91,7 +88,7 @@ impl Tiling {
         Ok(Self {
             preferences,
             boards: RefCell::default(),
-            drag: Cell::new(None),
+            drag: RefCell::default(),
             mover: Worker::start("window mover", waker, mover::run),
             refused: RefCell::default(),
             changes,
@@ -101,8 +98,13 @@ impl Tiling {
 
     /// Takes the drags of the user and the reports of the worker.
     pub fn poll(&self) {
-        if let Some(Refused(windows)) = self.mover.updates().last() {
-            self.refused.replace(windows);
+        for report in self.mover.updates() {
+            match report {
+                Report::Refused(windows) => {
+                    self.refused.replace(windows);
+                }
+                Report::Limits(limits) => self.learn_limits(limits),
+            }
         }
         self.follow_drags();
     }
@@ -111,9 +113,7 @@ impl Tiling {
     pub fn forget_closed(&self) {
         let mut boards = self.boards.borrow_mut();
         for board in boards.iter_mut() {
-            board
-                .tiles
-                .retain(|tile| windows_list::visible_bounds(tile.window).is_ok());
+            board.retain(|tile| windows_list::visible_bounds(tile.window).is_ok());
         }
         boards.retain(|board| !board.tiles.is_empty());
     }
@@ -172,6 +172,7 @@ impl Tiling {
         let Some(display) = display_of(&displays, monitor) else {
             return;
         };
+        self.drag.take();
         let candidates = Candidates::on(display);
         let mut boards = self.boards.borrow_mut();
         let known = boards
@@ -187,13 +188,14 @@ impl Tiling {
 
     /// Gives every window of a screen its former place back.
     pub fn undo(&self, monitor: &MonitorId) {
+        self.drag.take();
         let mut boards = self.boards.borrow_mut();
         let known = boards
             .iter()
             .position(|board| board.display.screen.monitor == *monitor);
         if let Some(index) = known {
             let board = boards.remove(index);
-            self.send(board.tiles.iter().map(Tile::way_back).collect());
+            self.send(board.tiles.iter().map(Tile::way_back).collect(), None);
         }
     }
 
@@ -207,6 +209,7 @@ impl Tiling {
     }
 
     fn swap(&self, direction: Direction) {
+        self.drag.take();
         let mut boards = self.boards.borrow_mut();
         if let Some((board, from, to)) = self.neighbour(&boards, direction) {
             boards[board].tiles.swap(from, to);
@@ -226,22 +229,19 @@ impl Tiling {
     }
 
     fn arrange(&self, board: &Board) {
-        let moves = board
-            .tiles
-            .iter()
-            .zip(self.zones(board))
-            .map(|(tile, place)| Move {
-                window: tile.window,
-                place,
-                state: windows_list::WindowState::Normal,
-            })
-            .collect();
-        self.send(moves);
+        let zones = self.zones(board).into_iter();
+        let moves = board.tiles.iter().zip(zones);
+        self.send(moves.map(|(tile, zone)| tile.go_to(zone)).collect(), None);
     }
 
-    fn send(&self, moves: Vec<Move>) {
-        let motion = self.preferences.get().look.motion;
-        if !self.mover.send(Arrangement { moves, motion }) {
+    /// `held` is the window whose border the user pulls, if any.
+    fn send(&self, moves: Vec<Move>, held: Option<WindowId>) {
+        let arrangement = Arrangement {
+            moves,
+            motion: self.preferences.get().look.motion,
+            held,
+        };
+        if !self.mover.send(arrangement) {
             eprintln!("ledge: the thread that moves windows has stopped");
         }
     }
