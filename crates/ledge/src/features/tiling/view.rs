@@ -299,7 +299,7 @@ impl View for TilingView {
             ui.paragraph(&notes, rows.row(NOTES))?;
         }
         ui.note(
-            "Ctrl+Alt with an arrow moves, with Shift swaps, with F lets a window float",
+            "Ctrl+Alt with an arrow goes to a window, Shift swaps, F lets one float",
             rows.row(KEYS),
             Align::Left,
         )?;
