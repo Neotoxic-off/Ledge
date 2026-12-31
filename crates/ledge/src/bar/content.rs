@@ -15,6 +15,7 @@ use super::{
     meter::Meter,
     status::{Status, StatusAction},
     tools::ToolsPill,
+    traffic::{self, TrafficPill},
     tray::TrayPill,
 };
 use crate::{
@@ -25,6 +26,7 @@ use crate::{
 
 const TEXT_PADDING: f32 = 16.0;
 const TEXT_GAP: f32 = 8.0;
+const DESKTOP_SIGN: char = '\u{E8FC}';
 
 /// Two equal contents look the same, so nothing is redrawn.
 #[derive(Clone, PartialEq)]
@@ -34,8 +36,12 @@ pub enum Content {
     Tray(TrayPill),
     Desktops(DesktopsPill),
     Status(Status),
-    /// The load of the PC: a click opens the Task Manager.
+    /// The load of the PC: a click opens its panel.
     Meter(Meter),
+    /// The speed of the network.
+    Traffic(TrafficPill),
+    /// A click uncovers the desktop, or brings the windows back.
+    ShowDesktop,
     /// Something that runs now, such as music.
     Live(LivePill),
     /// A login code: a click copies it.
@@ -63,6 +69,7 @@ pub enum PillAction {
     /// The wheel turned over an application with Ctrl.
     ChangeVolume(usize, f32),
     CopyCode,
+    ShowDesktop,
     /// Opens the panel, or closes it.
     TogglePanel(PanelKind),
     /// Shows all the tray icons, or only the first ones.
@@ -89,6 +96,9 @@ impl Content {
             Self::Status(status) => status.width(surface),
             Self::Live(live) | Self::Code(live) => Ok(live.width),
             Self::Meter(meter) => Ok(meter.width()),
+            Self::Traffic(_) => Ok(traffic::WIDTH),
+            // A circle.
+            Self::ShowDesktop => Ok(BAR_HEIGHT),
             Self::Clock { time, date, .. } => {
                 let measure = |text: &str, role: TextRole| {
                     surface.measure(text, &role.style(Color::WHITE, Align::Left), f32::MAX)
@@ -113,6 +123,16 @@ impl Content {
             Self::Desktops(desktops) => desktops.draw(ui, moment),
             Self::Status(status) => status.draw(ui, width),
             Self::Meter(meter) => meter.draw(ui),
+            Self::Traffic(traffic) => traffic.draw(ui),
+            Self::ShowDesktop => {
+                let area = Rect::new(0.0, 0.0, width, BAR_HEIGHT);
+                ui.region(Slot {
+                    area: area.inset(SLOT_INSET),
+                    name: "Show desktop",
+                    action: PillAction::ShowDesktop,
+                });
+                ui.icon(DESKTOP_SIGN, area)
+            }
             Self::Live(live) => live.draw(ui, &live.name(), PillAction::TogglePanel(live.panel)),
             // Without its title, which holds the code: other programs can read a name.
             Self::Code(code) => code.draw(ui, code.subject, PillAction::CopyCode),

@@ -179,6 +179,10 @@ const fn detail_of_module(module: Module) -> &'static str {
         Module::Apps => "Start, pinned and open apps",
         Module::Tools => "Notes, calendar, timer and more",
         Module::SystemStatus => "Sound, quick settings and notifications",
+        Module::Graphics => "How busy it is",
+        Module::Disk => "The free space of the drive of Windows",
+        Module::Network => "Download and upload now",
+        Module::ShowDesktop => "Click again to bring the windows back",
         Module::Memory | Module::Processor | Module::Clock => "",
     }
 }

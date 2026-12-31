@@ -3,12 +3,13 @@
 #[cfg(test)]
 mod pictures;
 mod programs;
-mod view;
+pub mod view;
 
 use std::{
     cell::{Cell, Ref, RefCell},
     collections::HashMap,
     path::{Path, PathBuf},
+    rc::Rc,
     sync::mpsc::Receiver,
     time::Duration,
 };
@@ -25,7 +26,7 @@ pub use programs::Program;
 use programs::{Times, busiest, group, keep_busiest};
 pub use view::{ActivityView, Load};
 
-use super::meters::Meters;
+use super::{devices::Devices, meters::Meters};
 use crate::worker::{Reporter, Wake, Worker, wait};
 
 /// How many programs the panel lists.
@@ -65,6 +66,7 @@ enum Update {
 
 pub struct Activity {
     pub meters: Meters,
+    pub devices: Rc<Devices>,
     worker: Worker<Request, Update>,
     /// The panels that show the programs. One opens before the one it replaces is gone.
     watchers: Cell<usize>,
@@ -78,6 +80,7 @@ impl Activity {
     pub fn start(waker: Waker) -> Self {
         Self {
             meters: Meters::default(),
+            devices: Rc::new(Devices::start(waker)),
             worker: Worker::start("activity", waker, work),
             watchers: Cell::default(),
             findings: RefCell::default(),
@@ -87,6 +90,7 @@ impl Activity {
     }
 
     pub fn poll(&self) {
+        self.devices.poll();
         for update in self.worker.updates() {
             match update {
                 Update::Found(findings) => *self.findings.borrow_mut() = findings,

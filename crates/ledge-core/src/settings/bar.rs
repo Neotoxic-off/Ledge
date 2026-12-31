@@ -16,7 +16,8 @@ choices! {
 }
 
 choices! {
-    /// A pill of the bar, in the default order: the load of the PC, what is live, the apps, then the status.
+    /// A pill of the bar, in the default order: the load of the PC, what is live, the apps, then the status. The
+    /// last ones are off until the user wants them.
     Module {
         Memory => "Memory",
         Processor => "Processor",
@@ -39,6 +40,12 @@ choices! {
         /// Network, sound, headphones and battery.
         SystemStatus => "System status",
         Clock => "Clock",
+        Graphics => "Graphics card",
+        /// The free space of the drive of Windows.
+        Disk => "Disk",
+        /// How fast the PC receives and sends.
+        Network => "Network",
+        ShowDesktop => "Show desktop",
     }
 }
 
@@ -64,8 +71,20 @@ impl Module {
             | Self::Apps
             | Self::Tools
             | Self::SystemStatus
-            | Self::Clock => false,
+            | Self::Clock
+            | Self::Graphics
+            | Self::Disk
+            | Self::Network
+            | Self::ShowDesktop => false,
         }
+    }
+
+    /// True for a pill that a new bar does not have.
+    const fn is_extra(self) -> bool {
+        matches!(
+            self,
+            Self::Graphics | Self::Disk | Self::Network | Self::ShowDesktop
+        )
     }
 }
 
@@ -76,8 +95,10 @@ impl Module {
 pub struct BarModules(Vec<Module>);
 
 impl BarModules {
-    pub(super) fn full() -> Self {
-        Self(Module::ALL.to_vec())
+    /// The bar of a new user.
+    pub(super) fn usual() -> Self {
+        let all = Module::ALL.iter().copied();
+        Self(all.filter(|module| !module.is_extra()).collect())
     }
 
     #[must_use]

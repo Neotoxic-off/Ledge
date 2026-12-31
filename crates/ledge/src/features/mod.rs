@@ -13,6 +13,7 @@ mod context_menu;
 mod date;
 mod day;
 mod desktops;
+mod devices;
 mod discord;
 mod document;
 mod downloads;
@@ -306,6 +307,7 @@ impl Features {
         self.looks.follow();
         self.desktops
             .follow(settings.modules.switch(Module::Desktops));
+        self.activity.devices.follow(&settings.modules);
         self.start.follow(settings.feature(Feature::Search));
         self.calls.follow(settings.feature(Feature::Call));
         self.downloads.follow(settings.feature(Feature::Downloads));

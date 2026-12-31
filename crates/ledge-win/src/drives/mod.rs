@@ -1,7 +1,8 @@
-//! The drives that the user can take away: sticks, cards and external disks.
+//! The drives of the PC, and those that the user can take away: sticks, cards and external disks.
 
 mod device;
 mod eject;
+mod fixed;
 
 use std::{fmt, path::PathBuf};
 
@@ -20,6 +21,7 @@ use windows::{
 };
 
 pub use eject::{Ejection, eject};
+pub use fixed::{FixedDrive, fixed, open};
 
 use crate::{Result, interop::text_until_zero, process::windows_folder};
 

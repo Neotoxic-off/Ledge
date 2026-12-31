@@ -140,6 +140,9 @@ fn items(pill: PillKind, settings: &Settings) -> Vec<PillMenuAction> {
         PillKind::Timer => &[PanelKind::Timer],
         PillKind::Memory => &[PanelKind::Memory],
         PillKind::Processor => &[PanelKind::Processor],
+        PillKind::Graphics => &[PanelKind::Graphics],
+        PillKind::Disk => &[PanelKind::Disks],
+        PillKind::Network => &[PanelKind::Network],
         _ => &[],
     };
     let mut items: Vec<PillMenuAction> = panels
@@ -164,7 +167,7 @@ fn items(pill: PillKind, settings: &Settings) -> Vec<PillMenuAction> {
 /// What only the menu of this pill does. That of the apps has the tools of Windows.
 fn own_items(pill: PillKind) -> Vec<PillMenuAction> {
     match pill {
-        PillKind::Memory | PillKind::Processor => {
+        PillKind::Memory | PillKind::Processor | PillKind::Graphics => {
             vec![PillMenuAction::OpenTool(WindowsTool::TaskManager)]
         }
         PillKind::Desktops => vec![

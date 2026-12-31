@@ -88,6 +88,8 @@ pub enum Error {
     DriveGone,
     #[error("Windows refused a request about a device: code {0}")]
     DeviceRefused(u32),
+    #[error("Windows does not count the work of the graphics card: {0:#x}")]
+    GraphicsCounter(u32),
     #[error("the {0} thread stopped before it was ready")]
     ThreadStopped(&'static str),
 }
