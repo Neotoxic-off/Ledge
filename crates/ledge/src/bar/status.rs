@@ -28,6 +28,8 @@ const QUIET_BELL: char = '\u{E7ED}';
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatusAction {
     ClickTray(TrayKey, TrayButton),
+    /// Takes an icon away from the bar, or puts it back.
+    TogglePin(TrayKey),
 }
 
 /// A sign that opens the panel of a feature.

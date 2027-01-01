@@ -11,10 +11,14 @@ use ledge_core::{
 use ledge_win::{
     Result,
     canvas::{Align, Rect},
+    media::MediaCommand,
     surface::{Key, KeyPress},
 };
 
-use super::head::{HEAD, WEEK, draw_head, draw_week};
+use super::{
+    head::{HEAD, WEEK, draw_head, draw_week},
+    player::{PLAYER, draw_player},
+};
 use crate::{
     features::{
         PanelKind,
@@ -22,6 +26,7 @@ use crate::{
             Editor, EditorAction, Planner, RowActions, describe, describe_next, draw_delete,
             draw_deleted, draw_item, draw_notice, understand, untimed_on,
         },
+        music::{Music, Playing},
         notifications::{Notice, Notifications},
         outbox::{Outbox, Request},
         timer::Timers,
@@ -60,6 +65,7 @@ pub enum DayAction {
     Restore,
     Dismiss(ItemId),
     Open(PanelKind),
+    Media(MediaCommand),
 }
 
 type Listed = Vec<(ItemId, Item)>;
@@ -71,6 +77,7 @@ pub struct DaySources {
     pub preferences: Rc<Preferences>,
     pub outbox: Rc<Outbox>,
     pub notifications: Rc<Notifications>,
+    pub music: Rc<Music>,
 }
 
 pub struct DayView {
@@ -83,6 +90,9 @@ pub struct DayView {
     has_removed: bool,
     /// How many notifications wait, and the title of the last one.
     messages: Option<String>,
+    playing: Option<Playing>,
+    /// The state of the player that is shown.
+    music_revision: u64,
     revision: u32,
 }
 
@@ -92,6 +102,8 @@ impl DayView {
             revision: sources.planner.revision(),
             editor: Editor::new(Rc::clone(&sources.planner)),
             has_removed: false,
+            playing: sources.music.playing(),
+            music_revision: sources.music.revision(),
             messages: describe_messages(&sources.notifications.notices()),
             sources,
             now,
@@ -134,6 +146,9 @@ impl DayView {
 
     /// What waits in another panel.
     fn draw_links(&self, ui: &mut Ui<'_, '_, DayAction>, rows: &mut Rows) -> Result<()> {
+        if let Some(playing) = self.playing.as_ref().filter(|_| !self.editor.is_open()) {
+            draw_player(ui, rows.row(PLAYER), playing)?;
+        }
         if let Some(name) = &self.messages {
             ui.button(Slot {
                 area: rows.row(ROW),
@@ -161,6 +176,7 @@ impl DayView {
         let timer = usize::from(self.sources.timers.remaining().is_some());
         let mut height = 2.0 * PADDING + HEAD;
         let messages = usize::from(self.messages.is_some());
+        height += self.playing.as_ref().map_or(0.0, |_| GAP + PLAYER);
         height += (0..notices + timer + messages)
             .map(|_| GAP + ROW)
             .sum::<f32>();
@@ -324,6 +340,7 @@ impl View for DayView {
                 planner.remove(id);
                 self.has_removed = true;
             }
+            DayAction::Media(command) => self.sources.music.send(command),
             DayAction::Restore => {
                 planner.restore();
                 self.has_removed = false;
@@ -370,10 +387,16 @@ impl View for DayView {
             == (self.now.date(), self.now.hour(), self.now.minute());
         let messages = describe_messages(&self.sources.notifications.notices());
         let has_changed = revision != self.revision || !is_same_minute || messages != self.messages;
+        let music_revision = self.sources.music.revision();
+        let has_new_song = music_revision != self.music_revision;
+        if has_new_song {
+            self.playing = self.sources.music.playing();
+        }
+        self.music_revision = music_revision;
         self.messages = messages;
         self.now = now;
         self.revision = revision;
-        has_changed || self.sources.timers.remaining().is_some()
+        has_changed || has_new_song || self.sources.timers.remaining().is_some()
     }
 }
 

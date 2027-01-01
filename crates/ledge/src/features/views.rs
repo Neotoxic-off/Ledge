@@ -154,6 +154,7 @@ impl Features {
             preferences: Rc::clone(&self.preferences),
             outbox: Rc::clone(&self.outbox),
             notifications: Rc::clone(&self.notifications),
+            music: Rc::clone(&self.music),
         }
     }
 }

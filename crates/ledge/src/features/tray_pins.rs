@@ -4,6 +4,7 @@ use ledge_core::identity::TrayIconId;
 use ledge_win::tray::TrayKey;
 
 use super::TrayItem;
+use crate::preferences::Preferences;
 
 /// The icons that stay in the bar while the others are folded.
 const FIRST: usize = 3;
@@ -37,8 +38,18 @@ pub fn pins_or_first(items: &[TrayItem], pins: Option<&[TrayIconId]>) -> Vec<Tra
     first
 }
 
+/// Puts an icon in the bar, or takes it away.
+pub fn toggle_pin(preferences: &Preferences, items: &[TrayItem], key: TrayKey) {
+    let settings = preferences.get();
+    let pins = toggled(items, settings.pinned_tray_icons.as_deref(), key);
+    // `None` when the program has just closed.
+    if pins.is_some() {
+        preferences.change(|changed| changed.pinned_tray_icons = pins);
+    }
+}
+
 /// The pins once an icon was clicked. Those of programs that do not run now are kept.
-pub fn toggled(
+fn toggled(
     items: &[TrayItem],
     pins: Option<&[TrayIconId]>,
     key: TrayKey,

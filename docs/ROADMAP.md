@@ -35,7 +35,7 @@ run. A status above `todo` says nothing more until they have.
 | Alt+Tab | visible under 80 ms, no lost key |
 | Win, then type to search | ready under 100 ms, first letter kept, app in the top 3 after 3 letters |
 | Steps aside in full screen | gone within a frame, never takes the focus |
-| Tray icons, overflow included | 2 clicks at most, left and right click |
+| Tray icons, overflow included, Shift+right-click takes one away | 2 clicks at most, left and right click |
 | Volume, per app with the wheel, output device | 2% per step, device in 2 clicks |
 | Notifications, replies, login codes | under 0.5 s, no focus taken, code in 1 click |
 | Right-click menu with every Windows entry | under 150 ms; Shift opens the original |
@@ -155,7 +155,7 @@ run. A status above `todo` says nothing more until they have.
 | Seventeen original pointers, the user's own given back on exit | 6 | built (the two waiting pointers move) |
 | Gallery: new styles fetched from the repository without a new version, only when it is opened | 6 | built |
 | Each feature has its own switch, all on one page | 1 | built |
-| Shortcuts Win+A, N, X, Win+Ctrl+V, Win+Alt+T, D, M, C, each one can change; F1 shows the keys of a panel | 2 | built |
+| Shortcuts Win+A, B, N, X, Win+Ctrl+V, Win+Alt+T, D, M, C, each one can change; F1 shows the keys of a panel | 2 | built |
 | + Warning when a shortcut is already taken; settings searched by name; undo | 6 | built |
 
 ## Quality

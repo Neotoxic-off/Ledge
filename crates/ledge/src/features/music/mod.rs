@@ -189,7 +189,7 @@ impl State {
 }
 
 /// The command of the button in the middle.
-const fn toggle(playback: Playback) -> (&'static str, char) {
+pub const fn toggle(playback: Playback) -> (&'static str, char) {
     match playback {
         Playback::Playing => ("Pause", '\u{E769}'),
         Playback::Paused => ("Play", '\u{E768}'),

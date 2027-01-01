@@ -305,6 +305,11 @@ impl Pill {
             Some(PillAction::ActivateApp(app)) if is_shift_down() => {
                 Some(PillAction::NewInstance(app))
             }
+            Some(PillAction::Status(StatusAction::ClickTray(key, TrayButton::Right)))
+                if is_shift_down() =>
+            {
+                Some(PillAction::Status(StatusAction::TogglePin(key)))
+            }
             action => action,
         }
     }

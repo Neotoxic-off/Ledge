@@ -17,6 +17,7 @@ choices! {
         Sound => "Sound",
         Power => "Power",
         WindowsTools => "Tools of Windows",
+        TrayIcons => "Icons of the programs in the background",
         YourDay => "Your day",
         AiUsage => "AI usage",
         Notifications => "Notifications",
@@ -132,12 +133,13 @@ const WIN_CTRL: Modifiers = Modifiers::WIN.with(Modifiers::CTRL);
 const WIN_SHIFT: Modifiers = Modifiers::WIN.with(Modifiers::SHIFT);
 const WIN_CTRL_SHIFT: Modifiers = WIN_CTRL.with(Modifiers::SHIFT);
 
-const DEFAULTS: [(Action, Modifiers, Key); 105] = [
+const DEFAULTS: [(Action, Modifiers, Key); 106] = [
     (Action::Start, WIN_ALT, Key::ascii(b'S')),
     (Action::QuickSettings, Modifiers::WIN, Key::ascii(b'A')),
     (Action::Sound, WIN_CTRL, Key::ascii(b'V')),
     (Action::Power, WIN_ALT, Key::ascii(b'X')),
     (Action::WindowsTools, Modifiers::WIN, Key::ascii(b'X')),
+    (Action::TrayIcons, Modifiers::WIN, Key::ascii(b'B')),
     (Action::YourDay, WIN_ALT, Key::ascii(b'Y')),
     (Action::AiUsage, WIN_ALT, Key::ascii(b'I')),
     (Action::Notifications, Modifiers::WIN, Key::ascii(b'N')),

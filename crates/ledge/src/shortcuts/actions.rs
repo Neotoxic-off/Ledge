@@ -115,7 +115,8 @@ const fn directed_step_of(action: Action) -> Option<TileStep> {
 const fn panel_of(action: Action) -> Option<PanelKind> {
     Some(match action {
         Action::Start => PanelKind::Start,
-        Action::QuickSettings => PanelKind::QuickSettings,
+        // The panel has every icon, those that the bar does not show too.
+        Action::QuickSettings | Action::TrayIcons => PanelKind::QuickSettings,
         Action::Sound => PanelKind::Sound,
         Action::Power => PanelKind::Power,
         Action::WindowsTools => PanelKind::PillMenu,

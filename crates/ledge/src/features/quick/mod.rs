@@ -160,14 +160,7 @@ impl Quick {
 
     /// Puts an icon in the bar, or takes it away.
     fn toggle_pin(&self, key: TrayKey) {
-        let preferences = &self.partners.preferences;
-        let settings = preferences.get();
-        let before = settings.pinned_tray_icons.as_deref();
-        let pins = tray_pins::toggled(&self.partners.tray.items(), before, key);
-        // `None` when the program has just closed.
-        if pins.is_some() {
-            preferences.change(|changed| changed.pinned_tray_icons = pins);
-        }
+        tray_pins::toggle_pin(&self.partners.preferences, &self.partners.tray.items(), key);
     }
 
     fn click_icon(&self, key: TrayKey, button: TrayButton) {

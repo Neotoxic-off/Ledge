@@ -7,7 +7,7 @@ use ledge_win::Result;
 
 use super::{
     Features, PanelKind, Pinning, TrayItem, mail::MAIL_ICON, phone::PHONE_ICON, quick::Command,
-    sound::Channel, tools::is_available, updates::UPDATE_ICON,
+    sound::Channel, tools::is_available, tray_pins::toggle_pin, updates::UPDATE_ICON,
 };
 use crate::bar::{
     LivePill, Meter, PanelSign, PillKind, Status, StatusAction, ToolSign, TrafficPill,
@@ -50,6 +50,10 @@ impl Features {
     pub fn use_status(&self, action: StatusAction) -> Result<()> {
         match action {
             StatusAction::ClickTray(key, button) => self.tray.click(key, button),
+            StatusAction::TogglePin(key) => {
+                toggle_pin(&self.preferences, &self.tray.items(), key);
+                Ok(())
+            }
         }
     }
 
