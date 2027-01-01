@@ -236,6 +236,6 @@ fn draw_header(
     })?;
     let left = back.right() + GAP;
     let title = Rect::new(left, row.y, row.right() - left, row.height);
-    let who = last.map(contacts).unwrap_or_default();
+    let who = last.map_or_default(contacts);
     ui.text(&who, title, TextRole::Strong)
 }

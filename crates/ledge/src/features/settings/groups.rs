@@ -222,7 +222,7 @@ const fn detail_of_feature(feature: Feature) -> &'static str {
         Feature::Pointers => "Yours come back when Ledge closes",
         Feature::AutoHide => "It comes back when you touch the edge of the screen",
         Feature::FullScreen => "For games and videos",
-        Feature::Updates => "Once a day, on GitHub",
+        Feature::Updates => "Twice a day, on GitHub",
         Feature::Notifications
         | Feature::Notes
         | Feature::Calendar

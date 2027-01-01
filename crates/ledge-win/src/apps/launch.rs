@@ -91,7 +91,7 @@ fn prepare_file(path: &Path, arguments: &[&str]) -> Result<Request> {
     Ok(Request {
         file: HSTRING::from(path),
         parameters: HSTRING::from(command_line::join(arguments)),
-        directory: path.parent().map(HSTRING::from).unwrap_or_default(),
+        directory: path.parent().map_or_default(HSTRING::from),
     })
 }
 

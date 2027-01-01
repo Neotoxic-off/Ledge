@@ -231,7 +231,7 @@ mod tests {
     #[test]
     fn a_desktop_has_the_name_of_the_user_or_its_number() {
         let pill = pill_of(desktops(&[None, Some("Work"), Some(" ")]));
-        let dots = pill.map(|pill| pill.dots).unwrap_or_default();
+        let dots = pill.map_or_default(|pill| pill.dots);
         let names: Vec<&str> = dots.iter().map(|dot| dot.name.as_str()).collect();
         assert_eq!(names, ["Desktop 1", "Work", "Desktop 3"]);
     }

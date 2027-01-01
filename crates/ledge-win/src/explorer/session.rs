@@ -165,9 +165,7 @@ fn position(request: FolderMenuRequest) -> (i32, i32) {
 /// The top left corner of the list of files, in real pixels.
 #[must_use]
 pub fn view_corner(request: FolderMenuRequest) -> (i32, i32) {
-    outer_bounds(request.view)
-        .map(|bounds| (bounds.x, bounds.y))
-        .unwrap_or_default()
+    outer_bounds(request.view).map_or_default(|bounds| (bounds.x, bounds.y))
 }
 
 /// Files are copied and pasted through OLE, which each thread starts and stops by itself.

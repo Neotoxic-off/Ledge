@@ -51,10 +51,7 @@ impl Served {
     /// Returns what clients must be told.
     pub(super) fn replace(&self, tree: Tree) -> Vec<Change> {
         let mut current = self.lock();
-        let found = current
-            .as_ref()
-            .map(|old| changes(old, &tree))
-            .unwrap_or_default();
+        let found = current.as_ref().map_or_default(|old| changes(old, &tree));
         *current = Some(tree);
         found
     }

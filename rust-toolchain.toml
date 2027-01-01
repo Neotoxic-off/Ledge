@@ -1,0 +1,4 @@
+# One version here and in CI: a newer linter must not turn CI red on its own.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]

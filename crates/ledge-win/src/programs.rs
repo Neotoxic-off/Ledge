@@ -144,9 +144,7 @@ mod tests {
 
     #[test]
     fn a_program_of_windows_has_a_name_and_is_never_ended() {
-        let explorer = windows_folder()
-            .map(|folder| folder.join("explorer.exe"))
-            .unwrap_or_default();
+        let explorer = windows_folder().map_or_default(|folder| folder.join("explorer.exe"));
         assert!(description(&explorer).is_some());
         assert!(is_part_of_windows(&explorer));
         assert!(end(&explorer).is_err());

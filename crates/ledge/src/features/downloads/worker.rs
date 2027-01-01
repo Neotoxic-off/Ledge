@@ -178,7 +178,7 @@ impl Keeper<'_> {
     fn configure(&mut self, settings: Option<&DownloadSettings>) -> bool {
         self.is_on = settings.is_some();
         self.board = Board::default();
-        self.poller = settings.map(Poller::new).unwrap_or_default();
+        self.poller = settings.map_or_default(Poller::new);
         if self.is_on
             && let Some(own) = self.own.take()
             && let Err(error) = listener::start(own)

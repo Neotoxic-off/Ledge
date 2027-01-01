@@ -93,9 +93,7 @@ fn take(earlier: Option<Reading>, now: Instant) -> Reading {
         .map(|(before, after)| after.since(before));
     let sizes = load::memory().map(|memory| (memory.used, memory.total));
     let (used, total) = sizes.unwrap_or_default();
-    let (memory, processor) = earlier
-        .map(|reading| (reading.memory, reading.processor))
-        .unwrap_or_default();
+    let (memory, processor) = earlier.map_or_default(|reading| (reading.memory, reading.processor));
     Reading {
         taken: now,
         times,

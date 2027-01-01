@@ -10,8 +10,7 @@ What Ledge does, and what is still to do. `+` marks what came after the first pl
 | `fake` | checked against a fake server |
 | `done` | checked on the real desktop, or with a real account |
 
-Since 2026-12-31 the code is only compiled: the tests of `ledge-core` and of every new panel are written but have never
-run. A status above `todo` says nothing more until they have.
+Since 2027-01-01 every automatic test runs again, here and in CI. `built` still means: not checked on the desktop.
 
 ## Steps
 

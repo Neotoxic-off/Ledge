@@ -37,8 +37,7 @@ pub(super) fn describe(notification: &UserNotification) -> Result<Toast> {
         app_name: app
             .as_ref()
             .and_then(|app| app.DisplayInfo().ok()?.DisplayName().ok())
-            .map(|name| name.to_string_lossy())
-            .unwrap_or_default(),
+            .map_or_default(|name| name.to_string_lossy()),
         app: app
             .and_then(|app| app.AppUserModelId().ok())
             .map(|id| AppId(id.to_string_lossy())),

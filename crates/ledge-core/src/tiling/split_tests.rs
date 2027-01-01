@@ -110,9 +110,7 @@ fn the_left_border_of_the_centre_moves_the_stack_before_it() {
         now,
     };
     let splits = room.pull(&Splits::default(), &pull, &[LEAST; 3]);
-    let after = splits
-        .map(|splits| room.windows(&splits))
-        .unwrap_or_default();
+    let after = splits.map_or_default(|splits| room.windows(&splits));
     assert_eq!(after[0], now);
     assert_eq!(after[1], before[1]);
     assert_eq!(after[2].right(), now.x - 10);
@@ -163,9 +161,7 @@ fn the_largest_limit_of_a_stack_stops_the_split() {
     };
     let least = [LEAST, LEAST, (300, 60)];
     let splits = room.pull(&Splits::default(), &pull, &least);
-    let after = splits
-        .map(|splits| room.windows(&splits))
-        .unwrap_or_default();
+    let after = splits.map_or_default(|splits| room.windows(&splits));
     assert_eq!([after[1].width, after[2].width], [300, 300]);
 }
 
