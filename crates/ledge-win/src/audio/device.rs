@@ -119,12 +119,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn exactly_one_named_device_is_the_default() -> Result<()> {
+    fn one_named_device_is_the_default_when_there_are_any() -> Result<()> {
         let devices = devices(Direction::Output)?;
         let defaults = devices
             .iter()
             .filter(|device| device.role == DeviceRole::Default);
-        assert_eq!(defaults.count(), 1);
+        assert_eq!(defaults.count(), usize::from(!devices.is_empty()));
         assert!(devices.iter().all(|device| !device.name.is_empty()));
         Ok(())
     }

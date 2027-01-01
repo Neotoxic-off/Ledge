@@ -1,0 +1,4 @@
+# For the machines of GitHub, which have no sound device. On a PC every test runs.
+[profile.ci]
+fail-fast = false
+default-filter = "not test(=audio::session::tests::own_session_is_listed_and_adjusted)"
