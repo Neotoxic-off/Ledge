@@ -1,4 +1,12 @@
 # For the machines of GitHub, which have no sound device. On a PC every test runs.
 [profile.ci]
 fail-fast = false
-default-filter = "not test(=audio::session::tests::own_session_is_listed_and_adjusted)"
+default-filter = """
+not (
+    test(=audio::session::tests::own_session_is_listed_and_adjusted)
+    | test(=audio::session::tests::silent_process_is_reported)
+    | test(=audio::visualiser::tests::capture_opens_on_the_default_device)
+    | test(=audio::visualiser::tests::faint_tone_moves_the_bars)
+    | test(=audio::volume::tests::writing_the_current_master_level_changes_nothing)
+)
+"""
